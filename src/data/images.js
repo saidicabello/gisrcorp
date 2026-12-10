@@ -1,4 +1,5 @@
 import manifest from '../../VISUAL_ASSETS.json' with { type: 'json' };
+import restoredImages from './restored-images.json' with { type: 'json' };
 
 const abstractSamples = {
   paisajes: [
@@ -31,14 +32,16 @@ function abstractSample(category, index) {
   return [`${label} ${String(index + 1).padStart(2, '0')}`, hues[index % hues.length]];
 }
 
-// Only the manifest's positions and aspect ratios enter the CSS placeholder catalogue.
+// The historical manifest controls order and proportions. The recovery catalog adds available images by slot.
 const galleries = manifest.galerias.map(({ categoria, pista, repeticiones, posiciones }) => ({
   category: categoria,
   trackId: pista,
   repetitions: repeticiones,
-  images: posiciones.map(({ marcador, proporcionOriginal }, index) => [
-    ...abstractSample(categoria, index), marcador, proporcionOriginal.join(' / '),
-  ]),
+  images: posiciones.map(({ marcador, proporcionOriginal }, index) => {
+    const image = restoredImages[marcador] ?? null;
+    const [label, hue] = abstractSample(categoria, index);
+    return [image?.label ?? label, hue, marcador, proporcionOriginal.join(' / '), image];
+  }),
 }));
 
 const horizontalAspects = manifest.geometria.horizontal.proporcionTarjeta;

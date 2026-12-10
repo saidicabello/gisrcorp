@@ -3,11 +3,20 @@
 @tailwind utilities;
 
 .gallery-preview {
+  position: relative;
   --preview-hue: 175;
   background:
     radial-gradient(ellipse at 24% 27%, hsl(var(--preview-hue) 73% 57% / .72), transparent 47%),
     radial-gradient(ellipse at 77% 71%, hsl(calc(var(--preview-hue) + 52) 67% 44% / .78), transparent 58%),
     linear-gradient(143deg, #111324, #08090e 79%);
+}
+
+.gallery-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 :root[data-graphics="low"] .gallery-preview {

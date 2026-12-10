@@ -4,6 +4,8 @@
 
 Demostración verificada en `development/gisrcorp`, con la recuperación visual integrada y la portada optimizada. La rama parte de `5968228` e incluye el commit recuperado `aa3dbb7`. El estudio conserva el flujo de video simulado, los créditos y la recuperación de trabajos.
 
+La rama local `development/restore-visual-assets`, derivada de `14f407b`, incorpora 24 imágenes de las galerías públicas y el logotipo a partir del ZIP del propietario. Las variantes restringidas conservan sus marcadores. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
+
 ## Desarrollo local
 
 - Portada y componentes visuales heredados. Estudio independiente en `/studio/`. Tailwind, Font Awesome y las fuentes Fontsource se compilan desde dependencias locales.

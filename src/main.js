@@ -6,6 +6,7 @@ import '@fontsource-variable/space-grotesk'
 import './style.css'
 import { hasVerifiedNSFW } from './features/age/ageVerification.js'
 import { initCarousels } from './features/verticalCarousels.js'
+import { appendGalleryPhoto } from './features/galleryTrack.js'
 import { transitionToNSFW, isInNSFWMode, triggerGoldHorizontalEffect } from './features/nsfwTransition.js'
 import { CATEGORY_STEP_LIMITS, calculateResolution, getPixelLimit, validateResolution } from './features/generatorResolution.js'
 import { exploreImages } from './data/images.js'
@@ -960,7 +961,7 @@ function loadInitialSearchImages() {
   setupSearchInfiniteScroll(grid);
 }
 
-function createSearchImageCard([label, hue, slot, aspectRatio]) {
+function createSearchImageCard([label, hue, slot, aspectRatio, asset]) {
   const wrapper = document.createElement('div');
   wrapper.className = 'search-image-card gallery-preview group';
   wrapper.dataset.visualSlot = slot;
@@ -968,6 +969,7 @@ function createSearchImageCard([label, hue, slot, aspectRatio]) {
   wrapper.style.aspectRatio = aspectRatio;
   wrapper.setAttribute('role', 'img');
   wrapper.setAttribute('aria-label', label);
+  appendGalleryPhoto(wrapper, asset);
 
   const caption = document.createElement('span');
   caption.className = 'absolute inset-x-0 bottom-0 bg-black/50 p-3 text-xs font-medium opacity-0 group-hover:opacity-100';

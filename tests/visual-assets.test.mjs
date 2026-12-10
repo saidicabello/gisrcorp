@@ -1,13 +1,35 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import manifest from '../VISUAL_ASSETS.json' with { type: 'json' };
+import restoredImages from '../src/data/restored-images.json' with { type: 'json' };
 import { exploreImages, horizontalGalleries, horizontalImages, verticalGalleries, verticalImages } from '../src/data/images.js';
 import { loadHorizontalImages } from '../src/features/horizontalStrip.js';
 import { initCarousels } from '../src/features/verticalCarousels.js';
 
 const counts = { paisajes: 6, anime: 6, realismo: 6, sfw: 6, nsfw: 15, powerfulNsfw: 12 };
+const assetsDirectory = new URL('../src/restored-assets/', import.meta.url);
+const logoFilename = 'logo-oso-gisr.jpg';
+const knownFilesByCategory = {
+  paisajes: [
+    'paisaje-desert.jpg', 'paisaje-mountain-lake.jpg', 'paisaje-northern-lights.jpg',
+    'paisaje-waterfall.jpg', 'machu-picchu.jpg', 'templo-chino.jpg',
+  ],
+  anime: [
+    'anime-cherry-pink.jpg', 'anime-cyber-black.jpg', 'anime-gym-blonde.jpg',
+    'anime-kimono-silver.jpg', 'anime-library-blue.jpg', 'anime-rooftop-orange.jpg',
+  ],
+  realismo: [
+    'realismo-anciano-biblioteca.jpg', 'realismo-astronauta.jpg', 'realismo-barco-lago.jpg',
+    'realismo-chica-lluvia.jpg', 'realismo-chica-ventana.jpg', 'realismo-lobo-nieve.jpg',
+  ],
+  sfw: [
+    'sfw-anime-horizontal-3.jpg', 'sfw-anime-horizontal-4.jpg', 'sfw-real-3.jpg',
+    'sfw-real-1.jpg', 'sfw-anime-horizontal-2.jpg', 'sfw-real-2.jpg',
+  ],
+};
 
-test('carousel and explore tuples follow the recovered manifest and contain only abstract placeholders', () => {
+test('carousel and Explore slots retain the recovered order and only public slots have restored images', () => {
   const galleries = [...verticalGalleries, ...Object.values(horizontalGalleries)];
   const sources = { ...verticalImages, ...horizontalImages };
   const uniqueSlots = new Set();
@@ -24,13 +46,20 @@ test('carousel and explore tuples follow the recovered manifest and contain only
     assert.equal(sources[category], images);
 
     for (const [index, position] of original.posiciones.entries()) {
-      const [label, hue, slot, aspectRatio] = images[index];
+      const [label, hue, slot, aspectRatio, image] = images[index];
       assert.ok(typeof label === 'string' && label.length > 0);
       assert.ok(Number.isInteger(hue) && hue >= 0 && hue < 360);
       assert.equal(slot, position.marcador);
       assert.equal(aspectRatio, position.proporcionOriginal.join(' / '));
       assert.equal(position.recursoPublicable, null);
       assert.equal(position.posicion, index + 1);
+      assert.deepEqual(image, restoredImages[slot] ?? null);
+      if (knownFilesByCategory[category]) {
+        assert.equal(image?.filename, knownFilesByCategory[category][index]);
+        assert.equal(label, image.label);
+      } else {
+        assert.equal(image, null);
+      }
       assert.ok(!uniqueSlots.has(slot));
       uniqueSlots.add(slot);
     }
@@ -38,10 +67,38 @@ test('carousel and explore tuples follow the recovered manifest and contain only
   assert.equal(uniqueSlots.size, 51);
   assert.deepEqual(exploreImages.map((image) => image[2]), manifest.explorar.ordenDeclarado);
   assert.equal(exploreImages.length, 24);
-  assert.ok(exploreImages.every((image) => !image[2].startsWith('restringida')));
+  assert.deepEqual(Object.keys(restoredImages).sort(), [...manifest.explorar.ordenDeclarado].sort());
+  assert.ok(exploreImages.every((image) => !image[2].startsWith('restringida') && image[4]));
   assert.equal(horizontalGalleries.sfw.cardAspectRatio, '16 / 10');
   assert.equal(horizontalGalleries.nsfw.cardAspectRatio, '1 / 1');
   assert.equal(horizontalGalleries.powerfulNsfw.cardAspectRatio, '1 / 1');
+});
+
+function readJpegDimensions(filename) {
+  const bytes = readFileSync(new URL(filename, assetsDirectory));
+  assert.equal(bytes.readUInt16BE(0), 0xffd8, filename);
+  assert.equal(bytes.readUInt16BE(bytes.length - 2), 0xffd9, filename);
+  for (let offset = 2; offset + 9 <= bytes.length && bytes[offset] === 0xff;) {
+    const frame = bytes[offset + 1];
+    const sectionLength = bytes.readUInt16BE(offset + 2);
+    if (sectionLength < 2) break;
+    if (frame === 0xc0 || frame === 0xc2) {
+      return [bytes.readUInt16BE(offset + 7), bytes.readUInt16BE(offset + 5)];
+    }
+    offset += sectionLength + 2;
+  }
+  assert.fail(`Missing JPEG frame in ${filename}`);
+}
+
+test('the bundled assets contain exactly the 24 catalog JPEGs and the restored logo', () => {
+  const files = readdirSync(assetsDirectory, { withFileTypes: true });
+  assert.ok(files.every(file => file.isFile()));
+  const images = Object.values(restoredImages);
+  assert.deepEqual(files.map(file => file.name).sort(), [...images.map(image => image.filename), logoFilename].sort());
+  assert.deepEqual(readJpegDimensions(logoFilename), [144, 144]);
+  for (const { filename, width, height } of images) {
+    assert.deepEqual(readJpegDimensions(filename), [width, height], filename);
+  }
 });
 
 function mockGalleryDOM(t, { observers = true } = {}) {
@@ -51,10 +108,13 @@ function mockGalleryDOM(t, { observers = true } = {}) {
     tagName,
     children: [],
     attributes: new Map(),
+    listeners: new Map(),
     dataset: {},
     style: new Map(),
+    addEventListener(event, handler) { this.listeners.set(event, handler); },
     hasChildNodes() { return this.children.length > 0; },
-    appendChild(child) { this.children.push(child); },
+    appendChild(child) { child.parentElement = this; this.children.push(child); },
+    remove() { this.parentElement.children = this.parentElement.children.filter(child => child !== this); },
     replaceChildren(fragment) { this.children = fragment.children; },
     setAttribute(attribute, value) { this.attributes.set(attribute, value); },
   });
@@ -97,10 +157,21 @@ function assertTiles(track, images) {
   const slots = images.map((image) => image[2]);
   assert.deepEqual(track.children.map((tile) => tile.dataset.visualSlot), [...slots, ...slots]);
   for (const [index, tile] of track.children.entries()) {
-    const [label, hue, , aspectRatio] = images[index % images.length];
+    const [label, hue, , aspectRatio, asset] = images[index % images.length];
     assert.equal(tile.tagName, 'div');
     assert.equal(tile.dataset.visualRatio, aspectRatio);
     assert.equal(tile.style.get('--preview-hue'), String(hue));
+    assert.equal(tile.children.length, asset ? 1 : 0);
+    if (asset) {
+      const [image] = tile.children;
+      assert.equal(image.tagName, 'img');
+      assert.equal(image.alt, '');
+      assert.equal(image.loading, 'lazy');
+      assert.equal(image.decoding, 'async');
+      assert.equal(image.width, asset.width);
+      assert.equal(image.height, asset.height);
+      assert.equal(image.src, new URL(asset.filename, assetsDirectory).href);
+    }
     if (index < images.length) {
       assert.equal(tile.attributes.get('role'), 'img');
       assert.equal(tile.attributes.get('aria-label'), label);
@@ -126,6 +197,11 @@ test('viewport masks mount each loop once and leave a user-selected horizontal c
   assert.equal(landscape.children.length, 0);
   verticalWatcher.callback([{ target: landscape.parentElement, isIntersecting: true }]);
   assertTiles(landscape, verticalImages.paisajes);
+  const [firstTile] = landscape.children;
+  firstTile.children[0].listeners.get('error')();
+  assert.equal(firstTile.children.length, 0);
+  assert.equal(firstTile.style.get('--preview-hue'), String(verticalImages.paisajes[0][1]));
+  assert.equal(firstTile.attributes.get('aria-label'), verticalImages.paisajes[0][0]);
   assert.equal(verticalWatcher.targets.has(landscape.parentElement), false);
   assert.equal(tracks.get('anime-track').children.length, 0);
 

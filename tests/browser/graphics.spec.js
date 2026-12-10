@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 const manifest = JSON.parse(readFileSync(new URL('../../VISUAL_ASSETS.json', import.meta.url), 'utf8'));
+const restoredImages = JSON.parse(readFileSync(new URL('../../src/data/restored-images.json', import.meta.url), 'utf8'));
+const logoPath = bundledJpegPath('logo-oso-gisr.jpg');
+const approvedImagePaths = [logoPath, ...Object.values(restoredImages).map(image => bundledJpegPath(image.filename))];
 const vertical = '#paisajes-track';
 const horizontal = '#sfw-horizontal-track';
 const control = '#graphics-quality';
@@ -56,6 +59,31 @@ function simulateTabVisibility(page, hidden) {
   }, hidden);
 }
 
+function bundledJpegPath(filename) {
+  const stem = filename.slice(0, -'.jpg'.length);
+  return new RegExp(`^/assets/${stem}-[A-Za-z0-9_-]+\\.jpg$`);
+}
+
+async function expectRestoredPictures(pictures, origin) {
+  const images = await pictures.evaluateAll(elements => elements.map(image => ({
+    slot: image.parentElement.dataset.visualSlot,
+    src: image.src,
+    alt: image.alt,
+    loading: image.loading,
+    decoding: image.decoding,
+    width: Number(image.getAttribute('width')),
+    height: Number(image.getAttribute('height')),
+  })));
+  for (const { slot, src, alt, loading, decoding, width, height } of images) {
+    const expected = restoredImages[slot];
+    expect(expected, slot).toBeDefined();
+    const url = new URL(src);
+    expect(url.origin).toBe(origin);
+    expect(url.pathname).toMatch(bundledJpegPath(expected.filename));
+    expect([alt, loading, decoding, width, height]).toEqual(['', 'lazy', 'async', expected.width, expected.height]);
+  }
+}
+
 async function expectManifestGallery(page, category) {
   const gallery = manifest.galerias.find(entry => entry.categoria === category);
   const track = page.locator(`#${gallery.pista}`);
@@ -73,7 +101,17 @@ async function expectManifestGallery(page, category) {
   }));
   const duplicates = originals.map(entry => ({ ...entry, hidden: true, labelled: false }));
   expect(actual).toEqual([...originals, ...duplicates]);
-  await expect(track.locator('img')).toHaveCount(0);
+  const pictures = track.locator('img');
+  const firstAsset = restoredImages[originals[0].slot];
+  if (!firstAsset) {
+    await expect(pictures).toHaveCount(0);
+    return;
+  }
+  await expect(pictures).toHaveCount(originals.length * gallery.repeticiones);
+  await expectRestoredPictures(pictures, new URL(page.url()).origin);
+  await expect(cards.first()).toHaveAccessibleName(firstAsset.label);
+  await expect.poll(() => pictures.first().evaluate(image => [image.naturalWidth, image.naturalHeight]))
+    .toEqual([firstAsset.width, firstAsset.height]);
 }
 
 test('graphics levels persist and only High adds a bounded ambient pool', async ({ page }) => {
@@ -178,10 +216,21 @@ test('system reduced motion overrides High and keeps both static directions scro
   await expectRunning(page, horizontal, true);
 });
 
-test('mobile galleries and the Explore view follow the visual manifest', async ({ page }) => {
+test('the restored public artwork and logo load while the age-gated galleries stay abstract', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 740 });
+  const imageRequests = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'image') imageRequests.push(new URL(request.url()));
+  });
   await page.goto('/');
+  const origin = new URL(page.url()).origin;
   await page.locator(control).selectOption('low');
+  const logo = page.locator('[data-visual-slot="marca-01"] img');
+  await expect(logo).toHaveAttribute('alt', '');
+  const logoSource = new URL(await logo.getAttribute('src'), origin);
+  expect(logoSource.origin).toBe(origin);
+  expect(logoSource.pathname).toMatch(logoPath);
+  await expect.poll(() => logo.evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([144, 144]);
 
   for (const category of ['paisajes', 'anime', 'realismo', 'sfw']) {
     const { pista } = manifest.galerias.find(entry => entry.categoria === category);
@@ -224,6 +273,8 @@ test('mobile galleries and the Explore view follow the visual manifest', async (
       await view.evaluate(element => element.scrollTo({ top: element.scrollHeight, behavior: 'instant' }));
       await expect(cards).toHaveCount(24);
       expect((await readSlots()).sort()).toEqual(expectedSlots);
+      await expect(cards.locator('img')).toHaveCount(24);
+      await expectRestoredPictures(cards.locator('img'), origin);
     }
 
     await openAndLoadAll();
@@ -235,4 +286,11 @@ test('mobile galleries and the Explore view follow the visual manifest', async (
     await expect(view).toBeHidden();
     await openAndLoadAll();
   });
+
+  expect(imageRequests.some(url => logoPath.test(url.pathname))).toBe(true);
+  expect(imageRequests.length).toBeGreaterThanOrEqual(5);
+  for (const url of imageRequests) {
+    expect(url.origin).toBe(origin);
+    expect(approvedImagePaths.some(path => path.test(url.pathname)), url.pathname).toBe(true);
+  }
 });

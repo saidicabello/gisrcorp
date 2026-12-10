@@ -40,3 +40,7 @@ Siguen pendientes la inferencia y facturación en RunPod, compatibilidad del wor
 La compilación de `dc934b1` y sus 43 casos de Node.js pasaron. Los diez casos de Chromium se verificaron en la corrida de regresión y en la ejecución específica de Explorar, completada tras corregir los nombres accesibles. Se comprobaron los niveles Bajo, Medio y Alto, sus preferencias persistentes, la pausa por visibilidad, el desplazamiento con teclado bajo movimiento reducido, los ciclos de los carruseles, los marcadores del manifiesto, la confirmación de edad y la navegación de Explorar. También se verificaron por separado el arrastre y el redimensionado del panel flotante en el puerto 3000. Los flujos de estudio, administración, créditos y video privado pasaron sus casos de regresión.
 
 Se conservan los datos y las condiciones de la medición frente a `df0caf8`. [Informe comparativo de la portada](PERFORMANCE_REPORT.md)
+
+## Restauración del ZIP de imágenes
+
+Pasaron las 44 pruebas de Node.js y las 10 de Chromium. Se verificaron las correspondencias por posición, las proporciones de los JPEG, la carga diferida, el logotipo, las galerías y Explorar. Los recursos de las variantes restringidas quedaron fuera de la compilación. Se comprobaron por HTTP las 25 rutas JPEG de un build aislado. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
