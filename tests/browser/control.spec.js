@@ -18,6 +18,10 @@ test('the private Control portal works on desktop and mobile with an authenticat
     const session=await app.auth.login({email,password,totp:totp.generate({timestamp:now-30_000})});
     await app.access.bootstrapOwner(session.user.id);
     await app.auth.logout(session.session);
+    const registration=await app.auth.register({email:'control-fixture@example.test',password,acceptedPolicy:true});
+    const customer=await app.auth.verify({token:new URL(registration.verificationPath,origin).searchParams.get('verify')});
+    const order=await app.payments.create(customer.user.id,{packageId:'pen-10'},'control-chart-fixture');
+    await app.payments.completeDemo(customer.user.id,order.id);
     await page.goto(origin+'/control/');
     await expect(page.getByRole('heading',{name:'Acceso administrativo'})).toBeVisible();
     await page.getByLabel('Correo',{exact:true}).fill(email);
@@ -25,8 +29,15 @@ test('the private Control portal works on desktop and mobile with an authenticat
     await page.getByLabel('Código TOTP',{exact:true}).fill(totp.generate({timestamp:now}));
     await page.getByRole('button',{name:'Iniciar sesión'}).click();
     await expect(page.getByRole('heading',{name:'Resumen general'})).toBeVisible();
+    await page.getByRole('link',{name:'Finanzas',exact:true}).click();
+    await expect(page.locator('canvas[aria-label="Del cobro bruto a la liquidación"]')).toBeVisible();
+    await page.getByRole('link',{name:'Clientes',exact:true}).click();
+    await page.getByRole('button',{name:'Abrir ficha'}).click();
+    await expect(page.getByRole('heading',{name:'Historial del cliente'})).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('control-fixture@example.test');
     await page.getByRole('link',{name:'Contabilidad',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Libro de movimientos'})).toBeVisible();
+    await page.getByText('Exportar reportes',{exact:true}).click();
     const downloading=page.waitForEvent('download');
     await page.getByRole('link',{name:'Asientos XLSX',exact:true}).click();
     const download=await downloading;
@@ -36,6 +47,9 @@ test('the private Control portal works on desktop and mobile with an authenticat
     await page.getByRole('link',{name:'Tributación'}).click();
     await expect(page.getByRole('heading',{name:'Reglas tributarias preliminares'})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+    await page.getByRole('button',{name:'Plegar navegación'}).click();
+    await expect(page.getByRole('navigation',{name:'Áreas de Control'})).toBeHidden();
+    await page.getByRole('button',{name:'Expandir navegación'}).click();
     await page.getByRole('button',{name:'Cerrar sesión'}).click();
     await expect(page.getByRole('heading',{name:'Acceso administrativo'})).toBeVisible();
   } finally { await app.close(); await rm(dir,{recursive:true,force:true}); }

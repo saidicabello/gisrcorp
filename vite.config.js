@@ -5,7 +5,9 @@ import { defineConfig, normalizePath } from 'vite';
 const bundledLicenses = {
   'inter.txt': '@fontsource-variable/inter/LICENSE',
   'space-grotesk.txt': '@fontsource-variable/space-grotesk/LICENSE',
-  'font-awesome.txt': '@fortawesome/fontawesome-free/LICENSE.txt'
+  'font-awesome.txt': '@fortawesome/fontawesome-free/LICENSE.txt',
+  'chart-js.txt': 'chart.js/LICENSE.md',
+  'kurkle-color.txt': '@kurkle/color/LICENSE.md'
 };
 const visualManifestFile = normalizePath(fileURLToPath(new URL('./VISUAL_ASSETS.json', import.meta.url)));
 

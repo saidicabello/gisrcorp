@@ -13,21 +13,30 @@
   </form></main>
   <div id="workspace" hidden>
     <aside>
-      <a class="brand" href="#summary"><img src="/src/restored-assets/logo-oso-gisr.jpg" alt=""><strong>GISRCORP <span>Control</span></strong></a>
-      <nav id="navigation" aria-label="Áreas de Control"></nav><button id="logout">Cerrar sesión</button>
+      <div class="sidebar-top"><a class="brand" href="#summary"><img src="/src/restored-assets/logo-oso-gisr.jpg" alt=""><strong>GISRCORP <span>Control</span></strong></a><button id="nav-toggle" type="button" aria-controls="navigation" aria-expanded="true" aria-label="Plegar navegación"><i class="fa-solid fa-bars" aria-hidden="true"></i></button></div>
+      <nav id="navigation" aria-label="Áreas de Control"></nav><button id="logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Cerrar sesión</span></button>
     </aside>
     <main id="main">
-      <header><div><span class="environment">Control interno</span><h1 id="title"></h1></div><button id="reload">Actualizar</button></header>
+      <header><div><span class="environment">Control interno</span><h1 id="title"></h1></div><button id="reload"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualizar</button></header>
       <form id="filters">
         <label>Período<select name="period"><option value="month">Este mes</option><option value="day">Hoy</option><option value="week">Esta semana</option><option value="year">Este año</option><option value="custom">Personalizado</option></select></label>
+        <label>Agrupar<select name="group"><option value="">Automático</option><option value="day">Días</option><option value="week">Semanas</option><option value="month">Meses</option><option value="year">Años</option></select></label>
         <label>Desde<input type="date" name="from"></label><label>Hasta<input type="date" name="to"></label>
         <label>Moneda<select name="currency"><option>PEN</option><option>USD</option></select></label>
-        <label>Origen<select name="source"><option value="">Todos</option><option value="demo">Demostración</option><option value="manual">Manual</option><option value="import">Importado</option><option value="estimate">Estimado</option></select></label>
-        <label>Categoría<input name="category" placeholder="Todas" maxlength="80"></label><button>Aplicar</button>
+        <label data-only="summary finance accounting">Origen<select name="source"><option value="">Todos</option><option value="demo">Demostración</option><option value="manual">Manual</option><option value="import">Importado</option><option value="estimate">Estimado</option></select></label>
+        <label data-only="summary finance accounting">Categoría<input name="category" placeholder="Todas" maxlength="80"></label>
+        <label data-only="accounting">Tipo<select name="kind"><option value="">Todos</option><option value="income">Ingreso</option><option value="expense">Gasto</option><option value="recharge">Recarga</option><option value="recognition">Reconocimiento</option><option value="settlement">Liquidación</option><option value="fee">Comisión</option><option value="money_refund">Reembolso</option><option value="chargeback">Contracargo</option><option value="adjustment">Ajuste</option><option value="reversal">Reversión</option></select></label>
+        <label data-only="finance">Estado<select name="status"><option value="">Todos</option><option value="approved">Aprobado</option><option value="pending">Pendiente</option><option value="rejected">Rechazado</option></select></label>
+        <label data-only="clients">Actividad<select name="activity"><option value="">Toda</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select></label>
+        <label data-only="clients">Verificación<select name="verified"><option value="">Toda</option><option value="yes">Verificados</option><option value="no">Pendientes</option></select></label>
+        <label data-only="costs">Datos de costos<select name="basis"><option value="estimated">Estimados</option><option value="measured">Medidos</option><option value="invoiced">Facturados</option></select></label>
+        <label data-only="finance accounting clients vouchers">Buscar<input name="q" type="search" maxlength="100" placeholder="Identificador o referencia"></label>
+        <button class="primary">Aplicar</button>
       </form>
       <output id="status" aria-live="polite"></output><div id="content"></div>
     </main>
   </div>
+  <dialog id="record" aria-labelledby="record-title"><header><h2 id="record-title"></h2><form method="dialog"><button>Cerrar</button></form></header><div id="record-body"></div></dialog>
   <dialog id="operation" aria-labelledby="operation-title"><header><h2 id="operation-title"></h2><form method="dialog"><button>Cerrar</button></form></header>
     <form id="operation-form"><div id="operation-fields"></div><output id="operation-status" aria-live="polite"></output><button class="primary" id="operation-submit">Confirmar</button></form>
   </dialog>

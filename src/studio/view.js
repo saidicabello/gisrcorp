@@ -84,11 +84,11 @@ export function price(minor, currency, language) {
   return new Intl.NumberFormat(language === 'es' ? 'es-PE' : 'en', { style: 'currency', currency }).format(minor / 100);
 }
 
-function dateLabel(input, language) {
+function dateLabel(input, language, timeZone) {
   if (!input) return '';
   const date = new Date(input);
   if (!Number.isFinite(date.getTime())) return '';
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(date);
 }
 
 function jobRow(job, language, compact) {
@@ -243,7 +243,7 @@ export function renderFinance(voucherPage, mail, { signedIn, previewMail, langua
       const entry = element('div', 'job-main');
       entry.append(
         element('strong', '', `${price(voucher.amountMinor, voucher.currency, language)} · ${t('approved')}`),
-        element('p', 'job-meta', `${voucher.number} · ${dateLabel(voucher.recordedAt, language)}`),
+        element('p', 'job-meta', `${voucher.number} · ${dateLabel(voucher.recordedAt, language, 'America/Lima')}`),
         element('p', 'job-meta', `${credits(voucher.credits, language)} · ${voucher.transactionId}`),
       );
       const row = element('li', 'job-row');

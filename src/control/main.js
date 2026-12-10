@@ -1,4 +1,8 @@
 import './style.css';
+import '@fortawesome/fontawesome-free/css/fontawesome.min.css';
+import '@fortawesome/fontawesome-free/css/solid.min.css';
+import { chart, disposeCharts, heatmap } from './charts.js';
+import { projectScenario } from './scenario.js';
 
 const $ = id => document.getElementById(id);
 const sections = {
@@ -7,17 +11,43 @@ const sections = {
   tax:['Tributación','tax'], security:['Seguridad','security'], infrastructure:['Infraestructura','infra'],
   settings:['Configuración','settings'], moderation:['Moderación','moderation'],
 };
+const icons = {summary:'chart-pie',finance:'wallet',accounting:'book',clients:'users',costs:'chart-line',vouchers:'receipt',
+  tax:'building-columns',security:'shield-halved',infrastructure:'server',settings:'gear',moderation:'flag'};
+const accountKinds = {asset:'Activo',liability:'Pasivo',equity:'Patrimonio',income:'Ingreso',expense:'Gasto'};
+const permissions = {summary:'Resumen',ledger:'Libro',write:'Registrar asientos',clients:'Clientes',costs:'Costos',documents:'Documentos',
+  tax:'Tributación',security:'Seguridad',infra:'Infraestructura',settings:'Configuración',moderation:'Moderación',approve:'Aprobar operaciones'};
 const statusNames = {
   recharge:'Recarga',expense:'Gasto',income:'Ingreso directo',recognition:'Reconocimiento',fee:'Comisión',settlement:'Liquidación',
   money_refund:'Reembolso monetario',chargeback:'Contracargo',adjustment:'Ajuste',reversal:'Reversión',
   demo:'Demostración',manual:'Manual',import:'Importado',estimate:'Estimado',approved:'Aprobado',pending:'Pendiente',rejected:'Rechazado',
+  asset:accountKinds.asset,liability:accountKinds.liability,equity:accountKinds.equity, clearing:'Pasarelas por liquidar',credits:'Obligaciones por créditos',bank:'Caja y bancos',
+  estimated:'Estimado',measured:'Medido',invoiced:'Facturado',active:'Activo',inactive:'Inactivo',completed:'Completado',
+  simulated:'Simulado',queued:'En cola',sending:'Procesando',failed:'Fallido',sent:'Enviado',accepted:'Aceptado',
+  delivered:'Entregado',expired:'Vencido',suppressed:'Suprimido',missing:'Sin correo',cancelled:'Cancelado',
+  processing:'Procesando',validating:'Validando',in_review:'En revisión',open:'Abierto',resolved:'Resuelto',
+  advance:'Anticipo', taxable:'Gravada', exempt:'Exonerada', other:'Otra', verification:'Verificación',
+  registration:'Registro',grant:'Acreditación',purchase:'Recarga',reserve:'Reserva',capture:'Consumo',refund:'Devolución de créditos',
+  allow:'Permitida',review:'En revisión',reject:'Rechazada',none:'Sin rol',
+  access:'Acceso a datos',delete:'Eliminación de datos',correct:'Corrección de datos',local:'Local',disconnected:'Desconectado',
+  ok:'Correcto',denied:'Denegado',login:'Inicio de sesión',logout:'Cierre de sesión',export:'Exportación',download:'Descarga',
+  owner_bootstrap:'Alta del propietario',recovery_rotated:'Rotación de recuperación',credentials_rotated:'Rotación de credenciales',
+  account_added:'Alta de cuenta',document_attached:'Justificante adjunto',entry_created:'Asiento registrado',entry_reversed:'Asiento revertido',
+  bank_imported:'Extracto importado',tax_rule:'Regla tributaria',tax_adjustment:'Ajuste tributario',tax_calendar_added:'Recordatorio agregado',
+  cost_registered:'Costo registrado',member_updated:'Membresía actualizada',session_revoked:'Sesión revocada',
+  missing_confirmation:'Falta confirmación',missing_entry:'Falta asiento',amount_mismatch:'Importe diferente',missing_voucher:'Falta voucher',missing_credit:'Faltan créditos',
+  provider_rate_limit:'Límite del proveedor',provider_temporary:'Error temporal del proveedor',provider_rejected:'Rechazo del proveedor',
+  provider_unavailable:'Proveedor no disponible',recipient_not_verified:'Destinatario sin verificar',retry_window_exhausted:'Agotó los reintentos',
+
 };
 const roles = {owner:'Propietario',accountant:'Contador',technical:'Administrador técnico',support:'Soporte',moderator:'Moderador'};
-const date = value => new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',dateStyle:'short',timeStyle:'short'}).format(new Date(value));
+const limaDate = new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',dateStyle:'short',timeStyle:'short'});
+const date = value => value==null ? '—' : limaDate.format(new Date(value));
+const decimal = value => new Intl.NumberFormat('es-PE',{maximumFractionDigits:2}).format(value);
+const integer = value => new Intl.NumberFormat('es-PE',{maximumFractionDigits:0}).format(value??0);
 const day = () => new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const filters = $('filters');
 const dialog = $('operation');
-const state = { identity:null, page:1, version:0, view:null, search:new URLSearchParams(), submit:null };
+const state = { identity:null, page:1, version:0, view:null, search:new URLSearchParams(), submit:null, customer:null };
 
 function node(tag,text,className) {
   const item=document.createElement(tag);
@@ -53,12 +83,21 @@ async function api(path,body,headers={}) {
 const allow = key => state.identity?.permissions.includes(key);
 const currency = () => state.search.get('currency') || 'PEN';
 const money = (minor,unit=currency()) => minor==null ? 'Pendiente' : new Intl.NumberFormat('es-PE',{style:'currency',currency:unit}).format(minor/100);
-const query = path => path+'?'+state.search;
-const named = value => statusNames[value] ?? value;
+function query(path,extra={}) {
+  const search=new URLSearchParams(state.search);
+  for (const [key,value] of Object.entries(extra)) search.set(key,value);
+  return path+'?'+search;
+}
+const named = value => {
+  if (value==null || value==='') return '—';
+  if (value.startsWith('role_changed:')) return 'Rol actualizado · '+(roles[value.slice(13)]??statusNames.none);
+  return statusNames[value] ?? roles[value] ?? (value.includes('_')?'Referencia interna':value);
+};
 
 function table(columns,rows) {
   if (!rows.length) return node('p','Sin registros para esta consulta.','empty');
   const wrap=node('div',null,'table-wrap');
+  wrap.tabIndex=0; wrap.setAttribute('aria-label','Tabla de datos desplazable');
   const t=node('table'), head=node('thead'), body=node('tbody'), titles=node('tr');
   for (const [label] of columns) {
     const cell=node('th',label); cell.scope='col'; titles.append(cell);
@@ -77,20 +116,93 @@ function table(columns,rows) {
   }
   return wrap;
 }
-function panel(title,...children) {
-  const item=node('section',null,'panel'); item.append(node('h2',title),...children); return item;
+function icon(name) {
+  const item=node('i',null,'fa-solid fa-'+name);
+  item.setAttribute('aria-hidden','true');
+  return item;
 }
-function actions(...children) { const item=node('div',null,'actions'); item.append(...children); return item; }
+function panel(title,...children) {
+  const item=node('section',null,'panel'); item.append(node('h2',title),...children.filter(Boolean)); return item;
+}
+function split(left,right,even=false) {
+  const item=node('div',null,even?'split even':'split'); item.append(left,right); return item;
+}
+function actions(...children) { const item=node('div',null,'actions'); item.append(...children.filter(Boolean)); return item; }
+function notice(value) { return node('p',value,'notice'); }
+function fold(title,...children) {
+  const options=children.at(-1) instanceof Node ? {} : children.pop();
+  const item=node('details',null,'fold');
+  item.open=options?.open===true;
+  item.append(node('summary',title),...children.filter(Boolean));
+  return item;
+}
+function pill(label,tone) {
+  const item=node('span',label,'status-pill');
+  if (tone) item.dataset.tone=tone;
+  return item;
+}
+function status(value) {
+  const tone=['active','approved','sent','simulated','ok','completed','local','resolved'].includes(value)?'good'
+    : ['failed','rejected','denied'].includes(value)?'bad':'warn';
+  return pill(named(value),tone);
+}
+function showRecord(title,fields,extra=null) {
+  $('record-title').textContent=title;
+  const grid=node('div',null,'record-layout');
+  for (const [label,value] of fields) {
+    const item=node('div'), result=node('strong');
+    if (value instanceof Node) result.append(value);
+    else result.textContent=value??'—';
+    item.append(node('span',label),result); grid.append(item);
+  }
+  $('record-body').replaceChildren(grid,...(extra?[extra]:[]));
+  if (!$('record').open) $('record').showModal();
+}
+function identifier(value) {
+  if (!value) return '—';
+  const id=String(value), content=node('span',null,'row-id');
+  const copy=button(id.slice(0,11)+'…',async()=>{
+    try { await navigator.clipboard.writeText(id); message('status','Identificador copiado.'); copy.textContent='Copiado'; }
+    catch { showRecord('Identificador',[['Valor',id]]); }
+  });
+  copy.title='Copiar identificador';
+  copy.setAttribute('aria-label','Copiar identificador '+id);
+  content.append(copy);
+  return content;
+}
+function compact(value) { return value==null?'—':String(value).length>28?identifier(value):value; }
+function change(current,prior) {
+  if (!prior) return current?'Sin base comparable':'Sin variación';
+  const ratio=(current-prior)*100/Math.abs(prior);
+  return (ratio>0?'↑ ':ratio<0?'↓ ':'')+decimal(ratio)+' % · período anterior';
+}
 function metrics(values) {
   const item=node('div',null,'metrics');
-  for (const [label,value] of values) {
-    const tile=node('div',null,'metric'); tile.append(node('span',label),node('strong',value)); item.append(tile);
+  for (const [label,value,detail,mark] of values) {
+    const tile=node('div',null,'metric');
+    tile.append(node('span',label),node('strong',String(value??'—')));
+    if (mark) { const visual=icon(mark); visual.classList.add('value-icon'); tile.append(visual); }
+    if (detail) tile.append(node('small',detail,detail.startsWith('↑')?'delta-up':detail.startsWith('↓')?'delta-down':''));
+    item.append(tile);
   }
   return item;
 }
-function exports(label,dataset) {
-  return actions(...['csv','xlsx'].map(format=>link(label+' '+format.toUpperCase(),
-    '/api/v1/control'+query('/export/'+dataset)+'&format='+format)));
+function reportMenu(entries) {
+  const menu=node('details',null,'report-menu'), body=node('div',null,'report-links');
+  menu.append(node('summary','Exportar reportes'),body);
+  for (const [label,dataset] of entries) {
+    const row=node('div',null,'report-row'); row.append(node('span',label));
+    for (const format of ['csv','xlsx']) {
+      const item=link(format.toUpperCase(),'/api/v1/control'+query('/export/'+dataset,{format}));
+      item.setAttribute('aria-label',label+' '+format.toUpperCase()); row.append(item);
+    }
+    body.append(row);
+  }
+  return menu;
+}
+function matrix(rolesMap) {
+  return table([['Capacidad','label'],...Object.entries(roles).map(([key,label])=>[label,row=>rolesMap[key]?.includes(row.key)?'Sí':'—'])],
+    Object.entries(permissions).map(([key,label])=>({key,label})));
 }
 
 const field = (name,label,type='text',options={}) => ({name,label,type,...options});
@@ -99,13 +211,16 @@ const dateField = field('date','Fecha en Lima','date',{value:day()});
 const totp = field('totp','Código TOTP nuevo','text',{pattern:'[0-9]{6}'});
 const unit = field('currency','Moneda','select',{choices:['PEN','USD'],value:'PEN'});
 function operation(title,fields,submit,{sensitive=true,label='Confirmar'}={}) {
+  $('record').close();
   $('operation-title').textContent=title;
   $('operation-submit').textContent=label;
   $('operation-fields').replaceChildren(...[...fields,...(sensitive?[totp]:[])].map(f=>{
     const label=node('label',f.label);
     const input=node(f.type==='textarea'||f.type==='select'?f.type:'input');
     if (input.tagName==='INPUT') input.type=f.type;
-    for (const choice of f.choices ?? []) input.append(node('option',choice));
+    for (const choice of f.choices ?? []) {
+      const option=node('option',named(choice));option.value=choice;input.append(option);
+    }
     input.required=!f.optional;
     input.name=f.name;
     if (f.value!==undefined) input.value=f.value;
@@ -153,122 +268,350 @@ function cost(jobId) {
   const labels=['Tarifa por hora en céntimos','Preparación en ms','Inferencia en ms','Transferencia en ms','Inactividad en ms',
     'Almacenamiento en céntimos','Comisiones en céntimos','Asignación indirecta en céntimos','Precio pagado en céntimos'];
   operation('Registrar costo del trabajo',[field('gpu','GPU'),field('model','Modelo'),field('workflow','Workflow'),
-    field('basis','Fuente','select',{choices:['estimated','measured','invoiced']}),unit,...amounts.map((key,i)=>number(key,labels[i])),
-  ],v=>api('/costs',{...v,...Object.fromEntries(amounts.map(key=>[key,Number(v[key])])),jobId}));
+    field('basis','Fuente','select',{choices:['estimated','measured','invoiced']}),unit,...amounts.map((key,i)=>key==='paidMinor'?field(key,labels[i],'number',{optional:true}):number(key,labels[i])),
+  ],v=>api('/costs',{...v,...Object.fromEntries(amounts.map(key=>[key,key==='paidMinor' && v[key]===''?null:Number(v[key])])),jobId}));
 }
 function journalActions(entry) {
   const result=actions();
-  if (allow('approve') && !entry.reversal_of && entry.kind!=='recharge') result.append(button('Revertir',()=>operation('Revertir asiento',[
+  if (allow('approve') && !entry.reversal_of && !entry.reversed_by && entry.kind!=='recharge') result.append(button('Revertir',()=>operation('Revertir asiento',[
     dateField,field('reason','Motivo','textarea')],v=>api('/reverse/'+entry.id,v))));
   if (allow('documents')) {
-    result.append(link('PDF','/api/v1/control/document/'+entry.id));
-    result.append(button('Adjuntar',()=>operation('Adjuntar justificante',[field('pdf','Archivo PDF','file')],
+    if (entry.has_document) result.append(link('Descargar justificante','/api/v1/control/document/'+entry.id));
+    else result.append(button('Adjuntar justificante',()=>operation('Adjuntar justificante',[field('pdf','Archivo PDF','file')],
       v=>api('/document/'+entry.id,v.pdf,{'Content-Type':'application/pdf','X-Control-TOTP':v.totp}))));
   }
   return result;
 }
-const paymentsColumns=[['Orden','id'],['Importe',r=>money(r.amount_minor,r.currency)],['Estado',r=>named(r.status)],['Fecha',r=>date(r.created_at)],['Transacción','transaction_id']];
-const journalColumns=[['Fecha',r=>date(r.occurred_at)],['Tipo',r=>named(r.kind)],['Importe',r=>money(r.amount_minor,r.currency)],['Debe','debit'],['Haber','credit'],
-  ['Referencia','reference'],['Concepto','description'],['Proveedor','supplier'],['Acciones',journalActions]];
-function financialChart(values) {
-  const container=node('div');
-  const recent=values.slice(-31);
-  const max=Math.max(1,...recent.flatMap(row=>[Math.abs(row.income),Math.abs(row.expense)]));
-  for (const row of recent) {
-    const line=node('div',null,'chart-row'), bars=node('div');
-    for (const [label,key] of [['Ingresos','income'],['Gastos','expense']]) {
-      const bar=node('div',label+' '+money(row[key]),'bar '+key);
-      bar.style.width=(Math.abs(row[key])*100/max)+'%'; bars.append(bar);
-    }
-    line.append(node('time',row.day),bars); container.append(line);
+const orderColumns=[['Orden',r=>identifier(r.id)],['Importe',r=>money(r.amount_minor,r.currency)],['Estado',r=>status(r.status)],
+  ['Fecha',r=>date(r.created_at)],['Detalle',r=>button('Ver operación',()=>void openPayment(r.id))]];
+const journalColumns=[['Fecha',r=>date(r.occurred_at)],['Tipo',r=>named(r.kind)],['Importe',r=>money(r.amount_minor,r.currency)],
+  ['Debe','debit_label'],['Haber','credit_label'],['Referencia',r=>compact(r.reference)],['Detalle',r=>button('Ver asiento',()=>openEntry(r))]];
+const showPage=(current,next,total)=>actions(
+  ...(current>1?[button('Anterior',()=>setPage(current-1))]:[]),
+  node('small',total==null?'Página '+current:'Página '+current+' de '+total),
+  ...(next?[button('Siguiente',()=>setPage(typeof next==='number'?next:current+1))]:[]),
+);
+function setPage(page) { state.page=page; void load(); }
+function openEntry(r) {
+  showRecord('Detalle del asiento',[
+    ['Identificador',identifier(r.id)],['Fecha en Lima',date(r.occurred_at)],['Tipo',named(r.kind)],['Origen',named(r.source)],
+    ['Importe',money(r.amount_minor,r.currency)],['Debe',r.debit_label],['Haber',r.credit_label],['Concepto',r.description],
+    ['Referencia',compact(r.reference)],['Categoría',r.category],['Proveedor',r.supplier],['Medio de pago',named(r.method)],
+    ...(r.fx_micros?[['Cambio proporcionado',decimal(r.fx_micros/1e6)],['Fecha del cambio',r.fx_date],['Fuente',r.fx_origin]]:[]),
+    ...(r.reversal_of?[['Revierte a',identifier(r.reversal_of)]]:[]),
+    ...(r.reversed_by?[['Revertido por',identifier(r.reversed_by)]]:[]),
+  ],journalActions(r));
+}
+async function openPayment(id) {
+  const scope=state.version;
+  try {
+    const r=await api('/payments/'+id);
+    if (scope!==state.version) return;
+    showRecord('Detalle de la operación',[
+      ['Orden',identifier(r.id)],['Estado',status(r.status)],['Importe',money(r.amount_minor,r.currency)],
+      ['Créditos',r.credits],['Fecha de orden',date(r.created_at)],['Confirmación',date(r.recorded_at)],
+      ['Transacción',compact(r.transaction_id)],['Proveedor',named(r.provider)],
+    ],r.voucher_id&&allow('documents')?voucherActions(r.voucher_id):null);
+  } catch (error) { if (scope===state.version) message('status',error.message,true); }
+}
+function voucherActions(id) {
+  const base='/api/v1/control/voucher/'+encodeURIComponent(id);
+  const preview=link('Vista PDF',base+'?view=inline');
+  preview.target='_blank'; preview.rel='noopener';
+  return actions(preview,link('Descargar PDF',base));
+}
+function incomeTrend(chartData) {
+  return chart('Evolución financiera',chartData.map(r=>r.period),[
+    {name:'Ingresos reconocidos',data:chartData.map(r=>r.income)},
+    {name:'Gastos efectivos',data:chartData.map(r=>r.expense),color:'#efab73'},
+    {name:'Flujo de caja',data:chartData.map(r=>r.bank),color:'#79aaff'},
+    {name:'Gastos estimados',data:chartData.map(r=>r.estimateExpense),color:'#c8a1ff'},
+  ],{format:money});
+}
+function distribution(title,rows,format=integer) {
+  const visible=rows.filter(r=>r.value!==0);
+  const top=visible.slice(0,6);
+  if (visible.length>6) top.push({label:'Otros',value:visible.slice(6).reduce((sum,r)=>sum+r.value,0)});
+  const negative=top.some(r=>r.value<0);
+  return chart(title,top.map(r=>r.label),[{name:title,data:top.map(r=>r.value)}],
+    {type:negative?'bar':'doughnut',horizontal:negative,format});
+}
+function bridgeChart(b) {
+  let running=b.gross;
+  const deductions=[b.fees,b.refunds,b.chargebacks].map(amount=>{ const start=running; running-=amount; return [start,running]; });
+  return chart('Del cobro bruto a la liquidación',[
+    'Cobro bruto','Comisión','Reembolsos','Contracargos','Neto esperado','Abono registrado',
+  ],[{name:'Importe acumulado',data:[[0,b.gross],...deductions,[0,b.expected],[0,b.settlements]],
+    colors:['#4ce6bd','#f3a879','#f3a879','#f3a879','#75adf9','#c597ff']}],{type:'bar',format:money});
+}
+const countBy=(rows,key,status)=>rows.find(row=>row[key]===status)?.count??0;
+const paging = path => query(path,{page:state.page});
+
+const clientColumns={
+  payments:[['Fecha',r=>date(r.created_at)],['Orden',r=>identifier(r.id)],['Estado',r=>status(r.status)],['Importe',r=>money(r.amount_minor,r.currency)],['Créditos','credits']],
+  credits:[['Fecha',r=>date(r.created_at)],['Movimiento',r=>named(r.kind)],['Disponibles ±','available_delta'],['Reserva ±','reserved_delta'],
+    ['Saldo disponible','available_after'],['Saldo reservado','reserved_after']],
+  jobs:[['Fecha',r=>date(r.created_at)],['Trabajo',r=>identifier(r.id)],['Estado',r=>status(r.status)],['Segundos','seconds'],
+    ['Formato',r=>r.aspect+' · '+r.width+'×'+r.height],['Créditos','credits']],
+  requests:[['Fecha',r=>date(r.created_at)],['Solicitud',r=>named(r.action)]],
+};
+async function customerCard() {
+  const {id,tab}=state.customer;
+  const c=await api(query('/clients/'+id,{page:state.page,tab}));
+  const setTab=value=>{state.customer={id,tab:value};setPage(1);};
+  const tabs=actions(...Object.entries({payments:'Recargas',credits:'Créditos',jobs:'Generaciones',requests:'Solicitudes'}).map(([key,label])=>{
+    const item=button(label,()=>setTab(key));
+    item.setAttribute('aria-pressed',String(tab===key));
+    return item;
+  }));
+  const creditFlows=c.usage.map(row=>({label:named(row.kind),value:row.available_delta}));
+  return [panel('Ficha del cliente',actions(button('Volver a clientes',()=>{state.customer=null;setPage(1);}),identifier(id)),
+    metrics([['Registro',date(c.account.created_at)],['Verificación',c.account.verified_at?'Verificada':'Pendiente'],
+      ['Créditos disponibles',integer(c.account.available)],['Créditos reservados',integer(c.account.reserved)]])),
+    split(chart('Movimientos de saldo disponible',creditFlows.map(r=>r.label),[{name:'Créditos',data:creditFlows.map(r=>r.value)}],{type:'bar',format:integer}),
+      distribution('Saldo actual', [{label:'Disponible',value:c.account.available},{label:'Reservado',value:c.account.reserved}])),
+    panel('Historial del cliente',tabs,table(clientColumns[tab],c.rows),showPage(c.page,c.page<c.pages,c.pages))];
+}
+
+function scenario() {
+  const panelEl=panel('Calculadora de escenarios',node('p','Simulación local en PEN. Capacidad teórica con una GPU, sin métricas de RunPod.','muted'));
+  const inputs=node('form',null,'scenarios');
+  const definitions=[
+    ['price','Precio del video (S/)','2','0.01','0','100000'],['hourly','GPU por hora (S/)','2.10','0.01','0','10000'],
+    ['seconds','Inferencia (s)','60','1','1','86400'],['hours','Horas al mes','120','1','0','744'],
+    ['fixed','Gastos mensuales (S/)','150','0.01','0','1000000'],['fee','Comisión (%)','5','0.01','0','100'],['sales','Videos vendidos','250','1','0','1000000'],
+  ];
+  for (const [name,label,value,step,min,max] of definitions) {
+    const field=node('label',label), item=node('input');
+    Object.assign(item,{name,value,step,min,max,type:'number',required:true}); field.append(item); inputs.append(field);
   }
-  return values.length?container:node('p','Sin movimientos en este período.','empty');
+  const result=node('output');
+  result.setAttribute('aria-live','polite');
+  function calculate() {
+    if (!inputs.checkValidity()) { result.textContent='Revisa los límites de la simulación.'; return; }
+    const values=data(inputs);
+    const p=projectScenario(Object.fromEntries(definitions.map(([key])=>[key,
+      ['price','hourly','fixed','fee'].includes(key)?Math.round(Number(values[key])*100):Number(values[key])])));
+    result.replaceChildren(metrics([['Costo GPU por video',money(p.gpu,'PEN')],['Comisión por video',money(p.commission,'PEN')],
+      ['Margen por video',money(p.margin,'PEN')],['GPU ociosa',money(p.idle,'PEN')],['Capacidad teórica',integer(p.capacity)],
+      ['Ventas realizables',integer(p.realizable)],['Punto de equilibrio',p.minimum===null?'Fuera de la capacidad':integer(p.minimum)],
+      ['Resultado simulado',money(p.result,'PEN')]]));
+  }
+  inputs.addEventListener('input',calculate);
+  inputs.addEventListener('submit',event=>{event.preventDefault(); calculate();});
+  panelEl.append(inputs,result);
+  calculate();
+  return panelEl;
 }
 
 const views = {
   async summary() {
-    const s=await api(query('/summary'));
-    const tax=allow('tax') ? await api(query('/tax')) : null;
-    return [metrics([['Recargas netas',money(s.confirmed)],['Ingresos reconocidos',money(s.income)],
-      ['Créditos pendientes',s.credits.available+s.credits.reserved],['Gastos',money(s.expense)],['Resultado operativo',money(s.result)],
-      ['Flujo de caja del período',money(s.bank)],['Impuestos estimados',tax?.rules.length?money(tax.estimate):'Pendiente'],
-      ['Órdenes pendientes',s.orders.find(row=>row.status==='pending')?.count??0],['Alertas de recarga',s.alerts]]),
-    panel('Evolución diaria · Hasta 31 días con movimientos',financialChart(s.chart))];
+    const [s,tax]=await Promise.all([api(query('/summary')),allow('tax')?api(query('/tax')):null]);
+    const active=s.customers.active||0;
+    const credits=s.credits.available+s.credits.reserved;
+    return [
+      metrics([['Recargas netas',money(s.confirmed),change(s.confirmed,s.previous.confirmed),'wallet'],
+        ['Ingresos reconocidos',money(s.income),change(s.income,s.previous.income),'chart-line'],
+        ['Gastos efectivos',money(s.expense),change(s.expense,s.previous.expense),'arrow-trend-down'],
+        ['Resultado operativo',money(s.result),change(s.result,s.previous.result),'scale-balanced']]),
+      split(incomeTrend(s.chart),distribution('Ingresos por categoría',s.incomeDistribution,money)),
+      metrics([['Caja neta',money(s.bank),change(s.bank,s.previous.bank),'building-columns'],['Gastos estimados',money(s.estimateExpense),null,'calculator'],
+        ['Obligación por créditos',money(s.moneyPending),'Movimiento neto del período','coins'],
+        ['Créditos pendientes',integer(credits),'Disponibles y reservados','layer-group'],
+        ['Tributos preliminares',tax?.rules.length?money(tax.estimate):'Pendiente',null,'file-invoice'],
+        ['Clientes activos',integer(active)+' / '+integer(s.customers.total),'Actividad del período','users'],
+        ['Generaciones exitosas',integer(countBy(s.generations,'status','completed')),null,'film'],
+        ['Generaciones fallidas',integer(countBy(s.generations,'status','failed')),null,'triangle-exclamation'],
+        ['Solicitudes registradas',integer(s.requests),'Solicitudes de privacidad sin cierre en este registro','clipboard-list'],
+        ['Órdenes pendientes',integer(countBy(s.orders,'status','pending')),null,'clock']]),
+      split(distribution('Gastos por proveedor',s.expenseDistribution,money),
+        distribution('Distribución de créditos',[{label:'Disponibles',value:s.credits.available},{label:'Reservados',value:s.credits.reserved}]),true),
+      ...(s.alerts?[notice(integer(s.alerts)+' recargas con diferencias. Consulta Finanzas.')]:[]),
+    ];
   },
   async finance() {
-    const [p,r]=await Promise.all([api(query('/payments')),api(query('/reconciliation'))]);
-    return [panel('Recargas y pagos de demostración',exports('Recargas','recharges'),table(paymentsColumns,p)),
-      panel('Conciliación de recargas',exports('Diferencias','reconciliation'),table([['Orden','id'],['Importe',r=>money(r.amount_minor)],['Diferencia','issue']],r.payments)),
-      panel('Liquidaciones bancarias',allow('write')?actions(button('Importar CSV',csvImport)):node('div'),
-        table([['Fecha','movement_date'],['Referencia','reference'],['Extracto',r=>money(r.amount_minor)],
-          ['Libro',r=>money(r.posted_minor)],['Diferencia',r=>money(r.difference)]],r.bank))];
+    const [p,r,s]=await Promise.all([api(paging('/payments')),api(query('/reconciliation')),api(query('/finance-metrics'))]);
+    const b=s.bridge;
+    const matched=r.bank.filter(x=>x.difference===0).length;
+    return [
+      metrics([['Cobros brutos',money(b.gross),null,'wallet'],['Neto de pasarela esperado',money(b.expected),null,'scale-balanced'],
+        ['Abono bancario registrado',money(b.settlements),null,'building-columns'],['Pasarelas por liquidar',money(b.clearing),null,'arrows-rotate'],
+        ['Entradas de caja',money(b.cashIn)],['Salidas de caja',money(b.cashOut)],['Comisiones',money(b.fees)],
+        ['Reembolsos monetarios',money(b.refunds)],['Contracargos',money(b.chargebacks)]]),
+      split(bridgeChart(b),distribution('Recargas por método',s.methods.map(r=>({...r,label:named(r.label)})),money)),
+      split(chart('Recargas por período',s.chart.map(x=>x.period),[{name:'Cobro bruto',data:s.chart.map(x=>x.recharges)}],{type:'bar',format:money}),
+        distribution('Conciliación bancaria',[{label:'Coinciden',value:matched},{label:'Diferencia',value:r.bank.length-matched}]),true),
+      ...(b.clearing!==0?[notice('El saldo de pasarela requiere conciliación. El flujo de caja se calcula con los movimientos en banco.')]:[]),
+      panel('Recargas y pagos',reportMenu([['Recargas','recharges'],['Diferencias','reconciliation']]),
+        fold('Consultar operaciones',table(orderColumns,p.rows),showPage(p.page,p.page<p.pages,p.pages)),
+        fold('Diferencias de recarga',table([['Orden',r=>identifier(r.id)],['Importe',r=>money(r.amount_minor)],['Diferencia',r=>named(r.issue)]],r.payments))),
+      panel('Liquidaciones bancarias',allow('write')?actions(button('Importar CSV',csvImport)):null,
+        fold('Consultar extracto',table([['Fecha','movement_date'],['Referencia',r=>compact(r.reference)],['Extracto',r=>money(r.amount_minor)],
+          ['Libro',r=>money(r.posted_minor)],['Diferencia',r=>money(r.difference)]],r.bank))),
+    ];
   },
   async accounting() {
-    const [book,accounts]=await Promise.all([api(query('/journal')+'&page='+state.page),api('/accounts')]);
-    const pager=actions();
-    if (state.page>1) pager.append(button('Anterior',()=>{state.page--; void load();}));
-    if (book.next) pager.append(button('Siguiente',()=>{state.page=book.next; void load();}));
-    return [panel('Libro de movimientos',allow('write')?actions(button('Registrar asiento',manual)):node('div'),
-      ...[['Asientos','journal'],['Ingresos','income'],['Egresos','expenses'],['Comisiones','fees'],['Reembolsos y contracargos','refunds'],['Créditos','credits']].map(r=>exports(...r)),
-      table(journalColumns,book.rows),pager),
+    const [book,accounts,s]=await Promise.all([api(paging('/journal')),api('/accounts'),api(query('/finance-metrics'))]);
+    const debit=s.accounts.reduce((v,x)=>v+x.debit,0), credit=s.accounts.reduce((v,x)=>v+x.credit,0);
+    const values=['asset','liability','equity','income','expense'].map(key=>({
+      label:accountKinds[key],value:s.accounts.filter(r=>r.kind===key).reduce((total,r)=>total+r.debit+r.credit,0),
+    }));
+    return [
+      metrics([['Total al debe',money(debit),null,'arrow-down'],['Total al haber',money(credit),null,'arrow-up'],
+        ['Diferencia',money(debit-credit),null,'scale-balanced']]),
+      split(distribution('Movimientos por clase contable',values,money),distribution('Gastos por proveedor o categoría',s.expenseDistribution,money)),
+      chart('Cargos y abonos por cuenta',s.accounts.map(r=>r.label),[{name:'Debe',data:s.accounts.map(r=>r.debit)},
+        {name:'Haber',data:s.accounts.map(r=>r.credit)}],{type:'bar',format:money}),
+      chart('Evolución del gasto por categoría',s.chart.map(row=>row.period),s.expenseTrends.map(row=>({name:row.label,data:row.data})),{format:money}),
+      panel('Libro de movimientos',
+        allow('write')?actions(button('Registrar asiento',manual)):null,
+        reportMenu([['Asientos','journal'],['Ingresos','income'],['Gastos','expenses'],['Comisiones','fees'],['Reembolsos','refunds'],['Créditos','credits']]),
+        fold('Consultar asientos',table(journalColumns,book.rows),showPage(state.page,book.next),{open:true})),
       panel('Catálogo preliminar de cuentas',allow('approve')?actions(button('Añadir cuenta',()=>operation('Añadir cuenta contable',[
-        field('code','Código'),field('label','Nombre'),field('kind','Clase','select',{choices:['asset','liability','income','expense','equity']}),
-      ],v=>api('/accounts',v)))):node('div'),table([['Código','code'],['Nombre','label'],['Clase','kind']],accounts))];
+        field('code','Código'),field('label','Nombre'),field('kind','Clase','select',{choices:Object.keys(accountKinds)}),
+      ],v=>api('/accounts',v)))):null,fold('Consultar catálogo',table([['Código','code'],['Nombre','label'],['Clase',r=>accountKinds[r.kind]]],accounts))),
+    ];
   },
   async clients() {
-    return [panel('Cuentas comerciales',table([['Cuenta','id'],['Verificado',r=>r.verified_at?'Sí':'Pendiente'],['Disponible','available'],
-      ['Reservado','reserved'],['Recargas','recharges'],['Solicitudes','requests']],await api('/clients')))];
+    if (state.customer) return customerCard();
+    const c=await api(paging('/clients')), s=c.stats;
+    return [
+      metrics([['Registrados',integer(s.total),null,'users'],['Activos',integer(s.active),null,'bolt'],['Inactivos',integer(s.total-s.active)],
+        ['Verificados',integer(s.verified),null,'user-check'],['Nuevos',integer(s.new)],['Con recargas',integer(s.topped_up)],['Generaciones del período',integer(s.uses)]]),
+      split(chart('Nuevos clientes',c.series.map(r=>r.period),[{name:'Cuentas',data:c.series.map(r=>r.count)}],{type:'bar',format:integer}),
+        distribution('Distribución de créditos',[{label:'Disponibles',value:s.available},{label:'Reservados',value:s.reserved}])),
+      panel('Cuentas comerciales',table([['Cuenta',r=>identifier(r.id)],['Estado',r=>status(r.active?'active':'inactive')],
+        ['Registro',r=>date(r.created_at)],['Verificación',r=>r.verified_at?'Sí':'Pendiente'],['Disponible','available'],
+        ['Recargas','recharges'],['Generaciones','uses'],['Ficha',r=>button('Abrir ficha',()=>{state.customer={id:r.id,tab:'payments'};setPage(1);})]],c.rows),
+        showPage(c.page,c.page<c.pages,c.pages)),
+    ];
   },
   async vouchers() {
-    return [panel('Vouchers internos',table([['Identificador','id'],['Fecha',r=>date(r.recorded_at)],['Importe',r=>money(r.amount_minor,r.currency)],
-      ['Correo','mail_status'],['PDF',r=>link('Descargar','/api/v1/control/voucher/'+r.id)]],await api(query('/vouchers'))))];
+    const v=await api(paging('/vouchers'));
+    const amount=v.groups.reduce((sum,row)=>sum+row.amount,0);
+    return [
+      metrics([['Vouchers emitidos',integer(v.count),null,'receipt'],['Importe acumulado',money(amount)],['Pendientes de emisión',integer(v.missing)],
+        ['Errores de correo',integer(countBy(v.groups,'status','failed')),null,'envelope']]),
+      split(chart('Evolución de emisión',v.series.map(r=>r.period),[{name:'Vouchers',data:v.series.map(r=>r.count)}],{type:'bar',format:integer}),
+        distribution('Estado del correo',v.groups.map(r=>({label:named(r.status),value:r.count})))),
+      panel('Vouchers internos',node('p','Documentos internos sin validez tributaria.','muted'),
+        table([['Identificador',r=>identifier('GISR-'+r.id.toUpperCase())],['Fecha en Lima',r=>date(r.recorded_at)],
+          ['Importe',r=>money(r.amount_minor,r.currency)],['Correo',r=>status(r.mail_status)],['Último error',r=>r.last_error?named(r.last_error):'—'],
+          ['Archivos',r=>voucherActions(r.id)]],v.rows),showPage(v.page,v.page<v.pages,v.pages)),
+      panel('Comprobantes electrónicos',actions(...['Boletas','Facturas','Notas de crédito'].map(label=>pill(label+' · Pendiente','warn')))),
+    ];
   },
   async tax() {
-    const t=await api(query('/tax'));
-    return [metrics([['Base preliminar',money(t.base)],['Impuesto de ventas',money(t.output)],['Estimación neta',money(t.estimate)],['Sin regla',t.unclassified]]),
-      panel('Reglas tributarias preliminares',allow('approve')?actions(button('Añadir regla',taxRule),button('Registrar ajuste',taxAdjustment)):node('div'),exports('Estimación','tax'),
-        table([['Vigencia','effective_on'],['Tasa',r=>r.rate_bps/100+' %'],['Momento','basis'],['Clasificación','classification'],['Motivo','reason']],t.rules)),
-      panel('Ajustes y crédito fiscal documentado',table([['Fecha','day'],['Referencia','reference'],['Importe',r=>money(r.adjustment_minor,r.currency)],['Motivo','reason']],t.adjustments))];
+    const [t,s]=await Promise.all([api(query('/tax')),api(query('/summary'))]);
+    const calendar=()=>operation('Añadir recordatorio interno',[dateField,field('title','Recordatorio'),field('note','Nota','textarea',{optional:true})],v=>api('/tax/calendar',v));
+    return [
+      metrics([['Base imponible preliminar',money(t.base)],['Impuesto de ventas estimado',money(t.output)],['Crédito fiscal documentado',money(t.documentedCredit)],
+        ['Estimación neta',money(t.estimate)],['Sin clasificación',integer(t.unclassified)]]),
+      notice('Estimación preliminar. El contador debe validar el criterio, las tasas y los vencimientos.'),
+      split(chart('Estimación mensual',t.monthly.map(r=>r.period),[{name:'Tributo estimado',data:t.monthly.map(r=>r.value)}],{type:'line',format:money}),
+        chart('Cobros, reconocimiento y tributo',['Recargas','Ingresos reconocidos','Tributo'],[{name:'Período',data:[s.bridge.gross,s.income,t.estimate]}],{type:'bar',format:money}),true),
+      panel('Calendario tributario interno',allow('approve')?actions(button('Añadir recordatorio',calendar)):null,
+        table([['Fecha','due_on'],['Recordatorio','title'],['Nota','note']],t.calendar)),
+      panel('Reglas tributarias preliminares',allow('approve')?actions(button('Añadir regla',taxRule),button('Registrar ajuste',taxAdjustment)):null,reportMenu([['Estimación','tax']]),
+        fold('Consultar reglas versionadas',table([['Vigencia','effective_on'],['Tasa',r=>decimal(r.rate_bps/100)+' %'],['Momento',r=>named(r.basis)],
+          ['Clasificación',r=>named(r.classification)],['Motivo','reason']],t.rules)),
+        fold('Ajustes y crédito fiscal documentado',table([['Fecha','day'],['Referencia',r=>compact(r.reference)],
+          ['Importe',r=>money(r.adjustment_minor,r.currency)],['Motivo','reason']],t.adjustments))),
+    ];
   },
   async costs() {
     const c=await api(query('/costs'));
-    return [metrics([['Trabajos exitosos',c.totals.successful],['Costo de fallos',money(c.totals.failed)],['Costos asignados',money(c.totals.allocated)],
-      ['Punto de equilibrio estimado',c.totals.breakEven ?? 'Pendiente']]),
-      panel('Comparación por modelo, GPU y duración',table([['Modelo','model'],['GPU','gpu'],['Segundos','seconds'],['Fuente','basis'],
-        ['Trabajos','count'],['Costo total',r=>money(r.cost)]],c.groups)),
-      panel('Costo y margen por generación',exports('Rentabilidad','costs'),table([['Trabajo','job_id'],['GPU','gpu'],['Modelo','model'],['Fuente','basis'],
-      ['Segundos','seconds'],['Directo',r=>money(r.direct)],['Asignado',r=>money(r.allocated)],['Por segundo',r=>money(r.per_second)],['Margen',r=>money(r.margin)]],c.rows)),
-      panel('Mediciones pendientes',table([['Trabajo','id'],['Segundos','seconds'],['Proporción','aspect'],['Estado','status'],['Acciones',r=>button('Registrar costo',()=>cost(r.id))]],c.pending))];
+    const basis=named(c.basis), selected=c.groups.slice(0,9);
+    return [
+      metrics([['Fuente de datos',basis],['Trabajos exitosos',integer(c.totals.successful)],['Costo de fallos',money(c.totals.failed)],
+        ['Costos asignados',money(c.totals.allocated)],['Punto de equilibrio',c.totals.breakEven??'Pendiente'],['Sin medición',integer(c.pending.length)]]),
+      ...(c.basis==='estimated'?[notice('Costos estimados. Las métricas de la NVIDIA A40 están pendientes de conexión.')]:[]),
+      split(chart('Costo por GPU, modelo y duración',selected.map(r=>r.gpu+' · '+r.model+' · '+r.seconds+' s'),
+        [{name:'Costo total',data:selected.map(r=>r.cost)}],{type:'bar',horizontal:true,format:money}),
+        panel('Utilización de registros '+basis.toLowerCase(),
+          ...(c.utilization===null?[node('p','Pendiente de medición.','empty')]:[
+            node('strong',decimal(c.utilization/100)+' %','headline-number'),
+            distribution('Tiempo registrado',[{label:'Activo',value:c.utilization/100},{label:'Inactivo',value:100-c.utilization/100}],v=>decimal(v)+' %')]))),
+      scenario(),
+      panel('Costo y margen por generación',reportMenu([['Rentabilidad','costs']]),
+        fold('Comparación por resolución',table([['Modelo','model'],['GPU','gpu'],['Segundos','seconds'],['Resolución','resolution'],
+          ['Trabajos','count'],['Costo total',r=>money(r.cost)]],c.groups)),
+        fold('Consultar registros',table([['Trabajo',r=>identifier(r.job_id)],['GPU','gpu'],['Modelo','model'],['Directo',r=>money(r.direct)],
+          ['Por segundo',r=>money(r.per_second)],['Precio pagado',r=>money(r.paid_minor)],['Margen',r=>money(r.margin)]],c.rows)),
+        fold('Trabajos pendientes de medición',table([['Trabajo',r=>identifier(r.id)],['Segundos','seconds'],['Proporción','aspect'],
+          ['Estado',r=>status(r.status)],['Acciones',r=>button('Registrar costo',()=>cost(r.id))]],c.pending))),
+    ];
   },
   async security() {
-    const [members,sessions,audit,alerts]=await Promise.all([api('/members'),api('/sessions'),api('/audit'),api('/alerts')]);
+    const [members,sessions,audit,alerts,settings]=await Promise.all([api('/members'),api('/sessions'),api(paging('/audit')),api('/alerts'),api('/settings')]);
     const revoke=id=>operation('Revocar sesiones',[],v=>api('/sessions/revoke',{...v,id}));
-    return [panel('Roles',actions(button('Asignar rol',()=>operation('Asignar rol',[
-      field('userId','ID del administrador'),field('role','Rol','select',{choices:['accountant','technical','support','moderator','none']})],v=>api('/members',v)))),
-      table([['ID','user_id'],['Rol',r=>roles[r.role]]],members)),
+    const counts=new Map();
+    for (const row of audit.series) counts.set(row.period,(counts.get(row.period)??0)+row.count);
+    return [
+      metrics([['Sesiones activas',integer(sessions.length),null,'shield-halved'],['Accesos exitosos',integer(countBy(audit.logins,'outcome','ok'))],
+        ['Accesos rechazados',integer(countBy(audit.logins,'outcome','denied'))],['Avisos de seguridad',integer(alerts.length)]]),
+      split(heatmap('Mapa de actividad por período',[...counts].map(([period,value])=>({period,value}))),
+        distribution('Eventos administrativos',audit.distribution.map(r=>({label:named(r.action),value:r.count}))),true),
       panel('Sesiones administrativas',actions(button('Revocar todas',()=>revoke(null))),table([
         ['Actual',r=>r.current?'Sí':'No'],['Expira',r=>date(r.expiresAt)],['Acciones',r=>button('Revocar',()=>revoke(r.id))]],sessions)),
-      panel('Avisos de seguridad de la demo',table([['Aviso','subject'],['Estado','status'],['Fecha',r=>date(r.createdAt)]],alerts)),
-      panel('Auditoría',table([['Fecha',r=>date(r.occurred_at)],['Actor','actor_id'],['Acción','action'],['Recurso','resource'],['Resultado','outcome']],audit))];
+      panel('Roles y capacidades',actions(button('Asignar rol',()=>operation('Asignar rol',[
+        field('userId','ID del administrador'),field('role','Rol','select',{choices:['accountant','technical','support','moderator','none']})],v=>api('/members',v)))),
+        matrix(settings.roles),fold('Miembros',table([['Identificador',r=>identifier(r.user_id)],['Rol',r=>roles[r.role]]],members))),
+      panel('Alertas y línea temporal',fold('Avisos de seguridad',table([['Aviso','subject'],['Estado',r=>status(r.status)],
+        ['Fecha',r=>date(r.createdAt)]],alerts)),fold('Consultar auditoría',table([['Fecha',r=>date(r.occurred_at)],
+        ['Actor',r=>identifier(r.actor_id)],['Acción',r=>named(r.action)],['Recurso',r=>compact(r.resource)],['Resultado',r=>status(r.outcome)]],audit.rows),
+        showPage(state.page,audit.next),{open:true})),
+    ];
   },
   async infrastructure() {
     const items=await api('/infrastructure');
-    return [panel('Infraestructura',table([['Componente','name'],['Estado','value']],Object.entries(items).map(([name,value])=>({name,value:value==='pending'?'Pendiente de conexión':value}))))];
+    const cards=node('div',null,'services');
+    for (const service of items.services) {
+      const card=node('article',null,'service-card'), head=node('header');
+      head.append(node('h2',service.name),status(service.status));
+      card.append(head,node('p',service.status==='local'?'Respaldo manual habilitado.':'Métricas no disponibles.'));
+      if (service.metrics.length) card.append(fold('Métricas previstas',table([['Indicador','label'],['Estado',()=> 'No disponible']],
+        service.metrics.map(label=>({label})))));
+      cards.append(card);
+    }
+    return [metrics([['API interna','Disponible'],['Base de datos',items.database==='postgres'?'PostgreSQL':'SQLite'],
+      ['Trabajos en cola',integer(countBy(items.queue,'status','queued'))],
+      ['Procesando',integer(countBy(items.queue,'status','processing')+countBy(items.queue,'status','validating'))],
+      ['Fallos registrados',integer(countBy(items.queue,'status','failed'))]]),
+      panel('Servicios e infraestructura',cards)];
   },
   async settings() {
     const s=await api('/settings');
-    return [panel('Tarifas de recarga de prueba',table([['Paquete','package_id'],['Versión','version'],['Créditos','credits'],['Importe',r=>money(r.amount_minor,r.currency)]],s.pricing)),
-      panel('Categorías iniciales',node('p',s.categories.join(' · '))),panel('Permisos configurados',table([['Rol','role'],['Áreas','areas']],
-        Object.entries(s.roles).map(([role,areas])=>({role:roles[role],areas:areas.join(', ')}))))];
+    const cards=node('div',null,'package-grid');
+    for (const record of s.pricing) {
+      const item=node('article',null,'package');
+      item.append(node('h2',money(record.amount_minor,record.currency)),node('p',integer(record.credits)+' créditos · versión '+record.version));
+      cards.append(item);
+    }
+    return [metrics([['Referencia de video HD',money(s.video.reference.amountMinor,s.video.reference.currency)],['Duración inicial',s.video.reference.seconds+' s'],
+      ['Máximo configurable',s.video.maximumSeconds+' s'],['Monedas','PEN y USD']]),
+      panel('Formatos de generación',actions(...s.video.aspects.map(key=>pill(key+' · '+s.video.dimensions[key].join('×'))))),
+      panel('Paquetes de créditos vigentes en la demo',cards),
+      panel('Categorías financieras',actions(...s.categories.map(label=>pill(label)))),
+      panel('Permisos por rol',matrix(s.roles))];
   },
   async moderation() {
-    const m=await api('/moderation');
-    return [panel('Revisión pendiente',table([['Trabajo','id'],['Estado','status'],['Fecha',r=>date(r.created_at)]],m.pending))];
+    const m=await api(paging('/moderation'));
+    return [
+      metrics([['Esperando revisión',integer(m.total)],['Casos revisados',integer(m.reviewed)],['Solicitudes rechazadas',integer(countBy(m.results,'decision','reject'))],
+        ['Reportes abiertos',integer(countBy(m.stats,'status','open'))],['Reportes resueltos',integer(countBy(m.stats,'status','resolved'))],
+        ['Tiempo medio de cierre',m.averageMs===null?'Pendiente':decimal(m.averageMs/60000)+' min']]),
+      split(distribution('Decisiones de moderación',m.results.map(r=>({label:named(r.decision),value:r.count}))),
+        distribution('Reportes de usuarios',m.stats.map(r=>({label:named(r.status),value:r.count}))),true),
+      panel('Revisión pendiente',table([['Trabajo',r=>identifier(r.id)],['Estado',r=>status(r.status)],['Fecha',r=>date(r.created_at)]],m.pending),
+        showPage(state.page,m.next)),
+    ];
   },
 };
 
 async function load() {
   const version=++state.version;
+  disposeCharts();
   $('content').replaceChildren();
   message('status','Cargando…');
   try {
@@ -287,8 +630,18 @@ function route() {
   const available=Object.keys(sections).filter(section=>allow(sections[section][1]));
   state.view=available.includes(key)?key:available[0];
   state.page=1;
+  state.customer=null;
+  $('record').close();
   $('title').textContent=sections[state.view][0];
-  $('filters').hidden=['clients','security','infrastructure','settings','moderation'].includes(state.view);
+  $('filters').hidden=['infrastructure','settings'].includes(state.view);
+  for (const item of filters.querySelectorAll('[data-only]')) {
+    item.hidden=!item.dataset.only.split(' ').includes(state.view);
+    for (const input of item.querySelectorAll('select,input')) {
+      input.disabled=item.hidden;
+      if (item.hidden) { input.value=input.name==='basis'?'estimated':''; }
+    }
+  }
+  state.search=new URLSearchParams(data(filters));
   for (const item of $('navigation').children) item.setAttribute('aria-current',item.hash==='#'+state.view?'page':'false');
   void load();
 }
@@ -297,9 +650,9 @@ function setIdentity(identity) {
   state.identity=identity;
   document.querySelector('.environment').textContent=identity?.mode==='demo'?'Demostración · Datos sintéticos':'Control interno';
   $('workspace').hidden=!identity; $('login-view').hidden=Boolean(identity);
-  if (!identity) { state.version++; $('content').replaceChildren(); dialog.close(); return; }
+  if (!identity) { state.version++; disposeCharts(); $('content').replaceChildren(); dialog.close(); $('record').close(); return; }
   $('navigation').replaceChildren(...Object.entries(sections).filter(([,value])=>allow(value[1])).map(([key,[label]])=>{
-    const a=node('a',label); a.href='#'+key; return a;
+    const a=node('a'); a.href='#'+key; a.title=label; a.append(icon(icons[key]),node('span',label)); return a;
   }));
   route();
 }
@@ -314,6 +667,11 @@ $('login').addEventListener('submit',async event=>{
 $('logout').addEventListener('click',async()=>{
   try { await api('/logout',{}); setIdentity(null); }
   catch(error) { message('status',error.message,true); }
+});
+$('nav-toggle').addEventListener('click',()=>{
+  const closed=$('workspace').classList.toggle('is-collapsed');
+  $('nav-toggle').setAttribute('aria-expanded',String(!closed));
+  $('nav-toggle').setAttribute('aria-label',closed?'Expandir navegación':'Plegar navegación');
 });
 $('reload').addEventListener('click',()=>void load());
 filters.addEventListener('submit',event=>{
