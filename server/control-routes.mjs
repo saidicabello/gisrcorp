@@ -50,7 +50,7 @@ async function reportRows(dataset,f,ledger,ops) {
   throw problem(404,'control_export','Reporte no disponible.');
 }
 
-export function controlRoutes({db,auth,access,ledger,ops,secure,demo}) {
+export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
   return async ({req,res,url,apiPath,ip,user,send}) => {
     const path=apiPath.slice('/control'.length);
     const method=req.method;
@@ -58,16 +58,17 @@ export function controlRoutes({db,auth,access,ledger,ops,secure,demo}) {
     const input=async()=>objectBody(await jsonBody(req));
     if (method==='POST' && path==='/login') {
       await auth.limit('control-login-ip',ip,15);
-      let signedIn;
+      let signedIn,data;
       try {
-        signedIn=await auth.login(await input());
+        data=await input();
+        signedIn=await auth.login(data);
         const identity=await access.identity(signedIn.user);
         await access.audit(signedIn.user.id,'login','control');
         setSessionCookie(res,signedIn.session,7200,secure);
         return send({...identity,mode:demo?'demo':'configured'});
       } catch (error) {
         if (signedIn) await auth.logout(signedIn.session);
-        await access.audit(signedIn?.user.id ?? null,'login','control','denied');
+        await appTransaction(db,()=>access.failedLogin(data?.email,mail.securityAlert));
         throw error;
       }
     }
@@ -118,6 +119,7 @@ export function controlRoutes({db,auth,access,ledger,ops,secure,demo}) {
         members:['security',()=>access.members()],
         sessions:['security',()=>auth.adminSessions(user.id,cookie)],
         audit:['security',()=>access.events()],
+        alerts:['security',async()=>demo ? (await mail.listDemo(user.id)).filter(row=>row.kind==='security_alert') : []],
         costs:['costs',()=>ops.costs(f)],
         vouchers:['documents',()=>ops.vouchers(f)],
         tax:['tax',()=>ops.tax(f)],

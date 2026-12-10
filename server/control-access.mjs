@@ -17,6 +17,11 @@ export async function createControlAccess(db) {
   const find = db.prepare('SELECT role FROM control_members WHERE user_id = ?');
   const insert = db.prepare('INSERT INTO control_audit VALUES (?,?,?,?,?,?)');
   const audit = (id,action,resource,outcome='ok') => insert.run(randomUUID(),id,action,resource,outcome,new Date().toISOString());
+  if (db.dialect==='sqlite') await db.exec('CREATE INDEX IF NOT EXISTS control_audit_failed_access ON control_audit(actor_id, action, outcome, occurred_at)');
+  const adminByMail = db.prepare(`SELECT u.id FROM users u JOIN control_members m ON m.user_id=u.id
+    WHERE u.email=? AND u.role='administrator' AND u.verified_at IS NOT NULL`);
+  const failedCount = db.prepare(`SELECT COUNT(*) AS count FROM control_audit
+    WHERE actor_id=? AND action='login' AND outcome='denied' AND occurred_at>=?`);
   const member = db.prepare(`SELECT u.id FROM users u WHERE u.id=? AND u.role='administrator' AND u.verified_at IS NOT NULL AND u.mfa_secret IS NOT NULL`);
   const members = db.prepare('SELECT user_id,role FROM control_members ORDER BY role,user_id');
   const firstOwner = db.prepare("SELECT user_id FROM control_members WHERE role = 'owner'");
@@ -28,6 +33,14 @@ export async function createControlAccess(db) {
 
   return {
     audit,
+    async failedLogin(email, notify) {
+      const account = typeof email==='string' && email.length<=254 && await adminByMail.get(email.trim().toLowerCase());
+      await audit(account?.id ?? null,'login','control','denied');
+      if (!account) return;
+      const now=Date.now();
+      const {count}=await failedCount.get(account.id,new Date(now-15*60_000).toISOString());
+      if (count>=3) await notify(account.id,new Date(now).toISOString().slice(0,10));
+    },
     async permission(user, area) {
       if (!user) throw problem(401,'auth_required','Inicia sesión para acceder.');
       const row = user.verified && user.role === 'administrator' && await find.get(user.id);

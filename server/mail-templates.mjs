@@ -6,6 +6,7 @@ const subjects = {
   recharge: 'Recarga de créditos confirmada',
   refund: 'Devolución de créditos',
   generation: 'Tu video está listo',
+  security_alert: 'Aviso de seguridad de GISRCORP Control',
 };
 
 export function mailSubject(kind) {
@@ -36,6 +37,11 @@ export function mailContent(kind, context, token) {
       message = `Volvieron ${credits} créditos a tu saldo disponible por una generación que no se completó.`;
       detail = 'Puedes consultar la devolución en los movimientos de tu cuenta.';
       action = { label: 'Ver movimientos', path: '/studio/#wallet' };
+      break;
+    case 'security_alert':
+      message = 'Detectamos varios intentos de acceso administrativo rechazados en tu cuenta.';
+      detail = 'Si no reconoces estos intentos, revisa tus sesiones en Seguridad y revoca los accesos que no identifiques.';
+      action = { label: 'Revisar sesiones', path: '/control/#security' };
       break;
     case 'generation':
       message = 'Terminó tu generación de video en GISRCORP.';

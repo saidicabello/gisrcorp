@@ -111,7 +111,7 @@ export async function createApp({
   }
   const useSecureCookie = appOrigin?.startsWith('https://') ?? false;
 
-  const handleControl = controlRoutes({db,auth,access,ledger,ops,secure:useSecureCookie,demo});
+  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,secure:useSecureCookie,demo});
 
   async function handleApi(req, res, url) {
     const apiPath = url.pathname.slice(prefix.length);

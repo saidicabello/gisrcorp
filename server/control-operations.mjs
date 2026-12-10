@@ -46,10 +46,13 @@ export async function createControlOperations(db,ledger) {
 
   const taxRules = db.prepare('SELECT * FROM control_tax_rules ORDER BY effective_on DESC');
   const addRule = db.prepare('INSERT INTO control_tax_rules VALUES (?,?,?,?,?,?) ON CONFLICT(effective_on) DO NOTHING');
-  const taxEntries = db.prepare(`SELECT occurred_at,kind,amount_minor,1 AS sign FROM control_entries
-    WHERE kind IN ('recharge','recognition','income') AND currency=? AND occurred_at>=? AND occurred_at<?
+  const taxEntries = db.prepare(`SELECT x.occurred_at AS applied_at, x.occurred_at, x.kind,x.amount_minor,1 AS sign, r.occurred_at AS recharge_at
+    FROM control_entries x LEFT JOIN control_entries r ON r.event_key='recharge:' || x.reference AND r.currency=x.currency
+    WHERE x.kind IN ('recharge','recognition','income') AND x.currency=? AND x.occurred_at>=? AND x.occurred_at<?
     UNION ALL
-    SELECT a.occurred_at,b.kind,a.amount_minor,-1 AS sign FROM control_entries a JOIN control_entries b ON b.id=a.reversal_of
+    SELECT a.occurred_at,b.occurred_at,b.kind,a.amount_minor,-1 AS sign,r.occurred_at AS recharge_at
+    FROM control_entries a JOIN control_entries b ON b.id=a.reversal_of
+    LEFT JOIN control_entries r ON r.event_key='recharge:' || b.reference AND r.currency=b.currency
     WHERE b.kind IN ('recharge','recognition','income') AND a.currency=? AND a.occurred_at>=? AND a.occurred_at<?`);
   const taxAdjustments = db.prepare('SELECT * FROM control_tax_adjustments WHERE currency=? AND day>=? AND day<=? ORDER BY day');
   const addTaxAdjustment = db.prepare('INSERT INTO control_tax_adjustments VALUES (?,?,?,?,?,?) ON CONFLICT(reference) DO NOTHING');
@@ -126,7 +129,9 @@ export async function createControlOperations(db,ledger) {
     for (const entry of entries) {
       const rule = rules.find(r=>r.effective_on<=limaDay(new Date(entry.occurred_at)));
       if (!rule) { unclassified++; continue; }
-      if ((entry.kind==='recharge') !== (rule.basis==='advance')) continue;
+      const advanceRule=entry.recharge_at && rules.find(r=>r.effective_on<=limaDay(new Date(entry.recharge_at)));
+      const basis=advanceRule?.basis ?? rule.basis;
+      if (entry.kind!=='income' && (entry.kind==='recharge') !== (basis==='advance')) continue;
       const taxAmount = rule.classification==='taxable' ? round(BigInt(entry.amount_minor)*BigInt(rule.rate_bps),BigInt(rule.inclusive?10000+rule.rate_bps:10000)) : 0;
       base+=entry.sign*(entry.amount_minor-(rule.inclusive?taxAmount:0));
       output+=entry.sign*taxAmount;

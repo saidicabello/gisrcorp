@@ -20,13 +20,13 @@ function summary(row) {
 }
 
 export async function createTransactionalMail(db, { dataDir, tokenKey, provider, vouchers, origin, now = Date.now }) {
-  if (db.dialect === 'sqlite') await db.exec(`
+  const definition = `
     CREATE TABLE IF NOT EXISTS transactional_mail (
       id TEXT PRIMARY KEY,
       event_key TEXT NOT NULL UNIQUE,
       user_id TEXT NOT NULL REFERENCES users(id),
       recipient TEXT NOT NULL,
-      kind TEXT NOT NULL CHECK (kind IN ('verification', 'password_reset', 'recharge', 'refund', 'generation')),
+      kind TEXT NOT NULL CHECK (kind IN ('verification', 'password_reset', 'recharge', 'refund', 'generation', 'security_alert')),
       transport TEXT NOT NULL CHECK (transport IN ('mock', 'resend')),
       context TEXT NOT NULL,
       token_box TEXT,
@@ -45,7 +45,22 @@ export async function createTransactionalMail(db, { dataDir, tokenKey, provider,
     CREATE INDEX IF NOT EXISTS transactional_mail_dispatch ON transactional_mail(transport, status, next_at);
     CREATE INDEX IF NOT EXISTS transactional_mail_owner ON transactional_mail(user_id, created_at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS transactional_mail_token_expiry ON transactional_mail(expires_at) WHERE token_box IS NOT NULL;
-  `);
+  `;
+  if (db.dialect === 'sqlite') {
+    await appTransaction(db,async()=>{
+      const before=await db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='transactional_mail'").get();
+      if (before && !before.sql.includes("'security_alert'")) {
+        const {count}=await db.prepare('SELECT COUNT(*) AS count FROM transactional_mail').get();
+        await db.exec('ALTER TABLE transactional_mail RENAME TO transactional_mail_previous');
+        await db.exec(definition);
+        await db.exec('INSERT INTO transactional_mail SELECT * FROM transactional_mail_previous');
+        const restored=await db.prepare('SELECT COUNT(*) AS count FROM transactional_mail').get();
+        if (restored.count!==count) throw new Error('La migración de correo no conservó todas las filas.');
+        await db.exec('DROP TABLE transactional_mail_previous');
+      }
+      await db.exec(definition);
+    });
+  }
   const tokens = createMailTokens(dataDir, tokenKey);
   const findUser = db.prepare('SELECT email, verified_at FROM users WHERE id = ?');
   const insert = db.prepare(`
@@ -178,6 +193,7 @@ export async function createTransactionalMail(db, { dataDir, tokenKey, provider,
       voucherId: voucher.id, number: voucher.number, amountMinor: voucher.amountMinor, currency: voucher.currency, credits: voucher.credits,
     }),
     refund: (userId, jobId, credits) => enqueue(userId, `refund:${jobId}`, 'refund', { credits }),
+    securityAlert: (id, window) => enqueue(id, 'security:'+id+':'+window, 'security_alert'),
     generation: (userId, jobId) => enqueue(userId, `generation:${jobId}`, 'generation'),
     listDemo: async userId => (await listOwned.all(userId)).map(summary),
     preview,

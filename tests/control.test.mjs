@@ -55,6 +55,14 @@ test('Control isolates roles and sessions and keeps financial operations auditab
   assert.equal(restoredLogin.status,200);
   assert.equal((await control('/login',{body:{email:owner.email,password,recovery}})).status,401);
 
+  for (let count=0;count<3;count++) {
+    assert.equal((await control('/login',{body:{email:owner.email,password:'Incorrect synthetic password'}})).status,401);
+  }
+  await app.mail.tick();
+  const alerts=await (await control('/alerts',owner)).json();
+  assert.equal(alerts.length,1);
+  assert.equal(alerts[0].status,'simulated');
+
   const staff=await admin();
   const write=(path,body,options={})=>control(path,{cookie:owner.cookie,body:{...body,totp:nextFactor(owner.otp)},options});
   assert.equal((await write('/members',{userId:staff.user.id,role:'owner'})).status,403);
@@ -101,6 +109,10 @@ test('Control isolates roles and sessions and keeps financial operations auditab
   assert.equal((await control('/document/'+entry.id,owner)).status,200);
   assert.equal((await write('/tax/rules',{date:day,basis:'advance',classification:'taxable',inclusive:true,rate:1800,reason:'Escenario sintético'})).status,200);
   assert.equal((await (await control('/tax'+query,owner)).json()).estimate,153);
+  const tomorrow=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
+  assert.equal((await write('/tax/rules',{date:tomorrow,basis:'recognition',classification:'taxable',inclusive:false,rate:1800,reason:'Cambio de supuesto'})).status,200);
+  assert.equal((await write('/journal',{kind:'recognition',currency:'PEN',date:tomorrow,amountMinor:100,reference:v.transactionId,description:'Ingreso después del anticipo'},{'Idempotency-Key':randomUUID()})).status,200);
+  assert.equal((await (await control('/tax?from='+day+'&to='+tomorrow+'&currency=PEN',owner)).json()).estimate,153);
   const returned=await write('/journal',{kind:'money_refund',currency:'PEN',date:day,amountMinor:100,reference:v.transactionId,description:'Devolución sintética'},{'Idempotency-Key':randomUUID()});
   assert.equal(returned.status,200);
   assert.equal((await write('/journal',{kind:'chargeback',currency:'PEN',date:day,amountMinor:100,reference:v.transactionId,description:'Contracargo sintético'},{'Idempotency-Key':randomUUID()})).status,200);

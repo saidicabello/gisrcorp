@@ -241,13 +241,14 @@ const views = {
       panel('Mediciones pendientes',table([['Trabajo','id'],['Segundos','seconds'],['Proporción','aspect'],['Estado','status'],['Acciones',r=>button('Registrar costo',()=>cost(r.id))]],c.pending))];
   },
   async security() {
-    const [members,sessions,audit]=await Promise.all([api('/members'),api('/sessions'),api('/audit')]);
+    const [members,sessions,audit,alerts]=await Promise.all([api('/members'),api('/sessions'),api('/audit'),api('/alerts')]);
     const revoke=id=>operation('Revocar sesiones',[],v=>api('/sessions/revoke',{...v,id}));
     return [panel('Roles',actions(button('Asignar rol',()=>operation('Asignar rol',[
       field('userId','ID del administrador'),field('role','Rol','select',{choices:['accountant','technical','support','moderator','none']})],v=>api('/members',v)))),
       table([['ID','user_id'],['Rol',r=>roles[r.role]]],members)),
       panel('Sesiones administrativas',actions(button('Revocar todas',()=>revoke(null))),table([
         ['Actual',r=>r.current?'Sí':'No'],['Expira',r=>date(r.expiresAt)],['Acciones',r=>button('Revocar',()=>revoke(r.id))]],sessions)),
+      panel('Avisos de seguridad de la demo',table([['Aviso','subject'],['Estado','status'],['Fecha',r=>date(r.createdAt)]],alerts)),
       panel('Auditoría',table([['Fecha',r=>date(r.occurred_at)],['Actor','actor_id'],['Acción','action'],['Recurso','resource'],['Resultado','outcome']],audit))];
   },
   async infrastructure() {
