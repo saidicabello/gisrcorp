@@ -50,9 +50,13 @@ La configuración de esta rama deshabilita despliegues automáticos de Git en Ve
 
 ## Preparar RunPod y ComfyUI
 
-Con acceso de consulta, inventaría recursos ya contratados y exporta las configuraciones permitidas. Registra GPU, versión de ComfyUI, drivers, Python, PyTorch, nodos permitidos, revisión de modelos y almacenamiento. Mantén ComfyUI detrás de un canal privado autenticado. Empieza con un workflow fijado a una revisión, un trabajo simultáneo y un límite de gasto verificable.
+1. Recupera la configuración de Pods y volúmenes, el workflow API y las versiones de ComfyUI y sus nodos. Usa los datos de lectura indicados en [acciones del propietario](OWNER_ACTIONS.md#acceso-mínimo-para-recuperar-la-configuración-previa).
+2. Inventaría el repositorio de Hugging Face por metadatos. Fija la revisión Git, selecciona solo las rutas de pesos y dependencias que exige el workflow, y verifica tamaño, licencia, VRAM e integridad antes de descargar. Prevé caché en el volumen existente si es compatible. [Inventario de modelos](MODEL_INVENTORY.md)
+3. Prepara el worker de video para ComfyUI en un GPU Pod, con un canal privado autenticado y sin exponer ComfyUI directamente a Internet. Conserva el proveedor simulado para pruebas. Valida recuperación por identificador, cancelación y entrega privada en la cola existente. El diseño debe poder incorporar un segundo GPU Pod y, en el futuro, un HP RTX Spark opcional.
+4. Cotiza una corrida con una GPU. Antes de ejecutarla, obtén autorización para el Pod, el uso de almacenamiento, el tiempo y el tope total. Valida primero un clip HD de cinco segundos, luego las cinco relaciones de aspecto y duraciones de hasta 30 segundos. Registra dimensiones de inferencia y de salida, tiempo, costo y resultado de moderación. [Benchmarks](BENCHMARK_REPORT.md)
+5. Configura precios por duración con importes enteros en céntimos y fija la cotización al reservar créditos. La referencia comercial es 200 céntimos por cinco segundos. La extensión futura requiere un trabajo vinculado al video original, verificación de propiedad y una cotización y un cargo independientes.
 
-Los adaptadores en `server/providers/` son la base de la integración. Valida sus contratos con la versión de destino antes de conectar el worker real. Admite solo workflows aprobados por un operador y verifica parámetros, dimensiones, códec, tamaño y revisión de licencias antes de entregar resultados. El [informe de benchmarks](BENCHMARK_REPORT.md) especifica qué medir y cómo separar el costo de arranque del de inferencia. [Documentación ComfyUI](https://docs.comfy.org/development/comfyui-server/comms_routes) · [Documentación RunPod](https://docs.runpod.io/)
+[RunPod GPU Pods](https://docs.runpod.io/pods/overview) · [Rutas de ComfyUI](https://docs.comfy.org/development/comfyui-server/comms_routes)
 
 ## Incorporar un equipo propio con RTX Spark
 
