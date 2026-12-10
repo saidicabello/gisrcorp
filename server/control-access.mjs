@@ -1,0 +1,73 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { appTransaction } from './database.mjs';
+import { problem } from './errors.mjs';
+import { controlSchema } from './control-ledger.mjs';
+
+export const controlRoles = {
+  owner: ['summary','ledger','write','clients','costs','documents','tax','security','infra','settings','moderation'],
+  accountant: ['summary','ledger','write','costs','documents','tax'],
+  technical: ['costs','infra'],
+  support: ['clients'],
+  moderator: ['moderation'],
+};
+export const recoveryDigest = (id, code) => createHash('sha256').update(id+'\0'+code).digest('hex');
+
+export async function createControlAccess(db) {
+  await controlSchema(db,'005_control_access.sql');
+  const find = db.prepare('SELECT role FROM control_members WHERE user_id = ?');
+  const insert = db.prepare('INSERT INTO control_audit VALUES (?,?,?,?,?,?)');
+  const audit = (id,action,resource,outcome='ok') => insert.run(randomUUID(),id,action,resource,outcome,new Date().toISOString());
+  const member = db.prepare(`SELECT u.id FROM users u WHERE u.id=? AND u.role='administrator' AND u.verified_at IS NOT NULL AND u.mfa_secret IS NOT NULL`);
+  const members = db.prepare('SELECT user_id,role FROM control_members ORDER BY role,user_id');
+  const firstOwner = db.prepare("SELECT user_id FROM control_members WHERE role = 'owner'");
+  const addOwner = db.prepare("INSERT INTO control_members VALUES (?, 'owner')");
+  const setRole = db.prepare('INSERT INTO control_members VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role');
+  const removeRole = db.prepare("DELETE FROM control_members WHERE user_id=? AND role<>'owner'");
+  const addCode = db.prepare('INSERT INTO control_recovery VALUES (?,?)');
+  const revokeCodes = db.prepare('DELETE FROM control_recovery WHERE user_id=?');
+
+  return {
+    audit,
+    async permission(user, area) {
+      if (!user) throw problem(401,'auth_required','Inicia sesión para acceder.');
+      const row = user.verified && user.role === 'administrator' && await find.get(user.id);
+      if (!row || !controlRoles[row.role].includes(area)) {
+        throw problem(403,'control_forbidden','Tu cuenta carece de permisos para esta sección.');
+      }
+      return row.role;
+    },
+    async identity(user) {
+      if (!user) throw problem(401,'auth_required','Inicia sesión para acceder.');
+      const row = user.verified && user.role === 'administrator' && await find.get(user.id);
+      if (!row) throw problem(403,'control_forbidden','Se requiere un rol de GISRCORP Control.');
+      return {role:row.role,permissions:controlRoles[row.role]};
+    },
+    bootstrapOwner: id => appTransaction(db, async () => {
+      if (!await member.get(id) || await firstOwner.get()) throw problem(409,'control_owner','La inicialización requiere un administrador verificado con MFA y un sistema sin propietario.');
+      await addOwner.run(id);
+      await audit(id,'owner_bootstrap',id);
+    }),
+    async changeRole(actor,target,role) {
+      if ((await find.get(actor))?.role !== 'owner' || target === actor ||
+        (await find.get(target))?.role === 'owner' || !await member.get(target) ||
+        (role !== 'none' && (role === 'owner' || !Object.hasOwn(controlRoles,role)))) {
+        throw problem(403,'control_roles','La asignación solicitada no está autorizada.');
+      }
+      if (role === 'none') await removeRole.run(target);
+      else await setRole.run(target,role);
+      await audit(actor,'role_changed:'+role,target);
+    },
+    recoveryCodes: id => appTransaction(db, async () => {
+      if (!await find.get(id)) throw problem(403,'control_roles','La cuenta requiere un rol administrativo.');
+      await revokeCodes.run(id);
+      const codes = Array.from({length:8}, () => randomBytes(16).toString('hex'));
+      for (const code of codes) await addCode.run(recoveryDigest(id,code),id);
+      await audit(id,'recovery_rotated',id);
+      return codes;
+    }),
+    members: () => members.all(),
+    events: () => db.prepare('SELECT * FROM control_audit ORDER BY occurred_at DESC,id DESC LIMIT 100').all(),
+    consumeRecovery: async (id,code) => typeof code === 'string' && /^[a-f0-9]{32}$/.test(code) &&
+      (await db.prepare('DELETE FROM control_recovery WHERE code_hash=? AND user_id=?').run(recoveryDigest(id,code),id)).changes === 1,
+  };
+}

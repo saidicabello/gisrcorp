@@ -14,6 +14,8 @@ import { createTransactionalMail } from './mail.mjs';
 import { createMockMailProvider } from './mail-provider.mjs';
 import { createPayments } from './payments.mjs';
 import { createMockProvider } from './providers/mock.mjs';
+import { createControlLedger } from './control-ledger.mjs';
+import { createControlAccess } from './control-access.mjs';
 import { createVouchers, documentId } from './vouchers.mjs';
 
 const prefix = '/api/v1';
@@ -71,16 +73,18 @@ export async function createApp({
   const mediaDir = resolve(dataDir, 'media');
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
   const db = await openAppDatabase(dataDir, { databaseUrl });
-  let auth, jobs, payments, vouchers, mail;
+  let auth, jobs, payments, vouchers, mail, ledger, access;
   try {
     auth = await createAuth(db, {
       dataDir,
       onVerify: async userId => {
         if (demo) await jobs.grantCreditsInTransaction(userId, 10, 'registration', { kind: 'promotion' });
       },
+      consumeRecovery: (id,code) => access.consumeRecovery(id,code),
       onTokenIssued: (...args) => mail.issuedAuthToken(...args),
       onTokenClosed: (...args) => mail.closeAuthToken(...args),
     });
+    access = await createControlAccess(db);
     jobs = await createJobs(db, {
       provider, mediaDir, retentionMs, workerConcurrency: concurrency, mediaStorage, videoPolicy, jobTimeoutMs,
       onRefund: (...args) => mail.refund(...args),
@@ -88,9 +92,13 @@ export async function createApp({
     });
     payments = await createPayments(db, {
       jobs, webhookSecret,
-      onApproved: async (userId, orderId) => mail.recharge(userId, await vouchers.issueInTransaction(userId, orderId)),
+      onApproved: async (userId, orderId) => {
+        await ledger.recharge(orderId);
+        await mail.recharge(userId, await vouchers.issueInTransaction(userId, orderId));
+      },
     });
     vouchers = await createVouchers(db);
+    ledger = await createControlLedger(db);
     mail = await createTransactionalMail(db, { dataDir, tokenKey: mailTokenKey, provider: mailProvider, vouchers, origin: appOrigin });
   } catch (error) {
     await db.close().catch(() => {});
@@ -341,5 +349,5 @@ export async function createApp({
     }
   }
 
-  return { server, jobs, auth, payments, vouchers, mail, close };
+  return { server, jobs, auth, payments, vouchers, mail, ledger, access, close };
 }

@@ -59,7 +59,7 @@ function publicUser(user) {
 }
 
 export async function createAuth(db, {
-  dataDir, onVerify = () => {}, onTokenIssued = () => {}, onTokenClosed = () => {}, now = Date.now,
+  dataDir, onVerify = () => {}, onTokenIssued = () => {}, onTokenClosed = () => {}, consumeRecovery = () => false, now = Date.now,
 }) {
   if (db.dialect === 'sqlite') await db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -178,7 +178,7 @@ export async function createAuth(db, {
 
   async function createSession(user) {
     const session = randomBytes(32).toString('base64url');
-    await db.prepare('INSERT INTO user_sessions VALUES (?, ?, ?)').run(digest(session), user.id, now() + SESSION_MS);
+    await db.prepare('INSERT INTO user_sessions VALUES (?, ?, ?)').run(digest(session), user.id, now() + (user.role === 'administrator' ? 2 * 60 * 60 * 1000 : SESSION_MS));
     await audit(user.id, 'session_created');
     return { user: publicUser(user), session };
   }
@@ -257,18 +257,44 @@ export async function createAuth(db, {
         throw problem(401, 'invalid_credentials', 'El correo o la contraseña son incorrectos.');
       }
       if (current.role === 'administrator') {
-        const timestamp = now();
-        const delta = typeof totp === 'string' && /^\d{6}$/.test(totp) && current.mfa_secret
-          ? authenticator(email, Secret.fromBase32(current.mfa_secret)).validate({ token: totp, timestamp, window: 1 })
-          : null;
-        const step = Math.floor(timestamp / 30_000) + (delta ?? 0);
-        if (delta === null || (current.mfa_last_step !== null && step <= current.mfa_last_step)) {
-          throw problem(401, 'mfa_required', 'Ingresa un código de autenticación nuevo y válido.');
-        }
-        await db.prepare('UPDATE users SET mfa_last_step = ? WHERE id = ?').run(step, current.id);
+        const recovery = objectBody(input).recovery;
+        if (!recovery || !await consumeRecovery(current.id,recovery)) await checkFactor(current,totp);
       }
       return createSession(current);
     });
+  }
+
+  async function checkFactor(user, totp) {
+    const timestamp = now();
+    const delta = typeof totp === 'string' && /^\d{6}$/.test(totp) && user.mfa_secret
+      ? authenticator(user.email, Secret.fromBase32(user.mfa_secret)).validate({ token: totp, timestamp, window: 1 }) : null;
+    const step = Math.floor(timestamp / 30_000) + (delta ?? 0);
+    if (delta === null || (user.mfa_last_step !== null && step <= user.mfa_last_step)) {
+      throw problem(401, 'mfa_required', 'Ingresa un código de autenticación nuevo y válido.');
+    }
+    await db.prepare('UPDATE users SET mfa_last_step = ? WHERE id = ?').run(step,user.id);
+  }
+
+  async function stepUp(id,totp) {
+    await limit('control-step-up',id,8);
+    return appTransaction(db, async () => {
+      const user = await lockUser.get(id);
+      if (!user || user.role !== 'administrator' || user.verified_at === null) throw problem(403,'forbidden','Acceso administrativo requerido.');
+      await checkFactor(user,totp);
+    });
+  }
+
+  async function adminSessions(id,currentToken) {
+    const rows = await db.prepare('SELECT digest, expires_at FROM user_sessions WHERE user_id=? AND expires_at>? ORDER BY expires_at DESC').all(id,now());
+    return rows.map(row => ({id:digest(row.digest),expiresAt:new Date(row.expires_at).toISOString(),current:row.digest === digest(currentToken)}));
+  }
+
+  async function revokeAdminSessions(id, selected) {
+    if (!selected) return db.prepare('DELETE FROM user_sessions WHERE user_id=?').run(id);
+    const rows = await db.prepare('SELECT digest FROM user_sessions WHERE user_id=?').all(id);
+    const row = rows.find(row => digest(row.digest) === selected);
+    if (!row) throw problem(404,'session_not_found','No se encontró la sesión.');
+    return db.prepare('DELETE FROM user_sessions WHERE user_id=? AND digest=?').run(id,row.digest);
   }
 
   async function current(token) {
@@ -365,7 +391,7 @@ export async function createAuth(db, {
 
   return {
     register, verify, resendVerification, login, current, logout, revokeSessions, requestReset, reset, createAdministrator,
-    requestPrivacy, outstandingPrivacy, audit, limit, prune
+    requestPrivacy, outstandingPrivacy, audit, limit, prune, stepUp, adminSessions, revokeAdminSessions
   };
 }
 
