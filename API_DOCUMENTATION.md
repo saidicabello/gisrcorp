@@ -106,3 +106,11 @@ Las rutas bajo `/api/v1/control` exigen la sesión y el permiso explícito de Co
 | `GET /export/{reporte}?format=csv\|xlsx` | Adjuntos internos con fecha, filtros y moneda. |
 
 [Operación y contabilidad](CONTROL_GUIDE.md)
+
+### Consultas visuales de Control 2.1
+
+- `GET /finance-metrics` comparte los criterios del libro y devuelve la cascada financiera, desgloses por cuenta y series agregadas. `group=day|week|month|year` determina la granularidad en America/Lima. `kind` y `q` también se aplican a las exportaciones del libro.
+- `GET /clients?page=1` lleva filtros `activity`, `verified` y `q`. `GET /clients/{id}?page=1&tab=payments` consulta recargas, créditos, generaciones o solicitudes mediante las pestañas `payments`, `credits`, `jobs`, `requests`.
+- `GET /payments?page=1` y `GET /vouchers?page=1` devuelven páginas y totales. `GET /payments/{id}` consulta una operación. `GET /voucher/{id}?view=inline` presenta un PDF privado al lector del cliente.
+- `GET /costs?basis=estimated|measured|invoiced` limita comparaciones y exportaciones a la fuente solicitada.
+- `GET /audit?page=1` devuelve auditoría paginada y agregaciones por período. `POST /tax/calendar` añade un recordatorio del propietario con TOTP vigente.

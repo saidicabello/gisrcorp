@@ -3,6 +3,7 @@
 | Material utilizado | Declaración comprobada | Aplicación |
 | --- | --- | --- |
 | Vite 8.4.2 y Tailwind CSS 3.4.19 | MIT en los manifiestos y el lock. | Herramientas locales de construcción. Conserva sus avisos aplicables. [Licencia Vite](https://github.com/vitejs/vite/blob/main/LICENSE) · [Licencia Tailwind](https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE) |
+| Chart.js 4.5.1 y @kurkle/color | MIT en los archivos de licencia de publicación. | Los avisos se incluyen en `dist/licenses/`. Los gráficos de Control funcionan localmente. [Chart.js](https://github.com/chartjs/Chart.js/blob/v4.5.1/LICENSE.md) |
 | Font Awesome Free 6.5.1 | La dependencia declara CC-BY-4.0 para iconos, OFL-1.1 para fuentes y MIT para código. | Revisa qué archivos incluye la distribución pública y conserva sus avisos y atribuciones aplicables. [Licencia](https://fontawesome.com/license/free) |
 | Inter Variable y Space Grotesk Variable | OFL-1.1 en los dos paquetes Fontsource 5.3.1 y en sus archivos `LICENSE`. | Sus fuentes se incluyen en la compilación local de la interfaz. Conserva el aviso de cada familia. [Inter](https://fontsource.org/fonts/inter) · [Space Grotesk](https://fontsource.org/fonts/space-grotesk) |
 | OTPAuth 9.6.0 | MIT en el manifiesto fijado por el lock. | TOTP en el servidor local. [Licencia](https://github.com/hectorm/otpauth/blob/master/LICENSE) |

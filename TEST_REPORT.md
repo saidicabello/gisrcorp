@@ -84,3 +84,14 @@ Las verificaciones se ejecutaron con datos sintéticos. Queda pendiente comproba
 | Vista previa privada | Se verificó en el puerto 3000 el rechazo anónimo, el acceso de propietario con cookie segura, tres vouchers y una exportación XLSX. |
 
 Durante el desarrollo se corrigieron la recreación de un índice al abrir SQLite restaurado y el desborde de la barra de navegación en móvil. La primera prueba combinada de PostgreSQL compartía la cola entre dos conjuntos de datos sintéticos. Las ejecuciones finales usaron bases separadas. [Operación de Control](CONTROL_GUIDE.md)
+
+## Fase 2.1 · GISRCORP Control
+
+| Verificación | Resultado |
+| --- | --- |
+| SQLite y Node.js | 37 pruebas focalizadas aprobadas. Tras ampliar las tendencias y la cobertura de exportación volvieron a pasar las tres de Control. Se verificaron la revocación de sesiones y factores anteriores, los permisos, la ficha de cliente, la conciliación, el margen, el simulador y la igualdad de importes entre CSV y XLSX. |
+| PostgreSQL 17 local | Pasaron las tres pruebas de Control en una base desechable con la migración 008. Se comprobaron los filtros, el historial y las exportaciones sobre PostgreSQL. |
+| Chromium | Pasaron los dos casos de Control y Finanzas del Estudio. Se comprobó la cascada de saldos, el inicio de sesión con MFA, la descarga de XLSX y la navegación a 390 px. |
+| Vista previa privada | Se recorrieron los once módulos del puerto 3000 con una sesión de propietario revocada al terminar. La demo tenía 17 clientes sintéticos y 13 vouchers en la primera página del período anual. La consola no registró errores de JavaScript y no hubo desborde horizontal a 390 px. |
+
+Las primeras ejecuciones detectaron que SQLite preparaba una consulta antes de inicializar su tabla y que una prueba de rotación intentaba autenticarse dentro de la ventana de limitación. Se corrigieron el orden de inicialización y el reloj de la prueba. Las ejecuciones finales pasaron con el límite de autenticación activo. La validación usó datos sintéticos y proveedores simulados. [Conciliación y cifras de referencia](CONTROL_FINANCE_CHECK.md) · [Guía de Control](CONTROL_GUIDE.md)

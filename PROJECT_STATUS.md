@@ -6,6 +6,12 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Fase 2.1 · Finanzas y visualización de Control
+
+El panel privado conserva las once secciones y la identidad de GISRCORP. Añade gráficos interactivos, navegación plegable, consultas paginadas, fichas de clientes, escenarios de rentabilidad, calendario interno y lectura privada de vouchers. Las series y los indicadores proceden de consultas por período. La migración aditiva `008_control_insights` añade índices y el calendario.
+
+La revisión reprodujo los importes observados. El libro distingue gasto estimado, gasto efectivo y caja. Los S/1.20 de comisión dejan una diferencia en Pasarelas por liquidar frente al abono registrado en la demo anterior. Los asientos originales se conservaron. Se rotaron las credenciales temporales expuestas y se revocaron sus sesiones y enlaces. [Verificación financiera](CONTROL_FINANCE_CHECK.md) · [Guía de Control](CONTROL_GUIDE.md)
+
 ## Fase financiera 2 · GISRCORP Control
 
 Portal separado con autenticación y permisos en el servidor. Se implementaron el libro en partida doble, conciliación de recargas y extractos CSV, documentos privados, reportes CSV/XLSX, costos por trabajo y estimación tributaria versionada. En el entorno privado se usan datos sintéticos. Los componentes financieros de clientes permanecen en el Estudio.

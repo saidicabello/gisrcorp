@@ -51,7 +51,7 @@ Después de migrar, concede al rol de aplicación lectura sobre el esquema y esc
 GRANT SELECT ON ALL TABLES IN SCHEMA gisrcorp TO gisrcorp_app;
 GRANT INSERT ON gisrcorp.control_accounts, gisrcorp.control_entries, gisrcorp.control_audit,
   gisrcorp.control_documents, gisrcorp.control_imports, gisrcorp.control_bank_rows,
-  gisrcorp.control_tax_rules, gisrcorp.control_tax_adjustments, gisrcorp.control_costs TO gisrcorp_app;
+  gisrcorp.control_tax_rules, gisrcorp.control_tax_adjustments, gisrcorp.control_costs, gisrcorp.control_tax_calendar TO gisrcorp_app;
 GRANT INSERT, UPDATE, DELETE ON gisrcorp.control_members TO gisrcorp_app;
 GRANT INSERT, DELETE ON gisrcorp.control_recovery TO gisrcorp_app;
 ```

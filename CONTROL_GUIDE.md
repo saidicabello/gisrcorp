@@ -33,7 +33,29 @@ Los gastos admiten proveedor, categoría, referencia, medio, fecha, descripción
 
 - Las reglas preliminares se versionan por fecha. Se selecciona base de anticipos o ingresos reconocidos dentro de cada vigencia. La simulación admite tasa, tratamiento, inclusión en precio y ajustes. Un ajuste negativo exige un PDF justificativo. Valida con un contador peruano anticipos, asignación de créditos consumidos, transiciones entre criterios, créditos fiscales, contracargos, redondeos, conversiones y fechas antes de usar los reportes oficialmente.
 - Los costos se alimentan con registros estimados, medidos o facturados. Se separan tiempo activo e inactivo, almacenamiento, comisiones y asignaciones. El margen utiliza el importe pagado informado para ese trabajo. El punto de equilibrio es una estimación a partir de los costos asignados y del margen medio positivo disponible. Hace falta acordar un método contable de imputación antes de usarlo comercialmente.
-- El resumen presenta serie diaria. El libro pagina de 30 en 30. Algunos listados tienen límites operativos de 100, 200 o 1 000 registros. La API CSV/XLSX permite acotar fechas y moneda. Los filtros de categoría y origen aplican al libro y sus totales. Falta extender la paginación y los filtros a todas las secciones, incorporar series semanales y anuales agregadas, y ampliar el detalle del historial por cliente.
+- El resumen presenta serie diaria. El libro pagina de 30 en 30. Algunos listados tienen límites operativos de 100, 200 o 1 000 registros. La API CSV/XLSX permite acotar fechas y moneda. Los filtros de categoría y origen aplican al libro y sus totales. La fase 2.1 añade filtros y paginación a las fichas de clientes, pagos, vouchers y auditoría, y agrupación diaria, semanal, mensual o anual al tablero.
 - Pendientes de una siguiente autorización incluyen automatizar la medición de infraestructura, conectar entregas reales de correo, conciliar bancos por integración, activar pasarelas y definir el proveedor de facturación electrónica. Esta fase produce reportes internos y estimaciones con datos sintéticos.
 
 [API](API_DOCUMENTATION.md) · [Recuperación](POSTGRESQL.md) · [Pruebas](TEST_REPORT.md)
+
+## Panel 2.1
+
+El tablero usa agregaciones persistentes de SQLite o PostgreSQL. Selecciona el período, la moneda y la agrupación. Las barras, líneas, anillos y cascadas muestran valores al apuntar o seleccionar un dato. **Consultar valores** permite leer la misma serie con el teclado. Los cuadros de crecimiento comparan con el intervalo inmediatamente anterior de igual duración.
+
+**Finanzas** presenta el neto de pasarela esperado, la liquidación registrada y el saldo pendiente de conciliación. El flujo de caja toma los movimientos en banco. **Contabilidad** filtra el libro por tipo, origen, categoría y búsqueda. Los detalles muestran identificadores, justificantes y referencias de reversión. Los resultados de ingresos y egresos separan las estimaciones y los reportes CSV/XLSX conservan los filtros del libro. [Comprobación de la demo anterior](CONTROL_FINANCE_CHECK.md)
+
+**Clientes** considera activa una cuenta con una generación o recarga aprobada en el intervalo seleccionado. La ficha devuelve historial paginado de recargas, saldo y reservas, generaciones y solicitudes. La búsqueda admite un identificador o un correo exacto sin devolver el correo en la respuesta. Las fichas excluyen prompts, semillas, credenciales y datos de acceso.
+
+**Rentabilidad** filtra por estimación, medición o factura. La simulación local calcula capacidad, margen y punto de equilibrio en PEN con los parámetros elegidos, sin escribirlos en el libro. USD y PEN se consultan por separado. **Tributación** conserva el supuesto de anticipos por recarga, muestra el saldo estimado por mes y permite añadir recordatorios internos. El calendario requiere fechas proporcionadas por el operador.
+
+Las fechas que ve el usuario usan America/Lima. Los PDF nuevos imprimen la hora de Lima. Los PDF emitidos en la fase anterior conservan sus bytes y pueden mostrar UTC. El portal permite abrir los vouchers en un lector compatible o descargarlos. Los registros persistentes conservan sus marcas en UTC.
+
+### Rotación de la cuenta temporal
+
+Desde una terminal de confianza y con el entorno de destino identificado, el comando siguiente rota contraseña, TOTP y códigos de recuperación del propietario en una transacción y revoca sus sesiones y enlaces de acceso. Escribe el nuevo material solamente en el archivo privado.
+
+```sh
+node scripts/control-admin.mjs rotate propietario@example.test /ruta/privada/nuevo-acceso-control.txt
+```
+
+Permanecen los límites de consulta de 1 000 filas para costos y 200 para el detalle de conciliación. Para períodos amplios, Control elige una agrupación que mantiene acotada la serie. La cola de solicitudes de privacidad anterior registra altas sin estado de cierre, por lo que el tablero indica el número registrado. Las mediciones y los costos de servicios desconectados aparecen como no disponibles.
