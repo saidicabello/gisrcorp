@@ -72,3 +72,15 @@ Quedan por comprobar Railway Trial, PostgreSQL y Bucket gestionados, y la instal
 | Vista privada | En el puerto 3000 se comprobó el inicio de sesión con cookie segura, el acceso al voucher y los cinco correos de ejemplo. La API devolvió 401 al consultar el historial y la bandeja sin sesión. |
 
 Las verificaciones se ejecutaron con datos sintéticos. Queda pendiente comprobar Resend con credenciales y remitente autorizados y establecer la confirmación de entrega en el buzón del cliente.
+
+## Fase financiera 2 · GISRCORP Control
+
+| Verificación | Resultado |
+| --- | --- |
+| Node.js y SQLite | 35 pruebas focalizadas aprobadas. Cubren acceso de propietario y contador, TOTP y recuperación de un solo uso, alertas simuladas, idempotencia, aislamiento de clientes y conciliación, además de las regresiones de autenticación, créditos, pagos, vouchers, correo y copias. |
+| PostgreSQL 17 | Pasó el flujo de Control en una base local y cinco pruebas financieras en una base independiente. Las migraciones se aplicaron sin inventar operaciones históricas. Una copia `pg_dump` se recuperó en otra base y se consultaron sus asientos, vouchers, roles y justificantes. |
+| Restauración de SQLite | Pasó la prueba de copia, restauración y lectura del libro y de los vouchers. Se conservó la membresía del propietario. |
+| Chromium | Pasaron los dos casos focalizados. Control inicia sesión con MFA, descarga un XLSX en escritorio y navega en 390 px. El caso de regresión abre el correo simulado del Estudio y descarga su voucher. |
+| Vista previa privada | Se verificó en el puerto 3000 el rechazo anónimo, el acceso de propietario con cookie segura, tres vouchers y una exportación XLSX. |
+
+Durante el desarrollo se corrigieron la recreación de un índice al abrir SQLite restaurado y el desborde de la barra de navegación en móvil. La primera prueba combinada de PostgreSQL compartía la cola entre dos conjuntos de datos sintéticos. Las ejecuciones finales usaron bases separadas. [Operación de Control](CONTROL_GUIDE.md)

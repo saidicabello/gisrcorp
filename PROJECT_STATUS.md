@@ -6,6 +6,12 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Fase financiera 2 · GISRCORP Control
+
+Portal separado con autenticación y permisos en el servidor. Se implementaron el libro en partida doble, conciliación de recargas y extractos CSV, documentos privados, reportes CSV/XLSX, costos por trabajo y estimación tributaria versionada. En el entorno privado se usan datos sintéticos. Los componentes financieros de clientes permanecen en el Estudio.
+
+Migraciones aditivas `004_control_ledger`, `005_control_access` , `006_control_operations` y `007_control_security_mail`. El catálogo y la imputación de ingresos, costos y tributos requieren revisión contable antes de su uso oficial. La guía registra las limitaciones de reportes y conexiones externas. [Guía de Control](CONTROL_GUIDE.md)
+
 ## Fase financiera 1
 
 - La confirmación de una recarga emite un voucher PDF interno con el logotipo original. El documento se guarda en la base privada, queda vinculado a una única transacción y se descarga desde **Créditos → Vouchers internos**. Incluye un aviso de que carece de validez tributaria.

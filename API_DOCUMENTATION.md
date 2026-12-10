@@ -86,3 +86,23 @@ Los estados de correo registran espera, intento en curso, envío simulado, acept
 | `GET /admin/payments/reconciliation.csv` | Descarga un CSV de conciliación de demostración sin correos de clientes. |
 
 La cuenta administrativa se crea desde una terminal autorizada. La sesión de administración requiere contraseña y TOTP. Los accesos administrativos y las decisiones registran el actor y la fecha.
+
+## GISRCORP Control
+
+Las rutas bajo `/api/v1/control` exigen la sesión y el permiso explícito de Control, salvo la operación pública de autenticación `POST /login`. El servidor rechaza a los clientes comerciales. Toda mutación financiera requiere un `totp` fresco. El PDF justificativo usa `X-Control-TOTP` y `application/pdf`. Los filtros de período se interpretan en America/Lima. Se admiten `period=day|week|month|year|custom`, `from`, `to`, `currency`, `source` y `category`.
+
+| Rutas | Uso |
+| --- | --- |
+| `GET /me`, `POST /logout` | Identidad, permisos y cierre de sesión. |
+| `GET /summary`, `GET /payments`, `GET /reconciliation` | Agregados, órdenes y conciliación bancaria o de recargas. |
+| `GET /journal?page=1`, `POST /journal`, `POST /reverse/{id}` | Libro, alta idempotente con `Idempotency-Key` y compensación auditada. |
+| `GET /accounts`, `POST /accounts` | Catálogo y alta por el propietario. |
+| `POST /imports/preview`, `POST /imports/confirm` | Previsualizar y confirmar CSV mediante huella. |
+| `GET /voucher/{id}`, `GET /document/{id}`, `POST /document/{id}` | PDF privado de voucher y justificante. |
+| `GET /costs`, `POST /costs` | Métricas y registro de costos por trabajo. |
+| `GET /tax`, `POST /tax/rules`, `POST /tax/adjustments` | Parámetros y estimaciones preliminares. |
+| `GET /members`, `POST /members`, `GET /sessions`, `POST /sessions/revoke`, `GET /audit` | Permisos, sesiones y auditoría. |
+| `GET /clients`, `GET /vouchers`, `GET /infrastructure`, `GET /settings`, `GET /moderation` | Vistas internas permitidas por rol. |
+| `GET /export/{reporte}?format=csv\|xlsx` | Adjuntos internos con fecha, filtros y moneda. |
+
+[Operación y contabilidad](CONTROL_GUIDE.md)

@@ -43,6 +43,21 @@ Usa una base dedicada con PostgreSQL 17 o una versión comprobada en tu entorno.
 
 4. Arranca la API y el worker con la conexión del rol de aplicación en `DATABASE_URL` y `DATABASE_APPLY_MIGRATIONS=false`. Este modo comprueba la versión y las huellas de migraciones al iniciar. Si hay migraciones pendientes, ejecuta primero el paso 2 con el rol migrador y revisa los permisos de cualquier tabla nueva.
 
+## Permisos adicionales de GISRCORP Control
+
+Después de migrar, concede al rol de aplicación lectura sobre el esquema y escritura mínima para Control. Conserva `control_entries` y `control_audit` sin permisos de actualización o eliminación para el servicio.
+
+```sql
+GRANT SELECT ON ALL TABLES IN SCHEMA gisrcorp TO gisrcorp_app;
+GRANT INSERT ON gisrcorp.control_accounts, gisrcorp.control_entries, gisrcorp.control_audit,
+  gisrcorp.control_documents, gisrcorp.control_imports, gisrcorp.control_bank_rows,
+  gisrcorp.control_tax_rules, gisrcorp.control_tax_adjustments, gisrcorp.control_costs TO gisrcorp_app;
+GRANT INSERT, UPDATE, DELETE ON gisrcorp.control_members TO gisrcorp_app;
+GRANT INSERT, DELETE ON gisrcorp.control_recovery TO gisrcorp_app;
+```
+
+La copia del esquema incluye roles, libro, auditoría, vouchers y documentos. Conserva `ADMIN_TOTP_KEY` cifrada fuera del respaldo de base. [Recuperación administrativa](CONTROL_GUIDE.md#operación-privada)
+
 ## Respaldo y restauración
 
 Programa una ventana de mantenimiento para un punto de recuperación que incluya la base y los videos. Detén las escrituras de la API y el worker, toma un inventario de objetos privados y respalda sus versiones o una copia cifrada. Si alguna generación todavía está en curso en un proveedor, registra su estado y verifica la cola antes de volver a abrir el servicio.
