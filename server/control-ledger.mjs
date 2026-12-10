@@ -1,3 +1,4 @@
+import { paymentMethods } from './payment-adapters.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { appTransaction } from './database.mjs';
@@ -112,8 +113,9 @@ export async function createControlLedger(db) {
     (id,event_key,occurred_at,recorded_at,actor_id,kind,source,currency,amount_minor,debit,credit,
      reference,description,category,supplier,method,fx_micros,fx_date,fx_origin,reversal_of)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-  const payment = db.prepare(`SELECT t.id, t.recorded_at, o.amount_minor, o.currency
+  const payment = db.prepare(`SELECT t.id, t.recorded_at, o.amount_minor, o.currency, s.method, s.adapter
     FROM payment_transactions t JOIN payment_orders o ON o.id=t.order_id
+    LEFT JOIN payment_checkout_sessions s ON s.order_id=o.id
     WHERE o.id=? AND t.status='approved'`);
   const conditions = `e.occurred_at >= ? AND e.occurred_at < ? AND e.currency = ? AND (?='' OR e.source=?) AND (?='' OR e.category=?)
     AND (?='' OR e.kind=?) AND (?='' OR LOWER(e.reference || ' ' || e.description || ' ' || e.supplier || ' ' || e.id) LIKE ? ESCAPE '!')`;
@@ -169,10 +171,10 @@ export async function createControlLedger(db) {
     return entryById.get(id);
   }
 
-  function inputEntry(actor, data, key) {
+  function inputEntry(actor, data, key, allowDemo) {
     if (typeof key !== 'string' || !keyPattern.test(key)) throw problem(400,'control_idempotency','Incluye una clave de idempotencia.');
     const { kind, currency, source = 'manual' } = data;
-    if (!Object.hasOwn(mappings,kind) || !['PEN','USD'].includes(currency) || !['manual','estimate','import'].includes(source)) {
+    if (!Object.hasOwn(mappings,kind) || !['PEN','USD'].includes(currency) || !['manual','estimate','import',...(allowDemo?['demo']:[])].includes(source)) {
       throw problem(400,'control_entry','Tipo, moneda u origen inválidos.');
     }
     const [debit,credit] = kind === 'adjustment'
@@ -204,10 +206,10 @@ export async function createControlLedger(db) {
       if (!row) throw new Error('Falta la confirmación de recarga.');
       return post({key:'recharge:'+row.id,when:row.recorded_at,kind:'recharge',source:'demo',currency:row.currency,
         amount:row.amount_minor,debit:'clearing',credit:'credits',reference:row.id,description:'Recarga confirmada de demostración',
-        category:'Recargas',supplier:'',method:'Pasarela demo'});
+        category:'Recargas',supplier:row.adapter??'',method:paymentMethods[row.method]??'Pasarela demo'});
     },
-    manual: async (actor,data,key) => {
-      const entry = inputEntry(actor,data,key);
+    manual: async (actor,data,key,{demo=false}={}) => {
+      const entry = inputEntry(actor,data,key,demo);
       if (entry.kind === 'adjustment') {
         const codes = new Set((await listAccounts.all()).map(row => row.code));
         if (!codes.has(entry.debit) || !codes.has(entry.credit)) throw problem(400,'control_accounts','Elige cuentas del catálogo.');

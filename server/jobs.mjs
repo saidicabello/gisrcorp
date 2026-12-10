@@ -153,6 +153,12 @@ export async function createJobs(db, {
     return recordBalance(userId, { kind, reference, availableDelta: credits, reservedDelta: 0 });
   }
 
+  function reversePurchaseInTransaction(userId,credits,adjustmentId) {
+    if (!db.isTransaction) throw new Error('La devolución requiere una transacción abierta.');
+    if (!Number.isSafeInteger(credits) || credits < 1) throw jobError(400,'INVALID_CREDIT_GRANT','Créditos inválidos.');
+    return recordBalance(userId,{kind:'purchase_reversal',reference:`payment-adjustment:${adjustmentId}`,availableDelta:-credits,reservedDelta:0});
+  }
+
   function grantCredits(userId, credits, reference, options) {
     return transact(() => grantCreditsInTransaction(userId, credits, reference, options));
   }
@@ -351,7 +357,7 @@ export async function createJobs(db, {
     config: videoPolicy.config, quote: videoPolicy.quote, create,
     list: async (userId) => (await fetchJobs.all(userId, now() - retentionMs)).map(publicJob),
     get: async (userId, id) => publicJob(await owned(userId, id)),
-    cancel, remove, media, ...moderation, wallet, grantCredits, grantCreditsInTransaction,
+    cancel, remove, media, ...moderation, wallet, grantCredits, grantCreditsInTransaction, reversePurchaseInTransaction,
     tick: worker.tick, close: worker.close, stats,
   };
 }

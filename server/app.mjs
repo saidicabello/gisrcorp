@@ -12,6 +12,7 @@ import {
 import { createJobs } from './jobs.mjs';
 import { createTransactionalMail } from './mail.mjs';
 import { createMockMailProvider } from './mail-provider.mjs';
+import { createPaymentFinance } from './payment-finance.mjs';
 import { createPayments } from './payments.mjs';
 import { createMockProvider } from './providers/mock.mjs';
 import { createControlLedger } from './control-ledger.mjs';
@@ -22,7 +23,7 @@ import { createVouchers, documentId } from './vouchers.mjs';
 
 const prefix = '/api/v1';
 const jobRoute = /^\/jobs\/([\da-z-]{1,64})(?:\/(cancel|media|report))?$/i;
-const paymentRoute = /^\/payments\/([\da-z-]{1,64})\/simulate$/i;
+const paymentRoute = /^\/payments\/([\da-z-]{1,64})(?:\/(session|simulate|refresh|refund-request))?$/i;
 const packageRoute = /^\/admin\/packages\/([\da-z-]{1,64})$/i;
 const moderationRoute = /^\/admin\/moderation\/(jobs|reports)\/([\da-z-]{1,64})$/i;
 const demoAuthRoutes = new Set(['/auth/register', '/auth/verify', '/auth/verify/resend', '/auth/reset/request', '/auth/reset']);
@@ -59,6 +60,7 @@ export async function createApp({
   jobTimeoutMs,
   mailProvider = createMockMailProvider(),
   mailTokenKey,
+  paymentRefundDays = process.env.DEMO_REFUND_DAYS,
   authClock,
   operationClock,
   runWorker = true,
@@ -77,7 +79,7 @@ export async function createApp({
   const mediaDir = resolve(dataDir, 'media');
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
   const db = await openAppDatabase(dataDir, { databaseUrl });
-  let auth, jobs, payments, vouchers, mail, ledger, access, ops;
+  let auth, jobs, payments, vouchers, mail, ledger, access, ops, paymentFinance;
   try {
     auth = await createAuth(db, {
       dataDir,
@@ -106,13 +108,15 @@ export async function createApp({
     ledger = await createControlLedger(db);
     mail = await createTransactionalMail(db, { dataDir, tokenKey: mailTokenKey, provider: mailProvider, vouchers, origin: appOrigin });
     ops = await createControlOperations(db,ledger);
+    paymentFinance = createPaymentFinance(db,{ledger,jobs,demo,clock:operationClock,
+      refundDays:integerSetting('DEMO_REFUND_DAYS',paymentRefundDays,30,365)});
   } catch (error) {
     await db.close().catch(() => {});
     throw error;
   }
   const useSecureCookie = appOrigin?.startsWith('https://') ?? false;
 
-  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,secure:useSecureCookie,demo});
+  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,secure:useSecureCookie,demo});
 
   async function handleApi(req, res, url) {
     const apiPath = url.pathname.slice(prefix.length);
@@ -204,7 +208,7 @@ export async function createApp({
 
     if (apiPath === '/quote' && method === 'POST') return send(jobs.quote(objectBody(await body())));
     if (apiPath === '/config' && method === 'GET') return send(jobs.config());
-    if (apiPath === '/packages' && method === 'GET') return send({ packages: demo ? await payments.packages() : [] });
+    if (apiPath === '/packages' && method === 'GET') return send({ packages: demo ? await payments.packages() : [], methods:demo ? payments.methods() : [] });
     if (!demo && method !== 'GET' && (apiPath === '/payments' || apiPath.startsWith('/payments/'))) {
       throw problem(403, 'demo_payments_disabled', 'Los pagos simulados están deshabilitados para video real.');
     }
@@ -218,8 +222,22 @@ export async function createApp({
       return send({ payment: await payments.webhook(await rawBody(req), req.headers['x-gisrcorp-signature']) });
     }
     const payment = paymentRoute.exec(apiPath);
-    if (payment && method === 'POST') {
-      return send({ payment: await payments.completeDemo(requireUser(), payment[1]) });
+    if (payment) {
+      const [,id,action] = payment;
+      const userId = requireUser();
+      if (method === 'GET' && !action) return send({payment:await payments.detail(userId,id)});
+      if (method === 'POST' && action) {
+        await auth.limit('payment-attempt',userId,60);
+        if (action === 'session') return send({payment:await payments.start(userId,id)});
+        if (action === 'refund-request') {
+          const refundInput=objectBody(await body());
+          return send({request:await appTransaction(db,()=>
+          paymentFinance.request(userId,id,refundInput,key))},201);
+        }
+        if (action === 'refresh') return send({payment:await payments.completeDemo(userId,id,'recover')});
+        const data = objectBody(await body());
+        return send({payment:await payments.completeDemo(userId,id,data.outcome)});
+      }
     }
 
     if (apiPath === '/jobs' && method === 'GET') return send({ jobs: await jobs.list(requireUser()) });

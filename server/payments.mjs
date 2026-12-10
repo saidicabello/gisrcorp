@@ -1,13 +1,12 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { paymentAdapters, paymentIdentifier as isIdentifier } from './payment-adapters.mjs';
+import { limaDay } from './control-ledger.mjs';
 import { appTransaction } from './database.mjs';
 import { problem } from './errors.mjs';
 
 const currency = 'PEN';
 const mode = 'demo';
-const merchantId = 'gisrcorp-demo';
-const maximumEventAge = 300;
-const maximumClockSkew = 30;
-const maximumEventBytes = 4096;
 const maximumPrice = 100_000_000;
 const maximumPackageCredits = 1_000_000;
 
@@ -20,9 +19,14 @@ const referencePrices = [
   [500, 575],
 ];
 
-const orderColumns = `id, package_id AS "packageId", package_version AS "packageVersion",
-  credits, amount_minor AS "amountMinor", currency, status, provider AS mode,
-  created_at AS "createdAt", updated_at AS "updatedAt"`;
+const orders = `payment_orders o LEFT JOIN payment_checkout_sessions s ON s.order_id=o.id
+  LEFT JOIN payment_fee_quotes q ON q.order_id=o.id`;
+const orderColumns = `o.id, o.package_id AS "packageId", o.package_version AS "packageVersion",
+  o.credits, o.amount_minor AS "amountMinor", o.currency, o.status, o.provider AS mode,
+  o.created_at AS "createdAt", COALESCE(s.updated_at,o.updated_at) AS "updatedAt",
+  COALESCE(s.adapter,'demo') AS provider, COALESCE(s.method,'demo-card') AS method,
+  COALESCE(s.state,CASE WHEN o.status='approved' THEN 'confirmed' ELSE o.status END) AS state,
+  s.reason, s.expires_at AS "expiresAt", s.external_id AS "externalId", q.estimated_minor AS "estimatedFeeMinor"`;
 
 async function initialize(db, now) {
   if (db.dialect === 'sqlite') await db.exec(`
@@ -69,6 +73,9 @@ async function initialize(db, now) {
       received_at TEXT NOT NULL
     ) STRICT;
   `);
+  if (db.dialect === 'sqlite') {
+    await db.exec(await readFile(new URL('./postgres/009_payment_engine.sql', import.meta.url), 'utf8'));
+  }
   const seed = db.prepare(`
     INSERT INTO payment_package_prices
       (package_id, version, credits, amount_minor, currency, created_at, reason)
@@ -82,46 +89,6 @@ async function initialize(db, now) {
   });
 }
 
-function signatureFor(rawBody, secret) {
-  return createHmac('sha256', secret).update(rawBody).digest();
-}
-
-function authenticate(rawBody, signature, secret) {
-  if (typeof signature !== 'string' || !/^(sha256=)?[a-f0-9]{64}$/.test(signature)) {
-    throw problem(401, 'invalid_payment_signature', 'La firma del evento de pago es inválida.');
-  }
-  const supplied = Buffer.from(signature.replace(/^sha256=/, ''), 'hex');
-  if (!timingSafeEqual(supplied, signatureFor(rawBody, secret))) {
-    throw problem(401, 'invalid_payment_signature', 'La firma del evento de pago es inválida.');
-  }
-}
-
-function isIdentifier(value) {
-  return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
-}
-
-function parseEvent(body, nowSeconds) {
-  let event;
-  try {
-    event = JSON.parse(body);
-  } catch {
-    throw problem(400, 'invalid_payment_event', 'El evento de pago no contiene JSON válido.');
-  }
-  if (!event || !isIdentifier(event.id) || !isIdentifier(event.orderId) || !isIdentifier(event.transactionId)
-    || !Number.isSafeInteger(event.timestamp) || !Number.isSafeInteger(event.amountMinor)
-    || event.amountMinor < 1 || event.amountMinor > maximumPrice
-    || !['approved', 'rejected'].includes(event.status)) {
-    throw problem(400, 'invalid_payment_event', 'El evento de pago no tiene los campos requeridos.');
-  }
-  if (event.merchantId !== merchantId || event.currency !== currency) {
-    throw problem(409, 'payment_event_mismatch', 'El comercio o la moneda del evento no coincide.');
-  }
-  if (event.timestamp < nowSeconds - maximumEventAge || event.timestamp > nowSeconds + maximumClockSkew) {
-    throw problem(400, 'stale_payment_event', 'El evento de pago está fuera de su ventana de validez.');
-  }
-  return event;
-}
-
 export async function createPayments(db, { jobs, webhookSecret, onApproved = () => {}, clock = Date.now }) {
   if ((typeof webhookSecret !== 'string' && !Buffer.isBuffer(webhookSecret))
     || Buffer.byteLength(webhookSecret) < 32) {
@@ -129,17 +96,42 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
   }
   const secret = Buffer.from(webhookSecret);
   const now = () => new Date(clock()).toISOString();
-  const nowSeconds = () => Math.floor(clock() / 1000);
+  const adapters = paymentAdapters({ secret, clock });
   await initialize(db, now);
 
-  const selectOrder = db.prepare(`SELECT ${orderColumns} FROM payment_orders WHERE id = ?`);
-  const selectOwnOrder = db.prepare(`SELECT ${orderColumns} FROM payment_orders WHERE id = ? AND user_id = ?`);
-  const selectOrderByKey = db.prepare(`SELECT ${orderColumns} FROM payment_orders WHERE user_id = ? AND idempotency_key = ?`);
-  const orderTieBreak = db.dialect === 'sqlite' ? 'rowid' : 'creation_sequence';
+  const selectOrder = db.prepare(`SELECT ${orderColumns} FROM ${orders} WHERE o.id = ?`);
+  const selectOwnOrder = db.prepare(`SELECT ${orderColumns} FROM ${orders} WHERE o.id = ? AND o.user_id = ?`);
+  const selectOrderByKey = db.prepare(`SELECT ${orderColumns} FROM ${orders} WHERE o.user_id = ? AND o.idempotency_key = ?`);
+  const orderTieBreak = db.dialect === 'sqlite' ? 'o.rowid' : 'o.creation_sequence';
   const selectUsersOrders = db.prepare(`
-    SELECT ${orderColumns} FROM payment_orders WHERE user_id = ? ORDER BY created_at DESC, ${orderTieBreak} DESC LIMIT 100
+    SELECT ${orderColumns} FROM ${orders} WHERE o.user_id = ? ORDER BY o.created_at DESC, ${orderTieBreak} DESC LIMIT 100
   `);
   const selectOrderOwner = db.prepare('SELECT user_id AS "userId" FROM payment_orders WHERE id = ?');
+  const session = db.prepare('SELECT * FROM payment_checkout_sessions WHERE order_id=?');
+  const openSession = db.prepare(`INSERT INTO payment_checkout_sessions
+    (order_id,adapter,method,state,expires_at,updated_at) VALUES (?,?,?,'created',?,?)`);
+  const setSession = db.prepare(`UPDATE payment_checkout_sessions
+    SET state=?,reason=?,external_id=?,provider_state=?,updated_at=? WHERE order_id=?`);
+  const feeRule = db.prepare(`SELECT * FROM payment_fee_rules WHERE adapter=? AND method=? AND currency=?
+    AND effective_on<=? ORDER BY effective_on DESC LIMIT 1`);
+  const quote = db.prepare('INSERT INTO payment_fee_quotes(order_id,rule_id,estimated_minor) VALUES (?,?,?)');
+  const logDelivery = db.prepare(`INSERT INTO payment_delivery_log
+    (id,event_id,order_id,adapter,channel,state,code,received_at) VALUES (?,?,?,?,?,?,?,?)`);
+  const writeLog = (orderId, adapter, channel, state, code = null, eventId = null) =>
+    logDelivery.run(randomUUID(),eventId,orderId,adapter,channel,state,code,now());
+  const expired = order => order.expiresAt && order.expiresAt <= now();
+  const visible = order => expired(order) && ['created','pending','requires_authentication','authorized'].includes(order.state)
+    ? {...order,state:'expired',reason:'expired'} : order;
+  const validState = state => ['created','pending','requires_authentication','authorized'].includes(state);
+  async function own(userId,id) {
+    const order = await selectOwnOrder.get(id,userId);
+    if (!order) throw problem(404,'payment_order_not_found','No se encontró la orden de pago.');
+    return order;
+  }
+  function estimate(rule, amount) {
+    const base = Math.floor((amount * rule.rate_bps + 5000) / 10000) + rule.fixed_minor;
+    return base + Math.floor((base * rule.tax_bps + 5000) / 10000) + rule.additional_minor;
+  }
   const selectPackage = db.prepare(`
     SELECT package_id AS id, version, credits, amount_minor AS "amountMinor", currency
     FROM payment_package_prices WHERE package_id = ? ORDER BY version DESC LIMIT 1
@@ -184,13 +176,16 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
       throw problem(400, 'invalid_payment_package', 'Selecciona un paquete de créditos válido.');
     }
     const { packageId } = input;
+    const method = input.method ?? 'demo-card';
+    const option = adapters.options().find(item => item.id === method);
+    if (!option) throw problem(400,'payment_method_unavailable','El método de pago no está disponible.');
     return appTransaction(db, async () => {
       const existing = await selectOrderByKey.get(userId, idempotencyKey);
       if (existing) {
-        if (existing.packageId !== packageId) {
+        if (existing.packageId !== packageId || existing.method !== method) {
           throw problem(409, 'idempotency_conflict', 'La clave de idempotencia ya corresponde a otra orden.');
         }
-        return existing;
+        return visible(existing);
       }
       const price = await selectPackage.get(packageId);
       if (!price) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
@@ -198,34 +193,43 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
       const createdAt = now();
       await insertOrder.run(id, userId, idempotencyKey, packageId, price.version,
         price.credits, price.amountMinor, price.currency, mode, createdAt, createdAt);
+      await openSession.run(id,option.provider,method,new Date(clock()+30*60_000).toISOString(),createdAt);
+      const rule = await feeRule.get(option.provider,method,price.currency,limaDay(new Date(createdAt)));
+      if (rule) await quote.run(id,rule.id,estimate(rule,price.amountMinor));
       return selectOrder.get(id);
     });
   }
 
-  function list(userId) {
-    return selectUsersOrders.all(userId);
+  async function list(userId) {
+    return (await selectUsersOrders.all(userId)).map(visible);
   }
 
-  function parseDelivery(rawBody) {
-    const event = parseEvent(rawBody, nowSeconds());
-    const bodyHash = createHash('sha256').update(rawBody).digest('hex');
-    return { event, bodyHash };
-  }
-
-  async function recordEvent({ event, bodyHash }) {
-    // Both entry points hold the database writer lock for replay checks and the credit grant.
+  async function recordEvent({ event, bodyHash, stale }, channel) {
     const previousEvent = await selectEvent.get(event.id);
     if (previousEvent) {
       if (previousEvent.bodyHash !== bodyHash) {
         throw problem(409, 'payment_event_conflict', 'El identificador del evento ya se utilizó con otros datos.');
       }
+      if (channel === 'webhook') await writeLog(previousEvent.orderId,event.adapter,channel,'duplicate',null,event.id);
       return selectOrder.get(previousEvent.orderId);
     }
+    if (stale) throw problem(400, 'stale_payment_event', 'El evento de pago está fuera de su ventana de validez.');
 
     const order = await selectOrder.get(event.orderId);
     if (!order) throw problem(404, 'payment_order_not_found', 'No se encontró la orden de pago.');
-    if (order.amountMinor !== event.amountMinor || order.currency !== event.currency || order.mode !== mode) {
+    if (order.amountMinor !== event.amountMinor || order.currency !== event.currency || order.provider !== event.adapter) {
       throw problem(409, 'payment_event_mismatch', 'El importe, la moneda o el proveedor del evento no coincide.');
+    }
+    const checkout = await session.get(order.id);
+    const providerState = checkout?.provider_state;
+    const beenCaptured = providerState === 'captured';
+    if (order.status === 'pending' && (['cancelled','expired'].includes(order.state) || (expired(order) && !beenCaptured))) {
+      throw problem(409,'payment_already_settled','La orden de pago caducó o se canceló.');
+    }
+    if (checkout && (providerState && event.status !== (beenCaptured ? 'approved' : providerState) ||
+      checkout.external_id && checkout.external_id !== event.transactionId)) {
+      if (order.status !== 'pending') throw problem(409,'payment_transaction_conflict','La transacción entra en conflicto con una transacción registrada.');
+      throw problem(409,'payment_provider_state','El proveedor todavía no confirma este resultado.');
     }
 
     const existingTransaction = await selectTransaction.get(order.id);
@@ -239,6 +243,9 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
     if (!existingTransaction) {
       await insertTransaction.run(event.transactionId, order.id, mode, event.status, receivedAt);
       await settleOrder.run(event.status, receivedAt, order.id);
+      if (checkout) await setSession.run(event.status === 'approved' ? 'confirmed' : 'rejected',
+        event.status === 'approved' ? null : checkout.reason ?? 'rejected',event.transactionId,
+        event.status === 'approved' ? 'captured' : 'rejected',receivedAt,order.id);
       if (event.status === 'approved') {
         const { userId } = await selectOrderOwner.get(order.id);
         await jobs.grantCreditsInTransaction(userId, order.credits, `payment:${order.id}`, { kind: 'purchase' });
@@ -246,42 +253,95 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
       }
     }
     await insertEvent.run(event.id, event.transactionId, order.id, bodyHash, receivedAt);
+    await writeLog(order.id,event.adapter,channel,'accepted',null,event.id);
     return selectOrder.get(order.id);
   }
 
   async function webhook(rawBody, signature) {
-    if ((!Buffer.isBuffer(rawBody) && typeof rawBody !== 'string')
-      || Buffer.byteLength(rawBody) > maximumEventBytes) {
-      throw problem(400, 'invalid_payment_event', 'El cuerpo del evento de pago es inválido.');
+    let delivery;
+    try {
+      delivery = adapters.verify(rawBody,signature);
+      return await appTransaction(db, () => recordEvent(delivery,'webhook'));
+    } catch (error) {
+      const order = delivery && await selectOrder.get(delivery.event.orderId);
+      await writeLog(order?.id ?? null,delivery?.event.adapter ?? 'demo','webhook','invalid',
+        error.status ? error.code : 'processing_error',delivery?.event.id ?? null);
+      throw error;
     }
-    authenticate(rawBody, signature, secret);
-    const delivery = parseDelivery(rawBody);
-    return appTransaction(db, () => recordEvent(delivery));
   }
 
-  async function completeDemo(userId, id, outcome = 'approved') {
-    if (!['approved', 'rejected'].includes(outcome)) {
-      throw problem(400, 'invalid_demo_outcome', 'Selecciona un resultado de pago de demostración válido.');
-    }
-    return appTransaction(db, async () => {
-      const order = await selectOwnOrder.get(id, userId);
-      if (!order) throw problem(404, 'payment_order_not_found', 'No se encontró la orden de pago.');
-      if (order.status === outcome) return order;
-      if (order.status !== 'pending') {
-        throw problem(409, 'payment_already_settled', 'La orden de pago ya tiene un resultado definitivo.');
+  async function ensureSession(order) {
+    const existing = await session.get(order.id);
+    if (existing) return existing;
+    await openSession.run(order.id,'demo','demo-card',new Date(clock()+30*60_000).toISOString(),now());
+    return session.get(order.id);
+  }
+
+  async function start(userId,id) {
+    return appTransaction(db,async()=>{
+      const order = visible(await own(userId,id));
+      if (!validState(order.state)) return order;
+      const current = await ensureSession(order);
+      if (current.state === 'created') {
+        await setSession.run('pending',null,`demo-${order.id}`,'pending',now(),id);
+        await writeLog(id,order.provider,'checkout','pending');
       }
-      const rawBody = JSON.stringify({
-        id: randomUUID(),
-        orderId: order.id,
-        transactionId: `demo-${order.id}`,
-        merchantId,
-        amountMinor: order.amountMinor,
-        currency: order.currency,
-        status: outcome,
-        timestamp: nowSeconds(),
-      });
-      return recordEvent(parseDelivery(rawBody));
+      return selectOrder.get(id);
     });
+  }
+
+  function finalize(order,checkout) {
+    const status = checkout.provider_state === 'captured' ? 'approved' : 'rejected';
+    return recordEvent(adapters.confirm({id:randomUUID(),orderId:order.id,adapter:checkout.adapter,
+      externalId:checkout.external_id,amountMinor:order.amountMinor,currency:order.currency,status}),'simulator');
+  }
+
+  async function completeDemo(userId,id,outcome = 'approved') {
+    if (!['approved','rejected','insufficient_funds','security','authentication','authorize','pending','cancelled','expired','disconnect','recover'].includes(outcome)) {
+      throw problem(400,'invalid_demo_outcome','Selecciona un resultado de pago de demostración válido.');
+    }
+    return appTransaction(db,async()=>{
+      const order = await own(userId,id);
+      if (order.status === outcome || order.state === outcome || (outcome === 'recover' && order.status !== 'pending')) return order;
+      if (!validState(order.state) && order.state !== 'captured') {
+        throw problem(409,'payment_already_settled','La orden de pago ya tiene un resultado definitivo.');
+      }
+      if (outcome === 'authorize' && order.state !== 'requires_authentication') {
+        throw problem(409,'payment_provider_state','Inicia el desafío antes de autorizar.');
+      }
+      if (order.state === 'requires_authentication' && ['approved','disconnect'].includes(outcome)) {
+        throw problem(409,'payment_provider_state','Completa la autenticación adicional antes de capturar.');
+      }
+      const current = await ensureSession(order);
+      if (current.provider_state === 'captured') {
+        if (outcome === 'recover' || outcome === 'approved') return finalize(order,current);
+        if (outcome === 'disconnect') return order;
+        throw problem(409,'payment_already_settled','La captura está pendiente de verificación.');
+      }
+      if (expired(order)) {
+        if (outcome === 'recover') return visible(order);
+        if (outcome !== 'expired') throw problem(409,'payment_already_settled','La orden de pago caducó.');
+      }
+      if (outcome === 'recover') return order;
+      const next = ({approved:'captured',disconnect:'captured',authentication:'requires_authentication',authorize:'authorized',
+        insufficient_funds:'rejected',security:'rejected'})[outcome] ?? outcome;
+      if (order.state === 'authorized' && !['captured','cancelled','expired'].includes(next)) {
+        throw problem(409,'payment_provider_state','Una autorización vigente no puede retroceder a ese estado.');
+      }
+      const externalId = current.external_id ?? `demo-${id}`;
+      await setSession.run(next,outcome,externalId,next,now(),id);
+      if (next === 'rejected' || (next === 'captured' && outcome !== 'disconnect')) {
+        return finalize(order,{...current,external_id:externalId,provider_state:next});
+      }
+      await writeLog(id,order.provider,'simulator',next,outcome);
+      return selectOrder.get(id);
+    });
+  }
+
+  async function detail(userId,id) {
+    const order = visible(await own(userId,id));
+    return {...order,events:await db.prepare(`SELECT state,code,received_at AS "receivedAt" FROM payment_delivery_log
+      WHERE order_id=? AND channel<>'webhook' ORDER BY received_at DESC,id DESC LIMIT 30`).all(id)};
   }
 
   async function setPackagePrice(actorId, packageId, input) {
@@ -303,12 +363,13 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
     const totals = await db.prepare(`
       SELECT count(*) AS orders,
         count(*) FILTER (WHERE status = 'approved') AS approved,
-        count(*) FILTER (WHERE status = 'pending') AS pending,
+        count(*) FILTER (WHERE o.status = 'pending' AND COALESCE(s.state,'pending') NOT IN ('cancelled','expired')
+          AND (s.expires_at IS NULL OR s.expires_at>? OR s.state='captured')) AS pending,
         count(*) FILTER (WHERE status = 'rejected') AS rejected,
         COALESCE(sum(amount_minor) FILTER (WHERE status = 'approved'), 0) AS "totalApprovedMinor",
         COALESCE(sum(credits) FILTER (WHERE status = 'approved'), 0) AS "creditsSold"
-      FROM payment_orders WHERE provider = ? AND currency = ?
-    `).get(mode, currency);
+      FROM payment_orders o LEFT JOIN payment_checkout_sessions s ON s.order_id=o.id WHERE o.provider = ? AND o.currency = ?
+    `).get(now(), mode, currency);
     return { mode, currency, ...totals };
   }
 
@@ -329,5 +390,5 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
     return `${csv.join('\r\n')}\r\n`;
   }
 
-  return { packages, create, list, completeDemo, webhook, setPackagePrice, stats, reconciliationCsv };
+  return { packages, methods:adapters.options, create, start, list, detail, completeDemo, webhook, setPackagePrice, stats, reconciliationCsv };
 }

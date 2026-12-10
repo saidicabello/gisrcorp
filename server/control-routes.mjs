@@ -1,3 +1,4 @@
+import { paymentExportFields } from './payment-finance.mjs';
 import { appTransaction } from './database.mjs';
 import { objectBody, problem } from './errors.mjs';
 import { jsonBody, rawBody, sessionCookie, setSessionCookie } from './http.mjs';
@@ -56,7 +57,7 @@ async function reportRows(dataset,f,ledger,ops) {
   throw problem(404,'control_export','Reporte no disponible.');
 }
 
-export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
+export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,secure,demo}) {
   return async ({req,res,url,apiPath,ip,user,send}) => {
     const path=apiPath.slice('/control'.length);
     const method=req.method;
@@ -114,6 +115,9 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
       const datasets = {
         summary:['summary', async()=>({...await ops.overview(f),alerts:(await ops.recon(f)).payments.length})],
         payments:['ledger',()=>url.searchParams.has('page')?ops.insights.orderPage(f,page):ops.payments(f)],
+        'payment-engine':['ledger',()=>paymentFinance.report(f,url.searchParams,page)],
+        'payment-activity':['ledger',()=>paymentFinance.activity(f,url.searchParams,page)],
+        'payment-providers':['ledger',()=>paymentFinance.getProviders()],
         'finance-metrics':['ledger',()=>ops.bookTotals(f)],
         reconciliation:['ledger',()=>ops.recon(f)],
         journal:['ledger',async()=> {
@@ -159,7 +163,12 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
         const format=url.searchParams.get('format')||'csv';
         if (!Object.hasOwn(exportTypes,format)) throw problem(400,'control_export','Formato inválido.');
         const rows=await appTransaction(db,async()=>{
-          const rows=await reportRows(id,f,ledger,ops);
+          let rows;
+          if (id==='payment-engine') {
+            const records=await paymentFinance.report(f,url.searchParams);
+            if (records.length>10000) throw problem(400,'control_export','Acorta el intervalo para exportar hasta 10 000 órdenes.');
+            rows=grid('Órdenes de pago',paymentExportFields,records);
+          } else rows=await reportRows(id,f,ledger,ops);
           await access.audit(user.id,'export',id);
           return rows;
         });
@@ -191,6 +200,16 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
         return write('documents','document_attached',id,data,()=>ops.attach(id,bytes));
       }
       const data=await input();
+      if (path==='/payment-fees') return write('approve','payment_fee_version','payments',data,()=>paymentFinance.addFeeRule(user.id,data));
+      if (section==='payment-settlement' && cleanId.test(id??'')) {
+        return write('approve','payment_settlement',id,data,()=>paymentFinance.settle(user.id,id,data));
+      }
+      if (section==='payment-review' && cleanId.test(id??'')) {
+        return write('approve','payment_review',id,data,()=>paymentFinance.review(user.id,id,data));
+      }
+      if (section==='payment-dispute' && cleanId.test(id??'')) {
+        return write('approve','payment_dispute',id,data,()=>paymentFinance.request(user.id,id,data,req.headers['idempotency-key'],true));
+      }
       if (path==='/accounts') return write('approve','account_added','chart',data,()=>ledger.addAccount(data));
       if (path==='/journal') return write(['recognition','money_refund','chargeback','adjustment'].includes(data.kind)?'approve':'write','entry_created','journal',data,()=>ledger.manual(user.id,data,req.headers['idempotency-key']).then(safeEntry));
       if (section==='reverse' && cleanId.test(id ?? '')) return write('approve','entry_reversed',id,data,()=>ledger.reverse(user.id,id,data).then(safeEntry));
