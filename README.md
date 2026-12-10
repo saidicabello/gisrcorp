@@ -28,6 +28,7 @@ npm run build
 Para ejecutar la prueba de navegador tras compilar, ejecuta `npm run test:browser`. Usa Chromium instalado por `npx playwright install chromium` o indica una instalación existente con `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
 
 - [Estado del proyecto y próximos hitos](PROJECT_STATUS.md)
+- [Aceptación de la entrega local](ACCEPTANCE_REPORT.md)
 - [API y ejemplos de integración](API_DOCUMENTATION.md)
 - [Resultados de pruebas](TEST_REPORT.md)
 - [Instalación, respaldo y despliegue](DEPLOYMENT_GUIDE.md)
