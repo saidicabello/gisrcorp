@@ -34,3 +34,9 @@ Si ya hay Chromium instalado, indica su ruta mediante `PLAYWRIGHT_CHROMIUM_EXECU
 ## Validaciones comerciales pendientes
 
 Siguen pendientes la inferencia y facturación en RunPod, compatibilidad del workflow y el modelo seleccionados, inventario privado de Hugging Face, pasarela externa de sandbox, entrega real de correo, moderación de entradas y resultados en staging, pruebas de carga y restauración en infraestructura compartida. La configuración de GitHub Actions está en el repositorio y su ejecución remota queda fuera de la verificación local.
+
+## Regresión visual y rendimiento
+
+La compilación de `dc934b1` y sus 43 casos de Node.js pasaron. Los diez casos de Chromium se verificaron en la corrida de regresión y en la ejecución específica de Explorar, completada tras corregir los nombres accesibles. Se comprobaron los niveles Bajo, Medio y Alto, sus preferencias persistentes, la pausa por visibilidad, el desplazamiento con teclado bajo movimiento reducido, los ciclos de los carruseles, los marcadores del manifiesto, la confirmación de edad y la navegación de Explorar. También se verificaron por separado el arrastre y el redimensionado del panel flotante en el puerto 3000. Los flujos de estudio, administración, créditos y video privado pasaron sus casos de regresión.
+
+Se conservan los datos y las condiciones de la medición frente a `df0caf8`. [Informe comparativo de la portada](PERFORMANCE_REPORT.md)

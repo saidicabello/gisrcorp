@@ -1,0 +1,1428 @@
+{
+  "baseline": {
+    "schemaVersion": 1,
+    "revision": "df0caf84c6d5f305ab70085c07aab56eb78ebf7b",
+    "capturedAt": "2026-12-10T07:07:05.133Z",
+    "url": "http://127.0.0.1:4387/",
+    "environment": {
+      "chromium": "156.0.8078.79",
+      "node": "v24.22.3",
+      "architecture": "x64",
+      "platform": "linux",
+      "detectedCpuParallelism": 2,
+      "devDriEntries": [],
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+      "gpuDevices": [
+        {
+          "vendorId": 65535,
+          "deviceId": 65535,
+          "vendorString": "Google Inc. (Google)",
+          "deviceString": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)"
+        }
+      ],
+      "featureStatus": {
+        "2d_canvas": "unavailable_software",
+        "direct_rendering_display_compositor": "disabled_off_ok",
+        "gpu_compositing": "disabled_software",
+        "multiple_raster_threads": "disabled_off",
+        "opengl": "disabled_off",
+        "rasterization": "disabled_software",
+        "raw_draw": "disabled_off_ok",
+        "skia_graphite": "disabled_off",
+        "trees_in_viz": "disabled_off",
+        "video_decode": "disabled_software",
+        "video_encode": "disabled_software",
+        "vulkan": "disabled_off",
+        "webgl": "unavailable_software",
+        "webgpu": "unavailable_software",
+        "webgpu_on_vk_via_gl_interop": "disabled_off",
+        "webnn": "unavailable_software"
+      }
+    },
+    "timing": {
+      "warmupMs": 1200,
+      "sampleMs": 4000,
+      "traceMs": 1600
+    },
+    "results": [
+      {
+        "viewport": {
+          "name": "mobile",
+          "width": 390,
+          "height": 844,
+          "deviceScaleFactor": 2,
+          "isMobile": true,
+          "hasTouch": true
+        },
+        "scene": "home_idle",
+        "document": {
+          "visible": true,
+          "targetInViewport": true,
+          "viewportWidth": 390,
+          "viewportHeight": 844,
+          "scrollY": 0,
+          "elementCount": 726,
+          "runningAnimations": 135,
+          "animatedElements": 102,
+          "animatedElementsInViewport": 73
+        },
+        "frames": {
+          "measuredMs": 4316.4,
+          "intervals": 11,
+          "fps": 2.548,
+          "p50IntervalMs": 399.9,
+          "p95IntervalMs": 416.7,
+          "longestIntervalMs": 416.7,
+          "over33ms": 11
+        },
+        "chromiumMainThread": {
+          "delta": {
+            "TaskDuration": 0.071,
+            "ScriptDuration": 0.001,
+            "LayoutDuration": 0,
+            "RecalcStyleDuration": 0.02,
+            "LayoutCount": 1,
+            "RecalcStyleCount": 12,
+            "JSHeapUsedSize": -769060,
+            "JSHeapTotalSize": 262144,
+            "Nodes": -22,
+            "JSEventListeners": 0
+          },
+          "taskBusyPercent": 1.645,
+          "end": {
+            "JSHeapUsedSize": 1752200,
+            "JSHeapTotalSize": 3739648,
+            "Nodes": 2181,
+            "JSEventListeners": 68
+          }
+        },
+        "processCpuSeconds": {
+          "browser": 0.02,
+          "renderer": 2.4,
+          "gpu": 4.43,
+          "network.mojom.networkservice": 0,
+          "storage.mojom.storageservice": 0
+        },
+        "trace": {
+          "sampledSeparatelyForMs": 1600,
+          "events": {
+            "ActivateLayerTree": {
+              "count": 4,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "BeginFrame": {
+              "count": 94,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Commit": {
+              "count": 4,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "DrawFrame": {
+              "count": 4,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Layout": {
+              "count": 3,
+              "completeDurationMs": 0.59,
+              "threads": 1
+            },
+            "Paint": {
+              "count": 52,
+              "completeDurationMs": 2.043,
+              "threads": 1
+            },
+            "PrePaint": {
+              "count": 4,
+              "completeDurationMs": 1.382,
+              "threads": 1
+            },
+            "RasterTask": {
+              "count": 554,
+              "completeDurationMs": 958.659,
+              "threads": 1
+            },
+            "UpdateLayoutTree": {
+              "count": 4,
+              "completeDurationMs": 9.994,
+              "threads": 1
+            }
+          }
+        }
+      },
+      {
+        "viewport": {
+          "name": "mobile",
+          "width": 390,
+          "height": 844,
+          "deviceScaleFactor": 2,
+          "isMobile": true,
+          "hasTouch": true
+        },
+        "scene": "lower_carousel_idle",
+        "document": {
+          "visible": true,
+          "targetInViewport": true,
+          "viewportWidth": 390,
+          "viewportHeight": 844,
+          "scrollY": 698,
+          "elementCount": 726,
+          "runningAnimations": 142,
+          "animatedElements": 102,
+          "animatedElementsInViewport": 73
+        },
+        "frames": {
+          "measuredMs": 4283.2,
+          "intervals": 9,
+          "fps": 2.101,
+          "p50IntervalMs": 400.1,
+          "p95IntervalMs": 1033.2,
+          "longestIntervalMs": 1033.2,
+          "over33ms": 8
+        },
+        "chromiumMainThread": {
+          "delta": {
+            "TaskDuration": 0.052,
+            "ScriptDuration": 0.005,
+            "LayoutDuration": 0,
+            "RecalcStyleDuration": 0.016,
+            "LayoutCount": 1,
+            "RecalcStyleCount": 10,
+            "JSHeapUsedSize": 20216,
+            "JSHeapTotalSize": 0,
+            "Nodes": 2,
+            "JSEventListeners": 0
+          },
+          "taskBusyPercent": 1.214,
+          "end": {
+            "JSHeapUsedSize": 2253120,
+            "JSHeapTotalSize": 4333568,
+            "Nodes": 2181,
+            "JSEventListeners": 81
+          }
+        },
+        "processCpuSeconds": {
+          "browser": 0,
+          "renderer": 2.07,
+          "gpu": 4.4,
+          "network.mojom.networkservice": 0,
+          "storage.mojom.storageservice": 0,
+          "tracing.mojom.tracingservice": 0
+        },
+        "trace": {
+          "sampledSeparatelyForMs": 1600,
+          "events": {
+            "ActivateLayerTree": {
+              "count": 4,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "BeginFrame": {
+              "count": 89,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Commit": {
+              "count": 3,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "DrawFrame": {
+              "count": 5,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Layout": {
+              "count": 3,
+              "completeDurationMs": 0.825,
+              "threads": 1
+            },
+            "Paint": {
+              "count": 55,
+              "completeDurationMs": 6.022,
+              "threads": 1
+            },
+            "PrePaint": {
+              "count": 4,
+              "completeDurationMs": 1.208,
+              "threads": 1
+            },
+            "RasterTask": {
+              "count": 589,
+              "completeDurationMs": 1061.987,
+              "threads": 1
+            },
+            "UpdateLayoutTree": {
+              "count": 4,
+              "completeDurationMs": 6.785,
+              "threads": 1
+            }
+          }
+        }
+      },
+      {
+        "viewport": {
+          "name": "mobile",
+          "width": 390,
+          "height": 844,
+          "deviceScaleFactor": 2,
+          "isMobile": true,
+          "hasTouch": true
+        },
+        "scene": "generator_idle",
+        "document": {
+          "visible": true,
+          "targetInViewport": true,
+          "viewportWidth": 390,
+          "viewportHeight": 844,
+          "scrollY": 1500,
+          "elementCount": 750,
+          "runningAnimations": 171,
+          "animatedElements": 122,
+          "animatedElementsInViewport": 58
+        },
+        "frames": {
+          "measuredMs": 5099.8,
+          "intervals": 10,
+          "fps": 1.961,
+          "p50IntervalMs": 416.6,
+          "p95IntervalMs": 1150,
+          "longestIntervalMs": 1150,
+          "over33ms": 10
+        },
+        "chromiumMainThread": {
+          "delta": {
+            "TaskDuration": 0.14,
+            "ScriptDuration": 0.017,
+            "LayoutDuration": 0.001,
+            "RecalcStyleDuration": 0.032,
+            "LayoutCount": 2,
+            "RecalcStyleCount": 12,
+            "JSHeapUsedSize": 23112,
+            "JSHeapTotalSize": 0,
+            "Nodes": 6,
+            "JSEventListeners": 0
+          },
+          "taskBusyPercent": 2.745,
+          "end": {
+            "JSHeapUsedSize": 2363960,
+            "JSHeapTotalSize": 4857856,
+            "Nodes": 2241,
+            "JSEventListeners": 114
+          }
+        },
+        "processCpuSeconds": {
+          "browser": 0.01,
+          "renderer": 2.18,
+          "gpu": 4.6,
+          "network.mojom.networkservice": 0,
+          "storage.mojom.storageservice": 0,
+          "tracing.mojom.tracingservice": 0
+        },
+        "trace": {
+          "sampledSeparatelyForMs": 1600,
+          "events": {
+            "ActivateLayerTree": {
+              "count": 4,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "BeginFrame": {
+              "count": 97,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Commit": {
+              "count": 4,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "DrawFrame": {
+              "count": 5,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Layout": {
+              "count": 2,
+              "completeDurationMs": 0.481,
+              "threads": 1
+            },
+            "Paint": {
+              "count": 73,
+              "completeDurationMs": 3.586,
+              "threads": 1
+            },
+            "PrePaint": {
+              "count": 8,
+              "completeDurationMs": 2.506,
+              "threads": 1
+            },
+            "RasterTask": {
+              "count": 547,
+              "completeDurationMs": 929.069,
+              "threads": 1
+            },
+            "UpdateLayoutTree": {
+              "count": 7,
+              "completeDurationMs": 13.733,
+              "threads": 1
+            }
+          }
+        }
+      },
+      {
+        "viewport": {
+          "name": "desktop",
+          "width": 1440,
+          "height": 900,
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false
+        },
+        "scene": "home_idle",
+        "document": {
+          "visible": true,
+          "targetInViewport": true,
+          "viewportWidth": 1440,
+          "viewportHeight": 900,
+          "scrollY": 0,
+          "elementCount": 726,
+          "runningAnimations": 146,
+          "animatedElements": 102,
+          "animatedElementsInViewport": 99
+        },
+        "frames": {
+          "measuredMs": 4449.8,
+          "intervals": 10,
+          "fps": 2.247,
+          "p50IntervalMs": 450,
+          "p95IntervalMs": 533.2,
+          "longestIntervalMs": 533.2,
+          "over33ms": 10
+        },
+        "chromiumMainThread": {
+          "delta": {
+            "TaskDuration": 0.063,
+            "ScriptDuration": 0.003,
+            "LayoutDuration": 0,
+            "RecalcStyleDuration": 0.022,
+            "LayoutCount": 2,
+            "RecalcStyleCount": 11,
+            "JSHeapUsedSize": 48308,
+            "JSHeapTotalSize": 262144,
+            "Nodes": 5,
+            "JSEventListeners": 0
+          },
+          "taskBusyPercent": 1.416,
+          "end": {
+            "JSHeapUsedSize": 1711560,
+            "JSHeapTotalSize": 3739648,
+            "Nodes": 2189,
+            "JSEventListeners": 68
+          }
+        },
+        "processCpuSeconds": {
+          "browser": 0.05,
+          "renderer": 2.84,
+          "gpu": 4.64,
+          "network.mojom.networkservice": 0,
+          "storage.mojom.storageservice": 0,
+          "tracing.mojom.tracingservice": 0
+        },
+        "trace": {
+          "sampledSeparatelyForMs": 1600,
+          "events": {
+            "ActivateLayerTree": {
+              "count": 2,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "BeginFrame": {
+              "count": 86,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Commit": {
+              "count": 3,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "DrawFrame": {
+              "count": 3,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Layout": {
+              "count": 2,
+              "completeDurationMs": 0.529,
+              "threads": 1
+            },
+            "Paint": {
+              "count": 45,
+              "completeDurationMs": 1.718,
+              "threads": 1
+            },
+            "PrePaint": {
+              "count": 3,
+              "completeDurationMs": 1.126,
+              "threads": 1
+            },
+            "RasterTask": {
+              "count": 402,
+              "completeDurationMs": 840.026,
+              "threads": 1
+            },
+            "UpdateLayoutTree": {
+              "count": 3,
+              "completeDurationMs": 5.817,
+              "threads": 1
+            }
+          }
+        }
+      },
+      {
+        "viewport": {
+          "name": "desktop",
+          "width": 1440,
+          "height": 900,
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false
+        },
+        "scene": "lower_carousel_idle",
+        "document": {
+          "visible": true,
+          "targetInViewport": true,
+          "viewportWidth": 1440,
+          "viewportHeight": 900,
+          "scrollY": 0,
+          "elementCount": 726,
+          "runningAnimations": 138,
+          "animatedElements": 102,
+          "animatedElementsInViewport": 99
+        },
+        "frames": {
+          "measuredMs": 4416.376,
+          "intervals": 9,
+          "fps": 2.038,
+          "p50IntervalMs": 450.1,
+          "p95IntervalMs": 850,
+          "longestIntervalMs": 850,
+          "over33ms": 9
+        },
+        "chromiumMainThread": {
+          "delta": {
+            "TaskDuration": 0.049,
+            "ScriptDuration": 0.001,
+            "LayoutDuration": 0,
+            "RecalcStyleDuration": 0.017,
+            "LayoutCount": 1,
+            "RecalcStyleCount": 10,
+            "JSHeapUsedSize": 19612,
+            "JSHeapTotalSize": 262144,
+            "Nodes": 1,
+            "JSEventListeners": 0
+          },
+          "taskBusyPercent": 1.11,
+          "end": {
+            "JSHeapUsedSize": 2208308,
+            "JSHeapTotalSize": 4333568,
+            "Nodes": 2184,
+            "JSEventListeners": 81
+          }
+        },
+        "processCpuSeconds": {
+          "browser": 0.01,
+          "renderer": 2.61,
+          "gpu": 4.54,
+          "network.mojom.networkservice": 0,
+          "storage.mojom.storageservice": 0,
+          "tracing.mojom.tracingservice": 0
+        },
+        "trace": {
+          "sampledSeparatelyForMs": 1600,
+          "events": {
+            "ActivateLayerTree": {
+              "count": 4,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "BeginFrame": {
+              "count": 76,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Commit": {
+              "count": 3,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "DrawFrame": {
+              "count": 3,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Layout": {
+              "count": 3,
+              "completeDurationMs": 0.504,
+              "threads": 1
+            },
+            "Paint": {
+              "count": 40,
+              "completeDurationMs": 1.556,
+              "threads": 1
+            },
+            "PrePaint": {
+              "count": 3,
+              "completeDurationMs": 0.977,
+              "threads": 1
+            },
+            "RasterTask": {
+              "count": 604,
+              "completeDurationMs": 1163.665,
+              "threads": 1
+            },
+            "UpdateLayoutTree": {
+              "count": 3,
+              "completeDurationMs": 8.307,
+              "threads": 1
+            }
+          }
+        }
+      },
+      {
+        "viewport": {
+          "name": "desktop",
+          "width": 1440,
+          "height": 900,
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false
+        },
+        "scene": "generator_idle",
+        "document": {
+          "visible": true,
+          "targetInViewport": true,
+          "viewportWidth": 1440,
+          "viewportHeight": 900,
+          "scrollY": 990,
+          "elementCount": 750,
+          "runningAnimations": 162,
+          "animatedElements": 122,
+          "animatedElementsInViewport": 70
+        },
+        "frames": {
+          "measuredMs": 4033.186,
+          "intervals": 9,
+          "fps": 2.231,
+          "p50IntervalMs": 450,
+          "p95IntervalMs": 850,
+          "longestIntervalMs": 850,
+          "over33ms": 8
+        },
+        "chromiumMainThread": {
+          "delta": {
+            "TaskDuration": 0.073,
+            "ScriptDuration": 0.005,
+            "LayoutDuration": 0,
+            "RecalcStyleDuration": 0.02,
+            "LayoutCount": 2,
+            "RecalcStyleCount": 10,
+            "JSHeapUsedSize": 24204,
+            "JSHeapTotalSize": 0,
+            "Nodes": 8,
+            "JSEventListeners": 0
+          },
+          "taskBusyPercent": 1.81,
+          "end": {
+            "JSHeapUsedSize": 2321364,
+            "JSHeapTotalSize": 4595712,
+            "Nodes": 2247,
+            "JSEventListeners": 114
+          }
+        },
+        "processCpuSeconds": {
+          "browser": 0.01,
+          "renderer": 2.81,
+          "gpu": 4.36,
+          "network.mojom.networkservice": 0,
+          "storage.mojom.storageservice": 0,
+          "tracing.mojom.tracingservice": 0
+        },
+        "trace": {
+          "sampledSeparatelyForMs": 1600,
+          "events": {
+            "ActivateLayerTree": {
+              "count": 4,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "BeginFrame": {
+              "count": 79,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Commit": {
+              "count": 3,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "DrawFrame": {
+              "count": 3,
+              "completeDurationMs": 0,
+              "threads": 1
+            },
+            "Layout": {
+              "count": 3,
+              "completeDurationMs": 0.893,
+              "threads": 1
+            },
+            "Paint": {
+              "count": 49,
+              "completeDurationMs": 2.313,
+              "threads": 1
+            },
+            "PrePaint": {
+              "count": 6,
+              "completeDurationMs": 1.471,
+              "threads": 1
+            },
+            "RasterTask": {
+              "count": 614,
+              "completeDurationMs": 1116.57,
+              "threads": 1
+            },
+            "UpdateLayoutTree": {
+              "count": 4,
+              "completeDurationMs": 7.071,
+              "threads": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  "optimized": {
+    "medium": {
+      "schemaVersion": 1,
+      "revision": "final-visual",
+      "graphics": "medium",
+      "capturedAt": "2026-12-10T13:33:21.339Z",
+      "url": "http://127.0.0.1:4388/",
+      "environment": {
+        "chromium": "156.0.8078.79",
+        "node": "v24.22.3",
+        "architecture": "x64",
+        "platform": "linux",
+        "detectedCpuParallelism": 2,
+        "devDriEntries": [],
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+        "gpuDevices": [
+          {
+            "vendorId": 65535,
+            "deviceId": 65535,
+            "vendorString": "Google Inc. (Google)",
+            "deviceString": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)"
+          }
+        ],
+        "featureStatus": {
+          "2d_canvas": "unavailable_software",
+          "direct_rendering_display_compositor": "disabled_off_ok",
+          "gpu_compositing": "disabled_software",
+          "multiple_raster_threads": "disabled_off",
+          "opengl": "disabled_off",
+          "rasterization": "disabled_software",
+          "raw_draw": "disabled_off_ok",
+          "skia_graphite": "disabled_off",
+          "trees_in_viz": "disabled_off",
+          "video_decode": "disabled_software",
+          "video_encode": "disabled_software",
+          "vulkan": "disabled_off",
+          "webgl": "unavailable_software",
+          "webgpu": "unavailable_software",
+          "webgpu_on_vk_via_gl_interop": "disabled_off",
+          "webnn": "unavailable_software"
+        }
+      },
+      "timing": {
+        "warmupMs": 1200,
+        "sampleMs": 4000,
+        "traceMs": 1600
+      },
+      "results": [
+        {
+          "viewport": {
+            "name": "mobile",
+            "width": 390,
+            "height": 844,
+            "deviceScaleFactor": 2,
+            "isMobile": true,
+            "hasTouch": true
+          },
+          "scene": "home_idle",
+          "document": {
+            "visible": true,
+            "targetInViewport": true,
+            "viewportWidth": 390,
+            "viewportHeight": 844,
+            "scrollY": 0,
+            "elementCount": 583,
+            "runningAnimations": 0,
+            "animatedElements": 0,
+            "animatedElementsInViewport": 0
+          },
+          "frames": {
+            "measuredMs": 4016.5,
+            "intervals": 241,
+            "fps": 60.002,
+            "p50IntervalMs": 16.7,
+            "p95IntervalMs": 16.7,
+            "longestIntervalMs": 16.8,
+            "over33ms": 0
+          },
+          "chromiumMainThread": {
+            "delta": {
+              "TaskDuration": 0.038,
+              "ScriptDuration": 0.007,
+              "LayoutDuration": 0,
+              "RecalcStyleDuration": 0,
+              "LayoutCount": 0,
+              "RecalcStyleCount": 0,
+              "JSHeapUsedSize": 70172,
+              "JSHeapTotalSize": 0,
+              "Nodes": 0,
+              "JSEventListeners": 0
+            },
+            "taskBusyPercent": 0.946,
+            "end": {
+              "JSHeapUsedSize": 2523376,
+              "JSHeapTotalSize": 3477504,
+              "Nodes": 2040,
+              "JSEventListeners": 57
+            }
+          },
+          "processCpuSeconds": {
+            "browser": 0.02,
+            "renderer": 0.08,
+            "gpu": 0.03,
+            "network.mojom.networkservice": 0,
+            "storage.mojom.storageservice": 0
+          },
+          "trace": {
+            "sampledSeparatelyForMs": 1600,
+            "events": {}
+          }
+        },
+        {
+          "viewport": {
+            "name": "mobile",
+            "width": 390,
+            "height": 844,
+            "deviceScaleFactor": 2,
+            "isMobile": true,
+            "hasTouch": true
+          },
+          "scene": "lower_carousel_idle",
+          "document": {
+            "visible": true,
+            "targetInViewport": true,
+            "viewportWidth": 390,
+            "viewportHeight": 844,
+            "scrollY": 751,
+            "elementCount": 631,
+            "runningAnimations": 4,
+            "animatedElements": 4,
+            "animatedElementsInViewport": 4
+          },
+          "frames": {
+            "measuredMs": 4016.5,
+            "intervals": 241,
+            "fps": 60.002,
+            "p50IntervalMs": 16.7,
+            "p95IntervalMs": 16.7,
+            "longestIntervalMs": 16.8,
+            "over33ms": 0
+          },
+          "chromiumMainThread": {
+            "delta": {
+              "TaskDuration": 0.11,
+              "ScriptDuration": 0.009,
+              "LayoutDuration": 0,
+              "RecalcStyleDuration": 0.027,
+              "LayoutCount": 0,
+              "RecalcStyleCount": 242,
+              "JSHeapUsedSize": 44084,
+              "JSHeapTotalSize": 0,
+              "Nodes": 0,
+              "JSEventListeners": 0
+            },
+            "taskBusyPercent": 2.739,
+            "end": {
+              "JSHeapUsedSize": 3186644,
+              "JSHeapTotalSize": 4071424,
+              "Nodes": 2091,
+              "JSEventListeners": 70
+            }
+          },
+          "processCpuSeconds": {
+            "browser": 0.01,
+            "renderer": 0.2,
+            "gpu": 0.3,
+            "network.mojom.networkservice": 0,
+            "storage.mojom.storageservice": 0,
+            "tracing.mojom.tracingservice": 0
+          },
+          "trace": {
+            "sampledSeparatelyForMs": 1600,
+            "events": {
+              "BeginFrame": {
+                "count": 97,
+                "completeDurationMs": 0,
+                "threads": 1
+              },
+              "DrawFrame": {
+                "count": 97,
+                "completeDurationMs": 0,
+                "threads": 1
+              }
+            }
+          }
+        },
+        {
+          "viewport": {
+            "name": "mobile",
+            "width": 390,
+            "height": 844,
+            "deviceScaleFactor": 2,
+            "isMobile": true,
+            "hasTouch": true
+          },
+          "scene": "generator_idle",
+          "document": {
+            "visible": true,
+            "targetInViewport": true,
+            "viewportWidth": 390,
+            "viewportHeight": 844,
+            "scrollY": 1567,
+            "elementCount": 624,
+            "runningAnimations": 3,
+            "animatedElements": 3,
+            "animatedElementsInViewport": 3
+          },
+          "frames": {
+            "measuredMs": 4016.5,
+            "intervals": 241,
+            "fps": 60.002,
+            "p50IntervalMs": 16.7,
+            "p95IntervalMs": 16.7,
+            "longestIntervalMs": 16.8,
+            "over33ms": 0
+          },
+          "chromiumMainThread": {
+            "delta": {
+              "TaskDuration": 0.105,
+              "ScriptDuration": 0.007,
+              "LayoutDuration": 0,
+              "RecalcStyleDuration": 0.023,
+              "LayoutCount": 0,
+              "RecalcStyleCount": 242,
+              "JSHeapUsedSize": 43624,
+              "JSHeapTotalSize": 0,
+              "Nodes": 0,
+              "JSEventListeners": 0
+            },
+            "taskBusyPercent": 2.614,
+            "end": {
+              "JSHeapUsedSize": 3365360,
+              "JSHeapTotalSize": 4333568,
+              "Nodes": 2121,
+              "JSEventListeners": 103
+            }
+          },
+          "processCpuSeconds": {
+            "browser": 0.01,
+            "renderer": 0.2,
+            "gpu": 0.1,
+            "network.mojom.networkservice": 0,
+            "storage.mojom.storageservice": 0,
+            "tracing.mojom.tracingservice": 0
+          },
+          "trace": {
+            "sampledSeparatelyForMs": 1600,
+            "events": {
+              "BeginFrame": {
+                "count": 96,
+                "completeDurationMs": 0,
+                "threads": 1
+              },
+              "DrawFrame": {
+                "count": 96,
+                "completeDurationMs": 0,
+                "threads": 1
+              }
+            }
+          }
+        },
+        {
+          "viewport": {
+            "name": "desktop",
+            "width": 1440,
+            "height": 900,
+            "deviceScaleFactor": 1,
+            "isMobile": false,
+            "hasTouch": false
+          },
+          "scene": "home_idle",
+          "document": {
+            "visible": true,
+            "targetInViewport": true,
+            "viewportWidth": 1440,
+            "viewportHeight": 900,
+            "scrollY": 0,
+            "elementCount": 631,
+            "runningAnimations": 4,
+            "animatedElements": 4,
+            "animatedElementsInViewport": 4
+          },
+          "frames": {
+            "measuredMs": 4016.6,
+            "intervals": 241,
+            "fps": 60.001,
+            "p50IntervalMs": 16.7,
+            "p95IntervalMs": 16.8,
+            "longestIntervalMs": 16.8,
+            "over33ms": 0
+          },
+          "chromiumMainThread": {
+            "delta": {
+              "TaskDuration": 0.116,
+              "ScriptDuration": 0.007,
+              "LayoutDuration": 0,
+              "RecalcStyleDuration": 0.03,
+              "LayoutCount": 0,
+              "RecalcStyleCount": 242,
+              "JSHeapUsedSize": 70292,
+              "JSHeapTotalSize": 262144,
+              "Nodes": 0,
+              "JSEventListeners": 0
+            },
+            "taskBusyPercent": 2.888,
+            "end": {
+              "JSHeapUsedSize": 2564168,
+              "JSHeapTotalSize": 3739648,
+              "Nodes": 2096,
+              "JSEventListeners": 57
+            }
+          },
+          "processCpuSeconds": {
+            "browser": 0,
+            "renderer": 0.21,
+            "gpu": 0.76,
+            "network.mojom.networkservice": 0,
+            "storage.mojom.storageservice": 0,
+            "tracing.mojom.tracingservice": 0
+          },
+          "trace": {
+            "sampledSeparatelyForMs": 1600,
+            "events": {
+              "BeginFrame": {
+                "count": 97,
+                "completeDurationMs": 0,
+                "threads": 1
+              },
+              "DrawFrame": {
+                "count": 97,
+                "completeDurationMs": 0,
+                "threads": 1
+              }
+            }
+          }
+        },
+        {
+          "viewport": {
+            "name": "desktop",
+            "width": 1440,
+            "height": 900,
+            "deviceScaleFactor": 1,
+            "isMobile": false,
+            "hasTouch": false
+          },
+          "scene": "lower_carousel_idle",
+          "document": {
+            "visible": true,
+            "targetInViewport": true,
+            "viewportWidth": 1440,
+            "viewportHeight": 900,
+            "scrollY": 0,
+            "elementCount": 631,
+            "runningAnimations": 4,
+            "animatedElements": 4,
+            "animatedElementsInViewport": 4
+          },
+          "frames": {
+            "measuredMs": 4016.5,
+            "intervals": 241,
+            "fps": 60.002,
+            "p50IntervalMs": 16.7,
+            "p95IntervalMs": 16.7,
+            "longestIntervalMs": 16.8,
+            "over33ms": 0
+          },
+          "chromiumMainThread": {
+            "delta": {
+              "TaskDuration": 0.136,
+              "ScriptDuration": 0.009,
+              "LayoutDuration": 0,
+              "RecalcStyleDuration": 0.034,
+              "LayoutCount": 0,
+              "RecalcStyleCount": 242,
+              "JSHeapUsedSize": 44260,
+              "JSHeapTotalSize": 0,
+              "Nodes": 0,
+              "JSEventListeners": 0
+            },
+            "taskBusyPercent": 3.386,
+            "end": {
+              "JSHeapUsedSize": 3135292,
+              "JSHeapTotalSize": 4071424,
+              "Nodes": 2095,
+              "JSEventListeners": 70
+            }
+          },
+          "processCpuSeconds": {
+            "browser": 0,
+            "renderer": 0.25,
+            "gpu": 0.89,
+            "network.mojom.networkservice": 0,
+            "storage.mojom.storageservice": 0,
+            "tracing.mojom.tracingservice": 0
+          },
+          "trace": {
+            "sampledSeparatelyForMs": 1600,
+            "events": {
+              "BeginFrame": {
+                "count": 96,
+                "completeDurationMs": 0,
+                "threads": 1
+              },
+              "DrawFrame": {
+                "count": 96,
+                "completeDurationMs": 0,
+                "threads": 1
+              }
+            }
+          }
+        },
+        {
+          "viewport": {
+            "name": "desktop",
+            "width": 1440,
+            "height": 900,
+            "deviceScaleFactor": 1,
+            "isMobile": false,
+            "hasTouch": false
+          },
+          "scene": "generator_idle",
+          "document": {
+            "visible": true,
+            "targetInViewport": true,
+            "viewportWidth": 1440,
+            "viewportHeight": 900,
+            "scrollY": 1059,
+            "elementCount": 636,
+            "runningAnimations": 0,
+            "animatedElements": 0,
+            "animatedElementsInViewport": 0
+          },
+          "frames": {
+            "measuredMs": 4016.6,
+            "intervals": 241,
+            "fps": 60.001,
+            "p50IntervalMs": 16.7,
+            "p95IntervalMs": 16.8,
+            "longestIntervalMs": 16.8,
+            "over33ms": 0
+          },
+          "chromiumMainThread": {
+            "delta": {
+              "TaskDuration": 0.062,
+              "ScriptDuration": 0.011,
+              "LayoutDuration": 0,
+              "RecalcStyleDuration": 0,
+              "LayoutCount": 0,
+              "RecalcStyleCount": 0,
+              "JSHeapUsedSize": 44224,
+              "JSHeapTotalSize": 0,
+              "Nodes": 0,
+              "JSEventListeners": 0
+            },
+            "taskBusyPercent": 1.544,
+            "end": {
+              "JSHeapUsedSize": 3320324,
+              "JSHeapTotalSize": 4333568,
+              "Nodes": 2138,
+              "JSEventListeners": 103
+            }
+          },
+          "processCpuSeconds": {
+            "browser": 0.01,
+            "renderer": 0.11,
+            "gpu": 0.04,
+            "network.mojom.networkservice": 0,
+            "storage.mojom.storageservice": 0,
+            "tracing.mojom.tracingservice": 0
+          },
+          "trace": {
+            "sampledSeparatelyForMs": 1600,
+            "events": {
+              "BeginFrame": {
+                "count": 1,
+                "completeDurationMs": 0,
+                "threads": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "low": {
+      "schemaVersion": 1,
+      "revision": "final-visual",
+      "graphics": "low",
+      "capturedAt": "2026-12-10T13:34:07.374Z",
+      "url": "http://127.0.0.1:4388/",
+      "environment": {
+        "chromium": "156.0.8078.79",
+        "node": "v24.22.3",
+        "architecture": "x64",
+        "platform": "linux",
+        "detectedCpuParallelism": 2,
+        "devDriEntries": [],
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+        "gpuDevices": [
+          {
+            "vendorId": 65535,
+            "deviceId": 65535,
+            "vendorString": "Google Inc. (Google)",
+            "deviceString": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)"
+          }
+        ],
+        "featureStatus": {
+          "2d_canvas": "unavailable_software",
+          "direct_rendering_display_compositor": "disabled_off_ok",
+          "gpu_compositing": "disabled_software",
+          "multiple_raster_threads": "disabled_off",
+          "opengl": "disabled_off",
+          "rasterization": "disabled_software",
+          "raw_draw": "disabled_off_ok",
+          "skia_graphite": "disabled_off",
+          "trees_in_viz": "disabled_off",
+          "video_decode": "disabled_software",
+          "video_encode": "disabled_software",
+          "vulkan": "disabled_off",
+          "webgl": "unavailable_software",
+          "webgpu": "unavailable_software",
+          "webgpu_on_vk_via_gl_interop": "disabled_off",
+          "webnn": "unavailable_software"
+        }
+      },
+      "timing": {
+        "warmupMs": 1200,
+        "sampleMs": 4000,
+        "traceMs": 1600
+      },
+      "results": [
+        {
+          "viewport": {
+            "name": "mobile",
+            "width": 390,
+            "height": 844,
+            "deviceScaleFactor": 2,
+            "isMobile": true,
+            "hasTouch": true
+          },
+          "scene": "home_idle",
+          "document": {
+            "visible": true,
+            "targetInViewport": true,
+            "viewportWidth": 390,
+            "viewportHeight": 844,
+            "scrollY": 0,
+            "elementCount": 583,
+            "runningAnimations": 0,
+            "animatedElements": 0,
+            "animatedElementsInViewport": 0
+          },
+          "frames": {
+            "measuredMs": 4016.5,
+            "intervals": 241,
+            "fps": 60.002,
+            "p50IntervalMs": 16.7,
+            "p95IntervalMs": 16.7,
+            "longestIntervalMs": 16.8,
+            "over33ms": 0
+          },
+          "chromiumMainThread": {
+            "delta": {
+              "TaskDuration": 0.043,
+              "ScriptDuration": 0.008,
+              "LayoutDuration": 0,
+              "RecalcStyleDuration": 0,
+              "LayoutCount": 0,
+              "RecalcStyleCount": 0,
+              "JSHeapUsedSize": 70616,
+              "JSHeapTotalSize": 0,
+              "Nodes": 0,
+              "JSEventListeners": 0
+            },
+            "taskBusyPercent": 1.071,
+            "end": {
+              "JSHeapUsedSize": 2523820,
+              "JSHeapTotalSize": 3739648,
+              "Nodes": 2040,
+              "JSEventListeners": 57
+            }
+          },
+          "processCpuSeconds": {
+            "browser": 0.02,
+            "renderer": 0.1,
+            "gpu": 0.02,
+            "network.mojom.networkservice": 0.01,
+            "storage.mojom.storageservice": 0
+          },
+          "trace": {
+            "sampledSeparatelyForMs": 1600,
+            "events": {}
+          }
+        }
+      ]
+    },
+    "high": {
+      "schemaVersion": 1,
+      "revision": "final-visual",
+      "graphics": "high",
+      "capturedAt": "2026-12-10T13:34:15.615Z",
+      "url": "http://127.0.0.1:4388/",
+      "environment": {
+        "chromium": "156.0.8078.79",
+        "node": "v24.22.3",
+        "architecture": "x64",
+        "platform": "linux",
+        "detectedCpuParallelism": 2,
+        "devDriEntries": [],
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+        "gpuDevices": [
+          {
+            "vendorId": 65535,
+            "deviceId": 65535,
+            "vendorString": "Google Inc. (Google)",
+            "deviceString": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)"
+          }
+        ],
+        "featureStatus": {
+          "2d_canvas": "unavailable_software",
+          "direct_rendering_display_compositor": "disabled_off_ok",
+          "gpu_compositing": "disabled_software",
+          "multiple_raster_threads": "disabled_off",
+          "opengl": "disabled_off",
+          "rasterization": "disabled_software",
+          "raw_draw": "disabled_off_ok",
+          "skia_graphite": "disabled_off",
+          "trees_in_viz": "disabled_off",
+          "video_decode": "disabled_software",
+          "video_encode": "disabled_software",
+          "vulkan": "disabled_off",
+          "webgl": "unavailable_software",
+          "webgpu": "unavailable_software",
+          "webgpu_on_vk_via_gl_interop": "disabled_off",
+          "webnn": "unavailable_software"
+        }
+      },
+      "timing": {
+        "warmupMs": 1200,
+        "sampleMs": 4000,
+        "traceMs": 1600
+      },
+      "results": [
+        {
+          "viewport": {
+            "name": "mobile",
+            "width": 390,
+            "height": 844,
+            "deviceScaleFactor": 2,
+            "isMobile": true,
+            "hasTouch": true
+          },
+          "scene": "home_idle",
+          "document": {
+            "visible": true,
+            "targetInViewport": true,
+            "viewportWidth": 390,
+            "viewportHeight": 844,
+            "scrollY": 0,
+            "elementCount": 589,
+            "runningAnimations": 6,
+            "animatedElements": 6,
+            "animatedElementsInViewport": 6
+          },
+          "frames": {
+            "measuredMs": 4016.5,
+            "intervals": 241,
+            "fps": 60.002,
+            "p50IntervalMs": 16.7,
+            "p95IntervalMs": 16.7,
+            "longestIntervalMs": 16.8,
+            "over33ms": 0
+          },
+          "chromiumMainThread": {
+            "delta": {
+              "TaskDuration": 0.115,
+              "ScriptDuration": 0.008,
+              "LayoutDuration": 0,
+              "RecalcStyleDuration": 0.026,
+              "LayoutCount": 0,
+              "RecalcStyleCount": 242,
+              "JSHeapUsedSize": 70328,
+              "JSHeapTotalSize": 0,
+              "Nodes": 0,
+              "JSEventListeners": 0
+            },
+            "taskBusyPercent": 2.863,
+            "end": {
+              "JSHeapUsedSize": 2528100,
+              "JSHeapTotalSize": 3477504,
+              "Nodes": 2046,
+              "JSEventListeners": 57
+            }
+          },
+          "processCpuSeconds": {
+            "browser": 0.02,
+            "renderer": 0.18,
+            "gpu": 0.18,
+            "network.mojom.networkservice": 0,
+            "storage.mojom.storageservice": 0
+          },
+          "trace": {
+            "sampledSeparatelyForMs": 1600,
+            "events": {
+              "BeginFrame": {
+                "count": 96,
+                "completeDurationMs": 0,
+                "threads": 1
+              },
+              "DrawFrame": {
+                "count": 96,
+                "completeDurationMs": 0,
+                "threads": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

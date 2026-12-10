@@ -2,11 +2,13 @@
 
 ## Fase actual
 
-Demostración local verificada en `development/gisrcorp`. La rama parte de `5968228` e incluye el commit recuperado `aa3dbb7`. La primera entrega combina la base tecnológica con un flujo de video simulado para validar el producto, la contabilidad de créditos y la recuperación de trabajos sin servicios facturables.
+Demostración verificada en `development/gisrcorp`, con la recuperación visual integrada y la portada optimizada. La rama parte de `5968228` e incluye el commit recuperado `aa3dbb7`. El estudio conserva el flujo de video simulado, los créditos y la recuperación de trabajos.
 
 ## Desarrollo local
 
 - Portada y componentes visuales heredados. Estudio independiente en `/studio/`. Tailwind, Font Awesome y las fuentes Fontsource se compilan desde dependencias locales.
+- Las 51 posiciones de galería de `c9687d1` usan marcadores abstractos hasta disponer de recursos aprobados. Los ciclos verticales duran 38 s hacia arriba y la franja horizontal 45 s hacia la izquierda.
+- La portada ofrece los niveles Bajo, Medio y Alto, respeta el movimiento reducido y pausa los bucles fuera de la vista y en pestañas inactivas.
 - API de cuenta, aceptación de la política de demostración, acceso y recuperación locales, sesiones y rol administrativo con MFA. La verificación inicial muestra un enlace de desarrollo y la recuperación escribe en la bandeja privada local.
 - Cotización, cola asíncrona, estados de trabajo, reserva y devolución de créditos y archivo privado asociado a la cuenta. FFmpeg crea cinco formatos MP4 H.264 de cinco segundos a 24 FPS. Se distinguen las salidas simuladas.
 - Órdenes y callbacks de pago de demostración, paquetes de referencia y exportación CSV protegida de conciliación. Los importes son de prueba.
@@ -16,11 +18,11 @@ Demostración local verificada en `development/gisrcorp`. La rama parte de `5968
 
 ## Pruebas y resultados
 
-La instalación limpia y la compilación terminaron correctamente. Pasaron 40 pruebas de Node.js y seis de Chromium, incluida la revisión adaptable de la portada y el estudio en cinco anchos. La portada actual sirve sus fuentes e iconos localmente. La evidencia está en el [informe de pruebas](TEST_REPORT.md), la [auditoría de recuperación](RECOVERY_AUDIT.md) y los [benchmarks](BENCHMARK_REPORT.md).
+Terminaron correctamente la compilación Vite, las 43 pruebas de Node.js y los diez casos de Chromium, incluido el caso de Explorar verificado por separado tras ajustar sus controles accesibles. En seis escenas de portada, Chromium con SwiftShader pasó de 1,96–2,55 a 60,00 callbacks de animación por segundo. El intervalo p95 pasó de 416,7–1150,0 ms a 16,7–16,8 ms. Los tres niveles gráficos se midieron también en el inicio móvil emulado. Queda pendiente medir equipos físicos. [Informe comparativo](PERFORMANCE_REPORT.md) · [Informe de pruebas](TEST_REPORT.md)
 
 ## Git
 
-El commit local `5895f5f` incorpora el estudio, la API y el simulador. El commit `3973176` ajusta el panel flotante recuperado para pantallas pequeñas y prueba ambos tamaños. La aceptación queda registrada en el commit de estos informes. El repositorio remoto verificado apunta a `593fe2f` en `main` y a `5968228` en `recovery/legacy-project`.
+El commit `5895f5f` incorpora el estudio, la API y el simulador, y `df0caf8` documenta su aceptación. El commit `dc934b1` integra los metadatos de `recovery/visual-assets` en `c9687d1` y optimiza la portada. Las referencias verificadas de `main` y `recovery/legacy-project` son `593fe2f` y `5968228`. La configuración de desarrollo deshabilita el despliegue automático en Vercel.
 
 ## Pendientes y riesgos abiertos
 
@@ -35,4 +37,4 @@ El commit local `5895f5f` incorpora el estudio, la API y el simulador. El commit
 
 ## Próxima acción
 
-Inventariar los recursos existentes de RunPod y Hugging Face con permisos de lectura. Después de verificar las licencias y acordar presupuesto y accesos, el piloto usará un único workflow versionado en un entorno de pruebas. La aplicación local y su código están disponibles para revisión. [Acciones del propietario](OWNER_ACTIONS.md)
+Verificar la fluidez en la RTX 4060 y en el celular mediante la vista privada del puerto 3000. Inventariar los recursos existentes de RunPod y Hugging Face con permisos de lectura. Después de verificar licencias, presupuesto y accesos, el piloto usará un único workflow versionado en un entorno de pruebas. [Acciones del propietario](OWNER_ACTIONS.md)
