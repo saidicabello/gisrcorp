@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { Secret, TOTP } from 'otpauth';
 import { appTransaction } from './database.mjs';
+import { createMailTokens } from './mail-tokens.mjs';
 import { objectBody, problem } from './errors.mjs';
 
 const deriveKey = promisify(scrypt);
@@ -117,6 +118,9 @@ export async function createAuth(db, {
   // Serialize account changes without blocking foreign keys that reference the user.
   const lockUser = db.prepare(`SELECT * FROM users WHERE id = ?${db.dialect === 'postgres' ? ' FOR NO KEY UPDATE' : ''}`);
   const outbox = resolve(dataDir, 'outbox');
+  let mfaTokens;
+  const mfaVault = () => mfaTokens ??= createMailTokens(dataDir,process.env.ADMIN_TOTP_KEY,'admin-totp.key');
+  const mfaPrefix = 'sealed:';
 
   function discardResetMail(id) {
     rmSync(resolve(outbox, `${id}-reset.json`), { force: true });
@@ -266,17 +270,20 @@ export async function createAuth(db, {
 
   async function checkFactor(user, totp) {
     const timestamp = now();
-    const delta = typeof totp === 'string' && /^\d{6}$/.test(totp) && user.mfa_secret
-      ? authenticator(user.email, Secret.fromBase32(user.mfa_secret)).validate({ token: totp, timestamp, window: 1 }) : null;
+    const secret = user.mfa_secret?.startsWith(mfaPrefix)
+      ? mfaVault().open(user.id,user.mfa_secret.slice(mfaPrefix.length)) : user.mfa_secret;
+    const delta = typeof totp === 'string' && /^\d{6}$/.test(totp) && secret
+      ? authenticator(user.email, Secret.fromBase32(secret)).validate({ token: totp, timestamp, window: 1 }) : null;
     const step = Math.floor(timestamp / 30_000) + (delta ?? 0);
     if (delta === null || (user.mfa_last_step !== null && step <= user.mfa_last_step)) {
       throw problem(401, 'mfa_required', 'Ingresa un código de autenticación nuevo y válido.');
     }
-    await db.prepare('UPDATE users SET mfa_last_step = ? WHERE id = ?').run(step,user.id);
+    const sealed = user.mfa_secret.startsWith(mfaPrefix) ? user.mfa_secret : mfaPrefix+mfaVault().seal(user.id,secret);
+    await db.prepare('UPDATE users SET mfa_last_step = ?, mfa_secret = ? WHERE id = ?').run(step,sealed,user.id);
   }
 
   async function stepUp(id,totp) {
-    await limit('control-step-up',id,8);
+    await limit('control-step-up',id,8,60_000);
     return appTransaction(db, async () => {
       const user = await lockUser.get(id);
       if (!user || user.role !== 'administrator' || user.verified_at === null) throw problem(403,'forbidden','Acceso administrativo requerido.');
@@ -366,7 +373,7 @@ export async function createAuth(db, {
         INSERT INTO users (id,email,password_hash,role,created_at,verified_at,mfa_secret)
         VALUES (?, ?, ?, 'administrator', ?, ?, ?)
         ON CONFLICT(email) DO NOTHING RETURNING id
-      `).get(id, email, passwordHash, time, time, secret.base32);
+      `).get(id, email, passwordHash, time, time, mfaPrefix+mfaVault().seal(id,secret.base32));
       if (!inserted) throw problem(409, 'email_registered', 'Ya existe una cuenta con este correo electrónico.');
       await audit(id, 'administrator_bootstrapped_locally');
     });

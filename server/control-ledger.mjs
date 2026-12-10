@@ -23,7 +23,7 @@ const keyPattern = /^[\w:.-]{8,128}$/;
 export async function controlSchema(db, file) {
   if (db.dialect !== 'sqlite') return;
   const sql = await readFile(new URL('./postgres/' + file, import.meta.url), 'utf8');
-  await db.exec(sql.replaceAll('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ').replaceAll('CREATE INDEX ', 'CREATE INDEX IF NOT EXISTS '));
+  await db.exec(sql.replaceAll('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ').replace(/CREATE (UNIQUE )?INDEX /g, (_, unique = '') => 'CREATE '+unique+'INDEX IF NOT EXISTS '));
 }
 
 export function textField(value, max, optional = false) {
@@ -44,17 +44,19 @@ export function minor(value, max = 100_000_000_000) {
   return value;
 }
 
+const limaFormatter = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'});
+
 export function limaDay(now = new Date()) {
-  return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+  return limaFormatter.format(now);
 }
 
 export function reportFilters(query) {
   const today = limaDay();
   const period = query.get('period') || 'month';
-  const from = {
+  const from = Object.assign(Object.create(null), {
     day: today, week: new Date(Date.parse(today) - ((new Date(today).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10),
     month: today.slice(0,7)+'-01', year: today.slice(0,4)+'-01-01',
-  }[period];
+  })[period];
   const start = dateField(query.get('from') || from || today);
   const end = dateField(query.get('to') || today);
   const currency = query.get('currency') || 'PEN';
@@ -85,8 +87,11 @@ export async function createControlLedger(db) {
   const selected = db.prepare(`SELECT * FROM control_entries WHERE ${conditions} ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?`);
   const flows = db.prepare(`SELECT debit, credit, source, SUM(amount_minor) AS amount
     FROM control_entries WHERE ${conditions} GROUP BY debit,credit,source`);
-  const daily = db.prepare(`SELECT occurred_at, debit, credit, amount_minor FROM control_entries WHERE ${conditions}
+  const daily = db.prepare(`SELECT occurred_at, debit, credit, amount_minor, source FROM control_entries WHERE ${conditions}
     ORDER BY occurred_at ASC,id ASC LIMIT 20001`);
+  const refunds = db.prepare(`SELECT COALESCE(SUM(CASE WHEN x.reversal_of IS NOT NULL THEN -x.amount_minor ELSE x.amount_minor END),0) AS amount
+    FROM control_entries x LEFT JOIN control_entries original ON original.id=x.reversal_of
+    WHERE x.reference=? AND x.currency=? AND COALESCE(original.kind,x.kind) IN (?,?)`);
   const discrepancies = db.prepare(`
     SELECT o.id, t.id AS transaction_id, o.amount_minor, o.status, t.recorded_at,
       CASE WHEN t.id IS NULL THEN 'missing_confirmation' WHEN l.id IS NULL THEN 'missing_entry'
@@ -141,6 +146,15 @@ export async function createControlLedger(db) {
   const binds = f => [f.start,f.end,f.currency,f.source,f.source,f.category,f.category];
   return {
     accounts: () => listAccounts.all(),
+    async addAccount(data) {
+      if (!/^[a-z][a-z0-9_]{2,30}$/.test(data.code ?? '') ||
+          !['asset','liability','income','expense','equity'].includes(data.kind)) {
+        throw problem(400,'control_accounts','Indica un código y una clase válidos.');
+      }
+      if (!(await seed.run(data.code,textField(data.label,100),data.kind)).changes) {
+        throw problem(409,'control_accounts','El código de cuenta ya existe.');
+      }
+    },
     async recharge(orderId) {
       const row = await payment.get(orderId);
       if (!row) throw new Error('Falta la confirmación de recarga.');
@@ -154,11 +168,25 @@ export async function createControlLedger(db) {
         const codes = new Set((await listAccounts.all()).map(row => row.code));
         if (!codes.has(entry.debit) || !codes.has(entry.credit)) throw problem(400,'control_accounts','Elige cuentas del catálogo.');
       }
+      const existing = await find.get(entry.key);
+      if (!existing && ['recognition','money_refund','chargeback'].includes(entry.kind)) {
+        const original = await find.get('recharge:'+entry.reference);
+        if (!original || original.currency !== entry.currency || (await find.get('reverse:'+original.id))) {
+          throw problem(409,'control_original','Indica una recarga vigente en la misma moneda.');
+        }
+        const needsLiability = entry.kind !== 'chargeback';
+        const needsReimbursable = entry.kind !== 'recognition';
+        const totalTaken = (async (a,b)=>(await refunds.get(entry.reference,entry.currency,a,b)).amount);
+        if ((needsLiability && (await totalTaken('recognition','money_refund'))+entry.amount>original.amount_minor) ||
+            (needsReimbursable && (await totalTaken('chargeback','money_refund'))+entry.amount>original.amount_minor)) {
+          throw problem(409,'control_amount','El importe excede el saldo de la recarga para esta operación.');
+        }
+      }
       return post(entry);
     },
     async reverse(actor,id,data) {
       const original = await entryById.get(id);
-      if (!original || original.reversal_of) throw problem(404,'control_entry','Asiento original no disponible.');
+      if (!original || original.reversal_of || original.kind === 'recharge') throw problem(404,'control_entry','Asiento original no disponible.');
       return post({key:'reverse:'+id,actor,when:dateField(data.date)+'T05:00:00.000Z',kind:'reversal',
         source:original.source,currency:original.currency,amount:original.amount_minor,debit:original.credit,credit:original.debit,
         reference:original.reference,description:textField(data.reason,240),category:original.category,supplier:original.supplier,

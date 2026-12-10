@@ -46,7 +46,8 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         home: fileURLToPath(new URL('./index.html', import.meta.url)),
-        studio: fileURLToPath(new URL('./studio/index.html', import.meta.url))
+        studio: fileURLToPath(new URL('./studio/index.html', import.meta.url)),
+        control: fileURLToPath(new URL('./control/index.html', import.meta.url))
       }
     }
   },

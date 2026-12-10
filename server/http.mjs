@@ -39,15 +39,15 @@ export function assertSameOrigin(req, configuredOrigin) {
   }
 }
 
-export async function rawBody(req) {
-  if (Number(req.headers['content-length']) > BODY_LIMIT) {
+export async function rawBody(req, limit = BODY_LIMIT) {
+  if (Number(req.headers['content-length']) > limit) {
     throw problem(413, 'body_too_large', 'La solicitud supera el tamaño permitido.');
   }
   let size = 0;
   const chunks = [];
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > BODY_LIMIT) throw problem(413, 'body_too_large', 'La solicitud supera el tamaño permitido.');
+    if (size > limit) throw problem(413, 'body_too_large', 'La solicitud supera el tamaño permitido.');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);

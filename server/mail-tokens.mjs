@@ -2,8 +2,8 @@ import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:
 import { constants, linkSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-function localKey(dataDir) {
-  const path = join(dataDir, 'mail-token.key');
+function localKey(dataDir, filename) {
+  const path = join(dataDir, filename);
   const read = () => readFileSync(path, { flag: constants.O_RDONLY | constants.O_NOFOLLOW });
   try {
     return read();
@@ -22,11 +22,11 @@ function localKey(dataDir) {
   return read();
 }
 
-export function createMailTokens(dataDir, configuredKey) {
+export function createMailTokens(dataDir, configuredKey, filename = 'mail-token.key') {
   if (configuredKey !== undefined && !/^[\w-]{43}$/.test(configuredKey)) {
     throw new TypeError('La clave de enlaces debe contener 32 bytes en base64url.');
   }
-  const key = configuredKey ? Buffer.from(configuredKey, 'base64url') : localKey(dataDir);
+  const key = configuredKey ? Buffer.from(configuredKey, 'base64url') : localKey(dataDir,filename);
   if (key.length !== 32) throw new TypeError('La clave de enlaces debe contener 32 bytes.');
   return {
     seal(id, token) {

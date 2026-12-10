@@ -15,6 +15,8 @@ import { createMockMailProvider } from './mail-provider.mjs';
 import { createPayments } from './payments.mjs';
 import { createMockProvider } from './providers/mock.mjs';
 import { createControlLedger } from './control-ledger.mjs';
+import { createControlOperations } from './control-operations.mjs';
+import { controlRoutes } from './control-routes.mjs';
 import { createControlAccess } from './control-access.mjs';
 import { createVouchers, documentId } from './vouchers.mjs';
 
@@ -57,6 +59,7 @@ export async function createApp({
   jobTimeoutMs,
   mailProvider = createMockMailProvider(),
   mailTokenKey,
+  authClock,
   runWorker = true,
   webhookSecret = process.env.DEMO_WEBHOOK_SECRET || randomBytes(32),
   logger = console
@@ -73,10 +76,11 @@ export async function createApp({
   const mediaDir = resolve(dataDir, 'media');
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
   const db = await openAppDatabase(dataDir, { databaseUrl });
-  let auth, jobs, payments, vouchers, mail, ledger, access;
+  let auth, jobs, payments, vouchers, mail, ledger, access, ops;
   try {
     auth = await createAuth(db, {
       dataDir,
+      now: authClock,
       onVerify: async userId => {
         if (demo) await jobs.grantCreditsInTransaction(userId, 10, 'registration', { kind: 'promotion' });
       },
@@ -100,11 +104,14 @@ export async function createApp({
     vouchers = await createVouchers(db);
     ledger = await createControlLedger(db);
     mail = await createTransactionalMail(db, { dataDir, tokenKey: mailTokenKey, provider: mailProvider, vouchers, origin: appOrigin });
+    ops = await createControlOperations(db,ledger);
   } catch (error) {
     await db.close().catch(() => {});
     throw error;
   }
   const useSecureCookie = appOrigin?.startsWith('https://') ?? false;
+
+  const handleControl = controlRoutes({db,auth,access,ledger,ops,secure:useSecureCookie,demo});
 
   async function handleApi(req, res, url) {
     const apiPath = url.pathname.slice(prefix.length);
@@ -138,6 +145,7 @@ export async function createApp({
 
     if (!['GET', 'HEAD'].includes(method) && apiPath !== '/payments/webhook/demo') assertSameOrigin(req, appOrigin);
     if (!apiPath.endsWith('/media')) await auth.limit('api-ip', ip, 360, 60_000);
+    if (apiPath.startsWith('/control/')) return handleControl({req,res,url,apiPath,ip,user,send});
 
     if (method === 'POST' && !demo && demoAuthRoutes.has(apiPath)) {
       throw problem(403, 'demo_auth_disabled', 'El registro y la recuperación de acceso solo están disponibles en la demostración.');
@@ -287,7 +295,16 @@ export async function createApp({
     try {
       const url = new URL(req.url, 'http://local.invalid');
       if (url.pathname === prefix || url.pathname.startsWith(prefix + '/')) await handleApi(req, res, url);
-      else await deliverStatic(req, res, url, staticRoot, mediaStorage?.origin);
+      else {
+        let path;
+        try { path = decodeURIComponent(url.pathname); } catch { throw problem(400,'invalid_path','Ruta inválida.'); }
+        if (['/control','/control/','/control/index.html'].includes(path)) {
+          const user = await auth.current(sessionCookie(req));
+          if (user) await access.identity(user);
+          if (path === '/control') { res.writeHead(308,{Location:'/control/'}); return res.end(); }
+        }
+        await deliverStatic(req, res, url, staticRoot, mediaStorage?.origin);
+      }
     } catch (error) {
       if (res.headersSent || res.destroyed) {
         if (!res.destroyed) res.destroy();

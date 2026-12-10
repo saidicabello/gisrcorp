@@ -4,7 +4,7 @@ import { problem } from './errors.mjs';
 import { controlSchema } from './control-ledger.mjs';
 
 export const controlRoles = {
-  owner: ['summary','ledger','write','clients','costs','documents','tax','security','infra','settings','moderation'],
+  owner: ['summary','ledger','write','clients','costs','documents','tax','security','infra','settings','moderation','approve'],
   accountant: ['summary','ledger','write','costs','documents','tax'],
   technical: ['costs','infra'],
   support: ['clients'],

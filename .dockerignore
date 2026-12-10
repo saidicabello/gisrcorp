@@ -10,10 +10,13 @@
 !src/**
 !studio/
 !studio/**
+!control/
+!control/**
 !server/
 !server/**
 !scripts/
 !scripts/admin.mjs
+!scripts/control-admin.mjs
 !scripts/grant-pilot-credits.mjs
 !scripts/migrate-postgres.mjs
 **/.env*
