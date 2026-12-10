@@ -1,0 +1,16 @@
+# Inventario de licencias
+
+| Material utilizado | Declaración comprobada | Aplicación |
+| --- | --- | --- |
+| Vite 8.4.2 y Tailwind CSS 3.4.19 | MIT en los manifiestos y el lock. | Herramientas locales de construcción. Conserva sus avisos aplicables. [Licencia Vite](https://github.com/vitejs/vite/blob/main/LICENSE) · [Licencia Tailwind](https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE) |
+| Font Awesome Free 6.5.1 | La dependencia declara CC-BY-4.0 para iconos, OFL-1.1 para fuentes y MIT para código. | Revisa qué archivos incluye la distribución pública y conserva sus avisos y atribuciones aplicables. [Licencia](https://fontawesome.com/license/free) |
+| Inter Variable y Space Grotesk Variable | OFL-1.1 en los dos paquetes Fontsource 5.3.1 y en sus archivos `LICENSE`. | Sus fuentes se incluyen en la compilación local de la interfaz. Conserva el aviso de cada familia. [Inter](https://fontsource.org/fonts/inter) · [Space Grotesk](https://fontsource.org/fonts/space-grotesk) |
+| OTPAuth 9.6.0 | MIT en el manifiesto fijado por el lock. | TOTP en el servidor local. [Licencia](https://github.com/hectorm/otpauth/blob/master/LICENSE) |
+| Playwright Test | Apache-2.0 en el lock. | Automatización de pruebas de navegador en desarrollo. [Licencia](https://github.com/microsoft/playwright/blob/main/LICENSE) |
+| Node.js y SQLite nativo | Node.js distribuye su licencia y avisos de terceros. SQLite publica su núcleo en el dominio público. | Ejecutables de desarrollo provistos por el entorno. [Avisos de Node.js](https://github.com/nodejs/node/blob/main/LICENSE) · [SQLite](https://www.sqlite.org/copyright.html) |
+| FFmpeg y H.264 | FFmpeg declara licencia según su compilación. La compilación instalada anuncia `--enable-gpl` e incluye `libx264`. | Dependencia del sistema que genera y verifica clips. Evalúa la licencia aplicable a las compilaciones distribuidas, la configuración y cualquier obligación de patentes antes de empaquetar binarios o iniciar operación comercial. [Licencia FFmpeg](https://ffmpeg.org/legal.html) |
+| DejaVu Sans y DejaVu Sans Mono | Los nombres provienen de las fuentes DejaVu instaladas en el entorno. | Se usan para la marca de agua de la demostración. Revisa y conserva los avisos si se redistribuyen fuentes o un paquete que las incluya. [Licencia DejaVu](https://dejavu-fonts.github.io/License.html) |
+| Catálogo e imágenes de demostración | El historial recuperado identifica muestras abstractas en CSS y un monograma. | Conserva la procedencia del proyecto. El informe de recuperación documenta la exclusión de imágenes externas sin licencia comprobada y medios privados. [Informe de recuperación](RECOVERY_REPORT.md) |
+| Modelos, nodos y pesos externos | Licencia individual pendiente de obtener y revisar para cada revisión. | Registra el origen y las obligaciones por componente antes de uso comercial. [Inventario de modelos](MODEL_INVENTORY.md) |
+
+`package-lock.json` conserva las versiones, integridades y declaraciones de las dependencias directas y transitivas. La compilación copia las licencias de Inter, Space Grotesk y Font Awesome a `dist/licenses/`. La revisión comercial incluye los avisos de herramientas y medios que se incorporen al paquete de lanzamiento.

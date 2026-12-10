@@ -52,3 +52,12 @@ outputs/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Base de datos, buzón y resultados privados de la demo
+.gisrcorp-data/
+*.sqlite
+*.sqlite-*
+
+# Salidas de pruebas del navegador
+playwright-report/
+test-results/

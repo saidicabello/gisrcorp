@@ -1,8 +1,11 @@
+import '@fortawesome/fontawesome-free/css/all.min.css'
+import '@fontsource-variable/inter'
+import '@fontsource-variable/space-grotesk'
 import './style.css'
 import { hasVerifiedNSFW } from './features/age/ageVerification.js'
 import { showAgeGateModal } from './features/age/AgeGateModal.js'
 import { initCarousels } from './features/verticalCarousels.js'
-import { transitionToNSFW, isInNSFWMode, triggerGoldHorizontalEffect, adjustGeneratorForStripExpansion } from './features/nsfwTransition.js'
+import { transitionToNSFW, isInNSFWMode, triggerGoldHorizontalEffect } from './features/nsfwTransition.js'
 import { CATEGORY_STEP_LIMITS, calculateResolution, getPixelLimit, validateResolution } from './features/generatorResolution.js'
 import { verticalImages, horizontalImages } from './data/images.js'
 
@@ -36,81 +39,19 @@ window.showNSFWContent = () => {
 
 // === NAVIGATION & UI ===
 
-// Change this value to control how many pixels the button scrolls down
-const SCROLL_TO_GENERATOR_OFFSET = 1050;
-
-// Este Y marca el "punto de referencia" en el documento.
-// El botón "Comenzar a Generar" scrollea para que este punto quede cómodo en pantalla.
-const GENERATOR_TARGET_CENTER_Y = 1500;
-
-// Solo afecta a la interfaz del generador (la caja grande que aparece).
-// Con 50 aquí, la interfaz queda 50px más abajo que el punto de scroll marcado arriba.
-// El scroll del botón NO se mueve.
-const GENERATOR_VISUAL_OFFSET = 150;
-
 function scrollToGenerator() {
-  // Always scroll to the same document position so the generator appears in a consistent spot,
-  // no matter where the user currently is on the page.
-  // We scroll so that GENERATOR_TARGET_CENTER_Y ends up in a comfortable part of the viewport.
-  const targetScrollY = GENERATOR_TARGET_CENTER_Y - Math.round(window.innerHeight * 0.35);
-  window.scrollTo({
-    top: Math.max(0, targetScrollY),
-    behavior: 'smooth'
-  });
-
-  // Después de ~1.1s de apretar el botón, mostramos la sección estática del generador
-  // (con un pequeño offset visual abajo si GENERATOR_VISUAL_OFFSET > 0).
-  // La movemos a body para que el absolute top use coordenadas del documento.
-  setTimeout(() => {
-    const generatorSection = document.getElementById('generator-section');
-    if (!generatorSection) return;
-
-    // Mover a body para que el posicionamiento absolute sea relativo al origen del documento (0,0)
-    if (generatorSection.parentElement !== document.body) {
-      document.body.appendChild(generatorSection);
-    }
-
-    generatorSection.classList.remove('hidden');
-    generatorSection.style.position = 'absolute';
-    generatorSection.style.zIndex = '60';
-
-    // Forzar layout para medir la altura real después de mostrarse
-    void generatorSection.offsetHeight;
-
-    // Medir altura real (más preciso que estimado)
-    const actualHeight = generatorSection.offsetHeight || 620;
-
-    // Centro del generador = GENERATOR_TARGET_CENTER_Y + offset visual
-    // (el scroll apunta al Y puro, pero la caja aparece un poco más abajo)
-    const top = GENERATOR_TARGET_CENTER_Y + GENERATOR_VISUAL_OFFSET - (actualHeight / 2);
-
-    // Centrado horizontal + bias manual a la izquierda (el usuario quiere que esté más a la izquierda)
-    void generatorSection.offsetWidth; // force layout
-    const elementWidth = generatorSection.offsetWidth;
-    let centeredLeft = (window.innerWidth - elementWidth) / 2;
-    centeredLeft = centeredLeft - 150; // bias de 150px a la izquierda (50px más a la derecha que antes)
-    generatorSection.style.left = `${Math.max(20, centeredLeft)}px`;
-    generatorSection.style.right = 'auto';
-    generatorSection.style.transform = 'none';
-    generatorSection.style.margin = '0';
-    generatorSection.style.top = `${Math.max(0, top)}px`;
-
-    // Asegurar que haya espacio para scrollear más allá de esta sección
-    document.body.style.paddingBottom = '3400px';
-
-    // React to current strip height (in case NSFW is already active)
-    adjustGeneratorForStripExpansion();
-
-    // Darle vida al generador con burbujas y figuras verde-azul (fondo espléndido)
+  const generatorSection = document.getElementById('generator-section');
+  if (!generatorSection) return;
+  const wasHidden = generatorSection.classList.contains('hidden');
+  generatorSection.classList.remove('hidden');
+  if (wasHidden) {
     spawnGeneratorParticles();
-
-    // Wire sliders <-> numbers for static generator (once it's visible)
-    setTimeout(() => {
-      initModelCategories(generatorSection);
-    }, 50);
-  }, 1100);
+    initModelCategories(generatorSection);
+  }
+  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  generatorSection.scrollIntoView({ block: 'start', behavior });
+  generatorSection.focus({ preventScroll: true });
 }
-
 
 
 // Make the function available for the inline onclick in HTML
@@ -887,20 +828,14 @@ function spawnMagicBubbles(container, count = 14) {
 
 function useFreeModel(modelName) {
   hideFreeModelsModal();
-
-  // Trigger the generator reveal at the calibrated spot
   scrollToGenerator();
 
-  // After the reveal timeout inside scrollToGenerator, force Gratuitos tab + select the model
-  setTimeout(() => {
-    const gen = document.getElementById('generator-section');
-    if (!gen) return;
-
-    const freeTab = gen.querySelector('#model-category-tabs [data-category="gratuitos"]');
-    const select = gen.querySelector('#static-model');
-    freeTab?.click();
-    if (select && MODEL_CATEGORIES.gratuitos.includes(modelName)) select.value = modelName;
-  }, 1250);
+  const gen = document.getElementById('generator-section');
+  if (!gen) return;
+  const freeTab = gen.querySelector('#model-category-tabs [data-category="gratuitos"]');
+  const select = gen.querySelector('#static-model');
+  freeTab?.click();
+  if (select && MODEL_CATEGORIES.gratuitos.includes(modelName)) select.value = modelName;
 }
 
 function setupFreeModelsModal() {

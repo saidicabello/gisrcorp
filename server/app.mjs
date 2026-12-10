@@ -1,0 +1,260 @@
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, realpathSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { resolve, sep } from 'node:path';
+import { createAuth, SESSION_SECONDS } from './auth.mjs';
+import { openDatabase } from './database.mjs';
+import { objectBody, problem } from './errors.mjs';
+import {
+  assertSameOrigin, deliverMedia, deliverStatic, json, jsonBody, rawBody,
+  sessionCookie, setSecurityHeaders, setSessionCookie
+} from './http.mjs';
+import { createJobs } from './jobs.mjs';
+import { createPayments } from './payments.mjs';
+import { createMockProvider } from './providers/mock.mjs';
+
+const prefix = '/api/v1';
+const jobRoute = /^\/jobs\/([\da-z-]{1,64})(?:\/(cancel|media|report))?$/i;
+const paymentRoute = /^\/payments\/([\da-z-]{1,64})\/simulate$/i;
+const packageRoute = /^\/admin\/packages\/([\da-z-]{1,64})$/i;
+const moderationRoute = /^\/admin\/moderation\/(jobs|reports)\/([\da-z-]{1,64})$/i;
+
+function integerSetting(name, value, fallback, maximum) {
+  const number = Number(value ?? fallback);
+  if (!Number.isSafeInteger(number) || number < 1 || number > maximum) {
+    throw new Error(`${name} admite un entero entre 1 y ${maximum}.`);
+  }
+  return number;
+}
+
+function privateDirectory(dataDir, staticRoot) {
+  const requested = resolve(dataDir);
+  const isStaticPath = path => path === staticRoot || path.startsWith(staticRoot + sep);
+  if (isStaticPath(requested)) throw new Error('DATA_DIR debe estar fuera de los archivos públicos.');
+  mkdirSync(requested, { recursive: true, mode: 0o700 });
+  const canonical = realpathSync(requested);
+  if (isStaticPath(canonical)) throw new Error('DATA_DIR debe estar fuera de los archivos públicos.');
+  return canonical;
+}
+
+export function createApp({
+  dataDir = process.env.DATA_DIR || '.gisrcorp-data',
+  staticRoot = resolve('dist'),
+  appOrigin = process.env.APP_ORIGIN,
+  retentionDays = process.env.MEDIA_RETENTION_DAYS,
+  workerConcurrency = process.env.DEMO_WORKERS,
+  provider = createMockProvider(),
+  runWorker = true,
+  webhookSecret = process.env.DEMO_WEBHOOK_SECRET || randomBytes(32),
+  logger = console
+} = {}) {
+  if (appOrigin && new URL(appOrigin).origin !== appOrigin) {
+    throw new Error('APP_ORIGIN debe ser exactamente el origen, sin ruta ni barra final.');
+  }
+  staticRoot = resolve(staticRoot);
+  dataDir = privateDirectory(dataDir, staticRoot);
+  const retentionMs = integerSetting('MEDIA_RETENTION_DAYS', retentionDays, 30, 365) * 86_400_000;
+  const concurrency = integerSetting('DEMO_WORKERS', workerConcurrency, 1, 4);
+  const db = openDatabase(dataDir);
+  const mediaDir = resolve(dataDir, 'media');
+  mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
+  let jobs;
+  const auth = createAuth(db, {
+    dataDir,
+    onVerify: userId => jobs.grantCreditsInTransaction(userId, 10, 'registration', { kind: 'promotion' })
+  });
+  jobs = createJobs(db, { provider, mediaDir, retentionMs, workerConcurrency: concurrency });
+  const payments = createPayments(db, { jobs, webhookSecret });
+  const useSecureCookie = appOrigin?.startsWith('https://') ?? false;
+
+  async function handleApi(req, res, url) {
+    const apiPath = url.pathname.slice(prefix.length);
+    const method = req.method;
+    const ip = req.socket.remoteAddress || 'local';
+    const key = req.headers['idempotency-key'];
+    const token = sessionCookie(req);
+    const user = auth.current(token);
+    const send = (value, code = 200) => json(res, code, value);
+    const body = () => jsonBody(req);
+    const requireUser = () => {
+      if (!user) throw problem(401, 'auth_required', 'Inicia sesión para continuar.');
+      return user.id;
+    };
+    const requireAdmin = (action) => {
+      const userId = requireUser();
+      if (user.role !== 'administrator') throw problem(403, 'forbidden', 'Esta operación requiere permisos administrativos.');
+      auth.audit(userId, action);
+      return userId;
+    };
+
+    if (!['GET', 'HEAD'].includes(method) && apiPath !== '/payments/webhook/demo') assertSameOrigin(req, appOrigin);
+    if (apiPath === '/health' && method === 'GET') return send({ status: 'ok', mode: 'demo' });
+    if (!apiPath.endsWith('/media')) auth.limit('api-ip', ip, 360, 60_000);
+
+    if (method === 'POST' && ['/auth/register', '/auth/verify', '/auth/verify/resend', '/auth/login', '/auth/reset/request', '/auth/reset'].includes(apiPath)) {
+      auth.limit(`auth-ip:${apiPath}`, ip, 20);
+      const input = await body();
+      if (apiPath === '/auth/register') return send(await auth.register(input), 201);
+      if (apiPath === '/auth/verify/resend') return send(await auth.resendVerification(input));
+      if (apiPath === '/auth/reset/request') {
+        await auth.requestReset(input);
+        return send({ accepted: true }, 202);
+      }
+      if (apiPath === '/auth/reset') {
+        await auth.reset(input);
+        setSessionCookie(res, null, 0, useSecureCookie);
+        return send({ reset: true });
+      }
+      const signedIn = apiPath === '/auth/verify' ? auth.verify(input) : await auth.login(input);
+      setSessionCookie(res, signedIn.session, SESSION_SECONDS, useSecureCookie);
+      return send({ user: signedIn.user });
+    }
+    if (apiPath === '/auth/logout' && method === 'POST') {
+      auth.logout(token);
+      setSessionCookie(res, null, 0, useSecureCookie);
+      return send({ signedOut: true });
+    }
+    if (apiPath === '/auth/revoke' && method === 'POST') {
+      auth.revokeSessions(requireUser(), token);
+      return send({ revoked: true });
+    }
+    if (apiPath === '/account' && method === 'GET') return send({ user, wallet: jobs.wallet(requireUser()) });
+    if (apiPath === '/privacy/requests' && method === 'POST') {
+      return send({ request: auth.requestPrivacy(requireUser(), await body()) }, 201);
+    }
+
+    if (apiPath === '/quote' && method === 'POST') return send(jobs.quote(objectBody(await body())));
+    if (apiPath === '/config' && method === 'GET') return send(jobs.config());
+    if (apiPath === '/packages' && method === 'GET') return send({ packages: payments.packages() });
+    if (apiPath === '/payments' && method === 'GET') return send({ payments: payments.list(requireUser()) });
+    if (apiPath === '/payments' && method === 'POST') {
+      const userId = requireUser();
+      auth.limit('payment-user', userId, 35);
+      return send({ payment: payments.create(userId, objectBody(await body()), key) }, 201);
+    }
+    if (apiPath === '/payments/webhook/demo' && method === 'POST') {
+      return send({ payment: payments.webhook(await rawBody(req), req.headers['x-gisrcorp-signature']) });
+    }
+    const payment = paymentRoute.exec(apiPath);
+    if (payment && method === 'POST') {
+      return send({ payment: payments.completeDemo(requireUser(), payment[1]) });
+    }
+
+    if (apiPath === '/jobs' && method === 'GET') return send({ jobs: jobs.list(requireUser()) });
+    if (apiPath === '/jobs' && method === 'POST') {
+      const userId = requireUser();
+      auth.limit('job-user', userId, 40);
+      return send(await jobs.create(userId, objectBody(await body()), key), 201);
+    }
+    const job = jobRoute.exec(apiPath);
+    if (job) {
+      const userId = requireUser();
+      const [, jobId, action] = job;
+      if (!action && method === 'GET') return send(await jobs.get(userId, jobId));
+      if (!action && method === 'DELETE') {
+        await jobs.remove(userId, jobId);
+        return send({ removed: true });
+      }
+      if (action === 'cancel' && method === 'POST') return send(await jobs.cancel(userId, jobId));
+      if (action === 'report' && method === 'POST') {
+        const { reason } = objectBody(await body());
+        return send({ report: jobs.report(userId, jobId, reason) }, 201);
+      }
+      if (action === 'media' && ['GET', 'HEAD'].includes(method)) {
+        const filename = await jobs.media(userId, jobId);
+        return deliverMedia(req, res, filename, url.searchParams.get('download') === '1');
+      }
+    }
+
+    if (apiPath === '/admin/overview' && method === 'GET') {
+      requireAdmin('admin_overview_read');
+      const stats = jobs.stats();
+      return send({
+        jobs: stats, wallets: { available: stats.availableCredits, reserved: stats.reservedCredits },
+        payments: payments.stats(), privacyRequests: auth.outstandingPrivacy()
+      });
+    }
+    if (apiPath === '/admin/moderation' && method === 'GET') {
+      requireAdmin('admin_moderation_read');
+      return send(jobs.listReview());
+    }
+    const moderation = moderationRoute.exec(apiPath);
+    if (moderation && method === 'POST') {
+      const actorId = requireAdmin('admin_moderation_action_requested');
+      const input = objectBody(await body());
+      return send(moderation[1] === 'jobs'
+        ? jobs.resolveReview(actorId, moderation[2], input)
+        : jobs.closeReport(actorId, moderation[2], input));
+    }
+    if (apiPath === '/admin/payments/reconciliation.csv' && method === 'GET') {
+      requireAdmin('admin_reconciliation_exported');
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+        'Content-Disposition': 'attachment; filename="gisrcorp-conciliacion-demo.csv"'
+      });
+      return res.end(payments.reconciliationCsv());
+    }
+    const creditPackage = packageRoute.exec(apiPath);
+    if (creditPackage && method === 'PATCH') {
+      const actorId = requireAdmin('admin_price_change_requested');
+      return send({ package: payments.setPackagePrice(actorId, creditPackage[1], objectBody(await body())) });
+    }
+    throw problem(404, 'not_found', 'Operación no disponible.');
+  }
+
+  const server = createServer({ maxHeaderSize: 12288, requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
+    setSecurityHeaders(res);
+    if (useSecureCookie) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    try {
+      const url = new URL(req.url, 'http://local.invalid');
+      if (url.pathname === prefix || url.pathname.startsWith(prefix + '/')) await handleApi(req, res, url);
+      else await deliverStatic(req, res, url, staticRoot);
+    } catch (error) {
+      if (res.headersSent || res.destroyed) {
+        if (!res.destroyed) res.destroy();
+        return;
+      }
+      const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 500 ? error.status : 500;
+      if (status === 500) logger.error('GISRCORP HTTP error:', error.code || error.name);
+      if (status === 413) {
+        res.setHeader('Connection', 'close');
+        req.resume();
+      }
+      json(res, status, {
+        error: { code: status === 500 ? 'internal_error' : error.code, message: status === 500 ? 'La solicitud no pudo completarse.' : error.message }
+      });
+    }
+  });
+
+  let workerLoop;
+  let pruning;
+  let running;
+  if (runWorker) {
+    workerLoop = setInterval(() => {
+      if (running) return;
+      running = Promise.resolve().then(() => jobs.tick())
+        .catch(error => logger.error('GISRCORP worker error:', error.code || error.name))
+        .finally(() => { running = null; });
+    }, 500);
+    pruning = setInterval(() => {
+      try { auth.prune(); } catch (error) { logger.error('GISRCORP maintenance error:', error.code || error.name); }
+    }, 60_000);
+  }
+
+  async function close() {
+    clearInterval(workerLoop);
+    clearInterval(pruning);
+    try {
+      if (server.listening) await new Promise((accept, reject) => server.close(error => error ? reject(error) : accept()));
+    } finally {
+      try {
+        await jobs.close();
+        await running;
+      } finally {
+        db.close();
+      }
+    }
+  }
+
+  return { server, jobs, auth, payments, close };
+}

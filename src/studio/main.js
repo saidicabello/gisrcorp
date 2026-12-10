@@ -1,0 +1,812 @@
+import './style.css';
+import { localize, translate } from './i18n.js';
+import {
+  $, apiBase, credits, jobPath, paintIcon,
+  renderAdmin, renderAdminTools, renderJobs, renderPayments, renderPreview, renderWallet,
+} from './view.js';
+
+const authDialog = $('#auth-dialog');
+const generator = $('#generator-form');
+const dimensions = { '16:9': '1280 × 720', '9:16': '720 × 1280', '3:2': '1080 × 720', '2:3': '720 × 1080', '1:1': '960 × 960' };
+const pendingStates = new Set(['queued', 'processing', 'validating']);
+const views = ['studio', 'library', 'wallet', 'settings', 'admin'];
+const viewLabels = { studio: 'studio', library: 'library', wallet: 'credits', settings: 'settings', admin: 'admin' };
+
+function preference(name) {
+  try {
+    return localStorage.getItem(`gisr-studio-${name}`);
+  } catch {
+    return null;
+  }
+}
+
+function savePreference(name, value) {
+  try {
+    localStorage.setItem(`gisr-studio-${name}`, value);
+  } catch {
+    // Preferences are optional when browser storage is unavailable.
+  }
+}
+
+const state = {
+  language: preference('language') === 'en' ? 'en' : 'es',
+  theme: preference('theme') === 'light' ? 'light' : 'dark',
+  view: 'studio',
+  account: null,
+  scope: 0,
+  authMode: 'login',
+  quoteVersion: 0,
+  currentJobId: null,
+  pendingKeys: new Map(),
+};
+
+const t = (key) => translate(state.language, key);
+const isAdmin = () => state.account?.user.role === 'administrator';
+
+function makeError(status, code, message) {
+  return Object.assign(new Error(message), { status, code });
+}
+
+async function api(path, { method = 'GET', body, key } = {}) {
+  const headers = new Headers({ Accept: 'application/json' });
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  if (key) headers.set('Idempotency-Key', key);
+  let response;
+  try {
+    response = await fetch(apiBase + path, {
+      method, credentials: 'same-origin', headers, cache: 'no-store',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw makeError(0, 'network_error');
+  }
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    const error = data?.error;
+    throw makeError(response.status, error?.code, error?.message);
+  }
+  return data;
+}
+
+const errorLabels = {
+  network_error: 'connectionError',
+  unauthorized: 'unauthorized',
+  forbidden: 'forbidden',
+  rate_limited: 'rateLimit',
+  invalid_credentials: 'invalidCredentials',
+  mfa_required: 'invalidCredentials',
+  invalid_token: 'invalidToken',
+  invalid_email: 'invalidEmail',
+  invalid_password: 'invalidPassword',
+  email_registered: 'alreadyRegistered',
+  email_unverified: 'verifyEmail',
+  policy_required: 'policyNotice',
+  insufficient_credits: 'lowBalance',
+  invalid_status: 'invalidStatus',
+};
+
+function errorMessage(error) {
+  const label = errorLabels[error.code?.toLowerCase()];
+  if (label) return t(label);
+  if (state.language === 'es' && error.status >= 400 && error.status < 500 && error.message) return error.message;
+  if (error.status === 409) return t('conflict');
+  return t(error.status >= 400 && error.status < 500 ? 'invalidRequest' : 'genericError');
+}
+
+function notice(selector, message = '') {
+  const item = $(selector);
+  item.textContent = message;
+  item.hidden = !message;
+}
+
+function announce(key) {
+  notice('#app-error');
+  notice('#app-alert', t(key));
+}
+
+function showError(error, selector = '#app-error') {
+  if (selector === '#app-error') notice('#app-alert');
+  notice(selector, errorMessage(error));
+}
+
+function updateTheme() {
+  document.documentElement.dataset.theme = state.theme;
+  const theme = $('#theme-toggle');
+  theme.setAttribute('aria-label', t(state.theme === 'dark' ? 'lightTheme' : 'darkTheme'));
+  paintIcon(theme.querySelector('[data-icon]'), state.theme === 'dark' ? 'sun' : 'moon');
+}
+
+function render() {
+  const signedIn = Boolean(state.account);
+  $('#auth-open').hidden = signedIn;
+  $('#session-menu').hidden = !signedIn;
+  $('#account-email').textContent = state.account?.user.email ?? '';
+  $('#nav-admin').hidden = !isAdmin();
+  $('#breadcrumb-current').textContent = t(viewLabels[state.view]);
+  const latest = state.jobs?.[0];
+  const selected = state.jobs?.find((job) => job.id === state.currentJobId) ?? latest;
+  renderJobs(state.jobs, latest, signedIn, state.language);
+  const aspect = generator.elements.aspect.value;
+  renderPreview(selected, aspect, state.language);
+  renderWallet(state.account?.wallet, signedIn, state.language);
+  renderPayments(state.packages, state.payments, signedIn, state.language);
+  renderAdmin(isAdmin() ? state.overview : null, isAdmin() && !state.adminError, state.language);
+  renderAdminTools(isAdmin() ? state.moderation : null, isAdmin() ? state.adminPackages : null, state.language);
+  updateQuoteLabel(aspect);
+}
+
+function updateQuoteLabel(aspect = generator.elements.aspect.value) {
+  const quote = state.quote?.aspect === aspect ? state.quote : null;
+  $('#resolution').textContent = quote ? `${quote.width} × ${quote.height}` : dimensions[aspect];
+  $('#quote-value').textContent = quote ? credits(quote.credits, state.language) : '—';
+  notice('#quote-error', state.quoteError ? t('quoteError') : '');
+}
+
+function updateLocale() {
+  localize(state.language);
+  const languageButton = $('#language-toggle');
+  const english = state.language === 'en';
+  languageButton.textContent = english ? 'ES' : 'EN';
+  languageButton.lang = english ? 'es' : 'en';
+  languageButton.setAttribute('aria-label', english ? 'Cambiar a español' : 'Switch to English');
+  updateTheme();
+  configureAuth(false);
+  render();
+}
+
+let pollTimer;
+let refreshPromise;
+let adminRequest;
+
+function setAccount(account) {
+  if (state.account?.user.id !== account?.user.id) {
+    state.scope += 1;
+    state.jobs = undefined;
+    state.payments = undefined;
+    state.packages = undefined;
+    state.overview = undefined;
+    state.moderation = undefined;
+    state.adminPackages = undefined;
+    state.adminError = false;
+    state.currentJobId = null;
+    state.pendingKeys.clear();
+    clearTimeout(pollTimer);
+    refreshPromise = null;
+    adminRequest = null;
+    $('#session-menu').open = false;
+    notice('#privacy-reference');
+  }
+  state.account = account;
+  render();
+}
+
+async function restoreSession() {
+  const scope = state.scope;
+  try {
+    const account = await api('/account');
+    if (state.scope === scope) {
+      setAccount(account);
+      void refresh();
+      if (state.view === 'admin') void loadAdmin();
+    }
+  } catch (error) {
+    if (state.scope === scope && error.status !== 401) showError(error);
+  }
+}
+
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  if (state.jobs?.some((job) => pendingStates.has(job.status)) && !document.hidden) {
+    pollTimer = setTimeout(() => void refresh(), 2500);
+  }
+}
+
+function refresh() {
+  if (!state.account) return Promise.resolve();
+  if (refreshPromise) return refreshPromise;
+  const scope = state.scope;
+  const pending = Promise.all([api('/account'), api('/jobs')])
+    .then(([account, { jobs }]) => {
+      if (state.scope !== scope) return;
+      state.account = account;
+      state.jobs = jobs;
+      render();
+    })
+    .catch((error) => {
+      if (state.scope !== scope) return;
+      if (error.status === 401) {
+        setAccount(null);
+        routeTo('studio');
+      }
+      showError(error);
+    })
+    .finally(() => {
+      if (refreshPromise === pending) {
+        refreshPromise = null;
+        schedulePoll();
+      }
+    });
+  refreshPromise = pending;
+  return pending;
+}
+
+async function refreshAfterChange() {
+  const scope = state.scope;
+  await refreshPromise;
+  if (state.scope === scope) await refresh();
+}
+
+async function loadPayments() {
+  if (!state.account) return;
+  const scope = state.scope;
+  try {
+    const [{ packages }, { payments }] = await Promise.all([api('/packages'), api('/payments')]);
+    if (state.scope !== scope) return;
+    state.packages = packages;
+    state.payments = payments;
+    render();
+  } catch (error) {
+    if (state.scope === scope) showError(error);
+  }
+}
+
+function loadAdmin() {
+  if (!isAdmin() || adminRequest) return adminRequest;
+  const scope = state.scope;
+  const pending = Promise.all([api('/admin/overview'), api('/admin/moderation'), api('/packages')])
+    .then(([overview, moderation, { packages }]) => {
+      if (state.scope !== scope) return;
+      state.overview = overview;
+      state.moderation = moderation;
+      state.adminPackages = packages;
+      state.adminError = false;
+      render();
+    })
+    .catch((error) => {
+      if (state.scope !== scope) return;
+      state.adminError = true;
+      render();
+      showError(error);
+    })
+    .finally(() => {
+      if (adminRequest === pending) adminRequest = null;
+    });
+  adminRequest = pending;
+  return pending;
+}
+
+function routeTo(view, focus = true) {
+  if (!views.includes(view)) view = 'studio';
+  if (view === 'admin' && !isAdmin()) view = 'studio';
+  if (view === 'settings' && !state.account) view = 'studio';
+  const changed = state.view !== view;
+  state.view = view;
+  for (const name of views) {
+    $(`#view-${name}`).hidden = view !== name;
+    const link = $(`#nav-${name}`);
+    if (view === name) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (changed && view !== 'studio') $('#preview-video').pause();
+  render();
+  if (focus && changed) $(`#${view}-title`).focus({ preventScroll: false });
+  if (view === 'wallet') void loadPayments();
+  if (view === 'admin') void loadAdmin();
+}
+
+function activeHash() {
+  return location.hash.slice(1);
+}
+
+function navigate(view) {
+  if (activeHash() === view) routeTo(view);
+  else location.hash = view;
+}
+
+function updateCharacterCount() {
+  const field = $('#prompt');
+  $('#prompt-length').textContent = `${field.value.length} / ${field.maxLength}`;
+}
+
+async function quoteFor(aspect) {
+  const version = ++state.quoteVersion;
+  state.quoteError = false;
+  updateQuoteLabel(aspect);
+  try {
+    const quote = await api('/quote', { method: 'POST', body: { aspect, seconds: 5 } });
+    if (version === state.quoteVersion) {
+      state.quote = quote;
+      updateQuoteLabel();
+    }
+    return quote;
+  } catch (error) {
+    if (version === state.quoteVersion) {
+      state.quoteError = true;
+      updateQuoteLabel();
+    }
+    throw error;
+  }
+}
+
+function bookingKey(namespace, input) {
+  const signature = JSON.stringify(input);
+  const previous = state.pendingKeys.get(namespace);
+  if (previous?.signature === signature) return previous.key;
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  state.pendingKeys.set(namespace, { signature, key });
+  return key;
+}
+
+async function requestOnce(path, namespace, body) {
+  try {
+    const result = await api(path, { method: 'POST', body, key: bookingKey(namespace, body) });
+    state.pendingKeys.delete(namespace);
+    return result;
+  } catch (error) {
+    if (error.status >= 400 && error.status < 500 && error.status !== 429) state.pendingKeys.delete(namespace);
+    throw error;
+  }
+}
+
+function confirm(dialog, value) {
+  return new Promise((resolve) => {
+    dialog.returnValue = 'cancel';
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === value), { once: true });
+    dialog.showModal();
+  });
+}
+
+async function submitGeneration(event) {
+  event.preventDefault();
+  if (!state.account) {
+    openAuth();
+    return;
+  }
+  const form = new FormData(generator);
+  const prompt = form.get('prompt').trim();
+  if (prompt.length < 3) {
+    announce('shortPrompt');
+    $('#prompt').focus();
+    return;
+  }
+  const button = $('#generate');
+  const scope = state.scope;
+  const input = { prompt, aspect: form.get('aspect'), seconds: 5 };
+  if (form.get('seed') !== '') input.seed = Number(form.get('seed'));
+  button.disabled = true;
+  try {
+    const quote = await quoteFor(input.aspect);
+    if (state.scope !== scope) return;
+    if (quote.credits > state.account.wallet.available) {
+      announce('lowBalance');
+      return;
+    }
+    $('#generation-quote').textContent = [credits(quote.credits, state.language), quote.aspect, `${quote.seconds} s`].join(' · ');
+    if (!await confirm($('#generation-dialog'), 'generate') || state.scope !== scope) return;
+    notice('#app-alert', t('sending'));
+    const job = await requestOnce('/jobs', 'job', input);
+    if (state.scope !== scope) return;
+    state.currentJobId = job.id;
+    state.jobs = [job, ...(state.jobs ?? []).filter(({ id }) => id !== job.id)];
+    announce('jobCreated');
+    render();
+    await refreshAfterChange();
+    schedulePoll();
+  } catch (error) {
+    if (state.scope === scope) showError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+const authForm = $('#auth-form');
+
+function configureAuth(clearNotice = true) {
+  const mode = state.authMode;
+  const reset = mode === 'reset';
+  const request = mode === 'request';
+  const registration = mode === 'register';
+  const login = mode === 'login';
+  const email = $('#auth-email');
+  const password = $('#auth-password');
+  const title = reset || request ? 'forgotPassword' : mode;
+  const description = reset ? 'resetIntro' : request ? 'resetRequestIntro' : `${mode}Intro`;
+  const submit = reset ? 'savePassword' : request ? 'sendReset' : mode;
+  $('#auth-title').textContent = t(title);
+  $('#auth-description').textContent = t(description);
+  $('#auth-submit').textContent = t(submit);
+  $('#auth-mode-login').setAttribute('aria-pressed', String(login));
+  $('#auth-mode-register').setAttribute('aria-pressed', String(registration));
+  $('#auth-reset-open').hidden = !login;
+  $('#auth-mfa').hidden = !login;
+  $('#auth-totp').disabled = !login;
+  $('#policy-notice').hidden = !registration;
+  $('#auth-policy').required = registration;
+  email.closest('.field').hidden = reset;
+  email.required = !reset;
+  password.closest('.field').hidden = request;
+  password.required = !request;
+  password.minLength = reset || registration ? 12 : 0;
+  password.autocomplete = reset || registration ? 'new-password' : 'current-password';
+  authForm.querySelector('label[for="auth-password"]').textContent = t(reset ? 'newPassword' : 'password');
+  if (clearNotice) {
+    authForm.hidden = false;
+    $('#auth-verification').hidden = true;
+    notice('#auth-error');
+  }
+}
+
+function setAuthMode(mode) {
+  state.authMode = mode;
+  $('#auth-password').value = '';
+  $('#auth-totp').value = '';
+  $('#auth-policy').checked = false;
+  configureAuth();
+}
+
+function openAuth(mode = 'login') {
+  setAuthMode(mode);
+  if (!authDialog.open) authDialog.showModal();
+  $(mode === 'reset' ? '#auth-password' : '#auth-email').focus();
+}
+
+function showVerification(path) {
+  authForm.hidden = true;
+  $('#auth-verification').hidden = false;
+  const link = $('#verification-link');
+  link.hidden = true;
+  link.removeAttribute('href');
+  if (typeof path === 'string') {
+    const url = new URL(path, location.origin);
+    if (url.origin === location.origin && url.pathname === '/studio/' && url.searchParams.has('verify')) {
+      link.href = url.pathname + url.search;
+      link.hidden = false;
+      link.focus();
+    }
+  }
+  if (link.hidden) $('#auth-verification-back').focus();
+}
+
+async function acceptSession(data, message) {
+  // The auth response establishes the cookie. The account endpoint provides the wallet.
+  const account = await api('/account');
+  if (account.user.id !== data.user.id) throw makeError(401, 'unauthorized');
+  setAccount(account);
+  authDialog.close();
+  announce(message);
+  await refresh();
+  if (activeHash() === 'admin' && isAdmin()) routeTo('admin');
+  if (activeHash() === 'settings') routeTo('settings');
+  if (state.view === 'wallet') void loadPayments();
+}
+
+async function verifyEmail(token) {
+  if (!token) return;
+  if (authDialog.open) authDialog.close();
+  announce('verifying');
+  try {
+    const session = await api('/auth/verify', { method: 'POST', body: { token } });
+    await acceptSession(session, 'verified');
+  } catch (error) {
+    showError(error);
+  }
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  const mode = state.authMode;
+  const email = $('#auth-email').value.trim();
+  const password = $('#auth-password').value;
+  const totp = $('#auth-totp').value.trim();
+  const submit = $('#auth-submit');
+  const resetToken = state.resetToken;
+  submit.disabled = true;
+  notice('#auth-error');
+  try {
+    if (mode === 'register') {
+      const data = await api('/auth/register', {
+        method: 'POST', body: { email, password, acceptedPolicy: $('#auth-policy').checked },
+      });
+      $('#auth-password').value = '';
+      showVerification(data.verificationPath);
+    } else if (mode === 'request') {
+      await api('/auth/reset/request', { method: 'POST', body: { email } });
+      authDialog.close();
+      announce('resetRequested');
+    } else if (mode === 'reset' && resetToken) {
+      await api('/auth/reset', { method: 'POST', body: { token: resetToken, password } });
+      state.resetToken = null;
+      setAccount(null);
+      openAuth();
+      announce('resetDone');
+    } else if (mode === 'login') {
+      const data = await api('/auth/login', { method: 'POST', body: { email, password, ...(totp && { totp }) } });
+      await acceptSession(data, 'signedIn');
+    }
+  } catch (error) {
+    if (mode === 'login' && error.code === 'email_unverified') {
+      try {
+        const data = await api('/auth/verify/resend', { method: 'POST', body: { email, password } });
+        $('#auth-password').value = '';
+        showVerification(data.verificationPath);
+      } catch (resendError) {
+        showError(resendError, '#auth-error');
+      }
+      return;
+    }
+    if (error.code === 'mfa_required') {
+      $('#auth-mfa').open = true;
+      $('#auth-totp').focus();
+    }
+    showError(error, '#auth-error');
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function logOut() {
+  const button = $('#logout');
+  button.disabled = true;
+  try {
+    await api('/auth/logout', { method: 'POST', body: {} });
+    setAccount(null);
+    authForm.reset();
+    generator.reset();
+    updateCharacterCount();
+    navigate('studio');
+    render();
+    announce('signedOut');
+    $('#auth-open').focus();
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function handleAction(event) {
+  const button = event.target.closest('button[data-action]');
+  if (!button || button.disabled || !state.account) return;
+  const { action, id } = button.dataset;
+  if (action === 'play') {
+    state.currentJobId = id;
+    if (activeHash() !== 'studio') history.pushState(null, '', '#studio');
+    routeTo('studio', false);
+    render();
+    const player = $('#preview-video');
+    player.focus();
+    void player.play().catch(() => {});
+    return;
+  }
+  if (action === 'report') {
+    const dialog = $('#report-dialog');
+    dialog.dataset.id = id;
+    $('#report-form').reset();
+    notice('#report-error');
+    dialog.showModal();
+    return;
+  }
+  if (isAdmin() && ['reject-job', 'close-report', 'edit-price'].includes(action)) {
+    openOperation(action, id);
+    return;
+  }
+  button.disabled = true;
+  try {
+    if (action === 'cancel') {
+      await api(`${jobPath(id)}/cancel`, { method: 'POST', body: {} });
+      announce('jobCancelled');
+      await refreshAfterChange();
+    } else if (action === 'delete' && await confirm($('#delete-dialog'), 'delete')) {
+      await api(jobPath(id), { method: 'DELETE' });
+      announce('videoDeleted');
+      await refreshAfterChange();
+    } else if (action === 'order') {
+      await requestOnce('/payments', `package:${id}`, { packageId: id });
+      announce('paymentCreated');
+      await loadPayments();
+    } else if (action === 'approve') {
+      await api(`/payments/${encodeURIComponent(id)}/simulate`, { method: 'POST', body: {} });
+      announce('paymentApproved');
+      await Promise.all([refreshAfterChange(), loadPayments()]);
+    }
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function openOperation(action, id) {
+  if (action === 'edit-price') {
+    const item = state.adminPackages.find((entry) => entry.id === id);
+    if (!item) return;
+    const dialog = $('#pricing-dialog');
+    dialog.dataset.id = id;
+    $('#pricing-form').reset();
+    $('#pricing-credits').value = item.credits;
+    $('#pricing-amount').value = item.amountMinor;
+    notice('#pricing-error');
+    dialog.showModal();
+    return;
+  }
+  const dialog = $('#moderation-dialog');
+  const reviewJob = action === 'reject-job';
+  dialog.dataset.id = id;
+  dialog.dataset.kind = reviewJob ? 'jobs' : 'reports';
+  $('#moderation-title').textContent = t(reviewJob ? 'rejectJob' : 'closeReport');
+  $('#moderation-form').reset();
+  notice('#moderation-error');
+  dialog.showModal();
+}
+
+async function submitOperation(event) {
+  event.preventDefault();
+  const pricing = event.currentTarget.id === 'pricing-form';
+  const name = pricing ? 'pricing' : 'moderation';
+  const dialog = $(`#${name}-dialog`);
+  const button = $(`#${name}-submit`);
+  const id = encodeURIComponent(dialog.dataset.id);
+  const reason = $(`#${name}-reason`).value.trim();
+  button.disabled = true;
+  try {
+    if (pricing) {
+      const body = { reason, credits: $('#pricing-credits').valueAsNumber, amountMinor: $('#pricing-amount').valueAsNumber };
+      await api(`/admin/packages/${id}`, { method: 'PATCH', body });
+      announce('priceSaved');
+    } else {
+      const kind = dialog.dataset.kind;
+      const body = kind === 'jobs' ? { decision: 'reject', reason } : { reason };
+      await api(`/admin/moderation/${kind}/${id}`, { method: 'POST', body });
+      announce('decisionSaved');
+    }
+    dialog.close();
+    await loadAdmin();
+  } catch (error) {
+    showError(error, `#${name}-error`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function revokeSessions() {
+  const button = $('#revoke-sessions');
+  button.disabled = true;
+  try {
+    await api('/auth/revoke', { method: 'POST' });
+    announce('sessionsRevoked');
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function submitPrivacy(event) {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  const scope = state.scope;
+  try {
+    const body = { action: $('#privacy-action').value };
+    const { request } = await api('/privacy/requests', { method: 'POST', body });
+    if (state.scope === scope) notice('#privacy-reference', `${t('privacyReference')} · ${request.id}`);
+  } catch (error) {
+    if (state.scope === scope) showError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function submitReport(event) {
+  event.preventDefault();
+  const dialog = $('#report-dialog');
+  const button = $('#report-submit');
+  button.disabled = true;
+  try {
+    await api(`${jobPath(dialog.dataset.id)}/report`, { method: 'POST', body: { reason: $('#report-reason').value.trim() } });
+    dialog.close();
+    announce('reportSent');
+  } catch (error) {
+    showError(error, '#report-error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function bindEvents() {
+  $('#theme-toggle').addEventListener('click', () => {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    savePreference('theme', state.theme);
+    updateTheme();
+  });
+  $('#language-toggle').addEventListener('click', () => {
+    state.language = state.language === 'es' ? 'en' : 'es';
+    savePreference('language', state.language);
+    notice('#app-alert');
+    notice('#app-error');
+    notice('#auth-error');
+    updateLocale();
+  });
+  $('#auth-open').addEventListener('click', () => openAuth());
+  $('#auth-close').addEventListener('click', () => authDialog.close());
+  $('#auth-mode-login').addEventListener('click', () => setAuthMode('login'));
+  $('#auth-mode-register').addEventListener('click', () => setAuthMode('register'));
+  $('#auth-reset-open').addEventListener('click', () => openAuth('request'));
+  $('#auth-verification-back').addEventListener('click', () => openAuth());
+  $('#verification-link').addEventListener('click', (event) => {
+    event.preventDefault();
+    void verifyEmail(new URL(event.currentTarget.href).searchParams.get('verify'));
+  });
+  authDialog.addEventListener('close', () => {
+    $('#auth-password').value = '';
+    $('#auth-totp').value = '';
+    $('#verification-link').removeAttribute('href');
+  });
+  authForm.addEventListener('submit', submitAuth);
+  $('#logout').addEventListener('click', logOut);
+  $('#nav-settings').addEventListener('click', () => { $('#session-menu').open = false; });
+  $('#revoke-sessions').addEventListener('click', revokeSessions);
+  $('#privacy-form').addEventListener('submit', submitPrivacy);
+  generator.addEventListener('submit', submitGeneration);
+  generator.addEventListener('change', (event) => {
+    if (event.target.name !== 'aspect') return;
+    render();
+    void quoteFor(generator.elements.aspect.value).catch(() => {});
+  });
+  $('#prompt').addEventListener('input', updateCharacterCount);
+  $('#use-example').addEventListener('click', () => {
+    $('#prompt').value = t('example');
+    updateCharacterCount();
+    $('#prompt').focus();
+  });
+  $('#preview-video').addEventListener('error', (event) => {
+    if (event.currentTarget.getAttribute('src')) notice('#app-error', t('mediaError'));
+  });
+  $('#main-content').addEventListener('click', handleAction);
+  $('#report-form').addEventListener('submit', submitReport);
+  $('#report-close').addEventListener('click', () => $('#report-dialog').close());
+  for (const name of ['moderation', 'pricing']) {
+    $(`#${name}-form`).addEventListener('submit', submitOperation);
+    $(`#${name}-close`).addEventListener('click', () => $(`#${name}-dialog`).close());
+  }
+  window.addEventListener('hashchange', () => {
+    if (activeHash() !== 'main-content') routeTo(activeHash());
+  });
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(pollTimer);
+    if (!document.hidden) void refresh();
+  });
+}
+
+function start() {
+  for (const node of document.querySelectorAll('[data-icon]')) paintIcon(node);
+  bindEvents();
+  updateLocale();
+  routeTo(activeHash(), false);
+  void quoteFor(generator.elements.aspect.value).catch(() => {});
+
+  const url = new URL(location.href);
+  const verify = url.searchParams.get('verify');
+  const reset = url.searchParams.get('reset');
+  if (verify || reset) {
+    url.searchParams.delete('verify');
+    url.searchParams.delete('reset');
+    history.replaceState(null, '', url);
+  }
+  if (verify) {
+    void verifyEmail(verify);
+  } else {
+    void restoreSession().then(() => {
+      if (activeHash() === 'admin' && isAdmin()) routeTo('admin', false);
+      if (activeHash() === 'settings' && state.account) routeTo('settings', false);
+      if (state.view === 'wallet') void loadPayments();
+    });
+    if (reset) {
+      state.resetToken = reset;
+      openAuth('reset');
+    }
+  }
+}
+
+start();

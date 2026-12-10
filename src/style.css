@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 .gallery-preview {
   --preview-hue: 175;
@@ -14,11 +16,11 @@
 }
 
 body {
-  font-family: 'Inter', system_ui, sans-serif;
+  font-family: 'Inter Variable', system-ui, sans-serif;
 }
 
 .heading-font {
-  font-family: 'Space Grotesk', 'Inter', system_ui, sans-serif;
+  font-family: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
   font-weight: 600;
   letter-spacing: -3.2px;
   line-height: 0.96;
@@ -103,7 +105,7 @@ body {
 }
 
 .orb {
-  position: absolute;
+  position: fixed;
   border-radius: 9999px;
   filter: blur(140px);
   opacity: 0.6;
@@ -306,31 +308,13 @@ body {
 }
 
 :root {
-  --sfw-left: 133px;
-  --sfw-right: 983px;
-
-  --sfw-letters-start: 150px;
-  --sfw-letters-gap: 250px;
-
-  --franjas-base-y: -2400px;
-  --franjas-base-x: -50px;
-  --franjas-y: 0px;
-  --franjas-x: 50px;
-
-  --hero-base-y: 0px;
-  --hero-base-x: 0px;
-  --hero-y: 20px;
-  --hero-x: 100px;
-
-  /* Escala general de toda la sección de franjas (verticales + horizontal + botón).
-     Ajusta este valor para agrandar o achicar todo proporcionalmente. */
-  --franjas-scale: 1;
+  --sfw-letters-start: 13%;
+  --sfw-letters-gap: 29%;
 }
 
 .sfw-horizontal-container {
-  margin-left: var(--sfw-left);
-  width: calc(var(--sfw-right) - var(--sfw-left));
-  max-width: 100%;
+  margin-inline: auto;
+  width: min(100%, 1080px);
   box-sizing: border-box;
 
   overflow: hidden;
@@ -466,47 +450,60 @@ body {
 
 
 /* NSFW letters positions (4 letters) - tuned specifically */
-.letters-nsfw .sfw-letter:nth-child(1) { left: calc(var(--sfw-letters-start) + 0px);   } /* N */
-.letters-nsfw .sfw-letter:nth-child(2) { left: calc(var(--sfw-letters-start) + 160px); } /* S */
-.letters-nsfw .sfw-letter:nth-child(3) { left: calc(var(--sfw-letters-start) + 320px); } /* F */
-.letters-nsfw .sfw-letter:nth-child(4) { left: calc(var(--sfw-letters-start) + 480px); } /* W */
+.letters-nsfw .sfw-letter:nth-child(1) { left: 9%; }
+.letters-nsfw .sfw-letter:nth-child(2) { left: 32%; }
+.letters-nsfw .sfw-letter:nth-child(3) { left: 55%; }
+.letters-nsfw .sfw-letter:nth-child(4) { left: 78%; }
 
 .franjas-section {
   position: relative;
-  transform: translate(
-    calc(var(--franjas-base-x) + var(--franjas-x)),
-    calc(var(--franjas-base-y) + var(--franjas-y))
-  ) scale(var(--franjas-scale));
-  transform-origin: top left;
-  will-change: transform;
+  min-width: 0;
 }
 
 .hero-content {
-  transform: translate(
-    calc(var(--hero-base-x) + var(--hero-x)),
-    calc(var(--hero-base-y) + var(--hero-y))
-  );
-  will-change: transform;
   position: relative;
   z-index: 10;
 }
 
-
-
-
 .vertical-carousels-container {
-  height: 620px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.5rem, 1.6vw, 1.5rem);
+  margin-inline: auto;
 }
 
 .vertical-carousel {
-  position: absolute;
-  width: 250px;
+  min-width: 0;
 }
 
+.vertical-carousel :is(.neon-paisajes, .neon-anime, .neon-realismo) {
+  font-size: clamp(.58rem, 1.6vw, .75rem);
+  letter-spacing: .07em;
+  overflow-wrap: anywhere;
+}
 
-.carousel-paisajes  { left: 228px; }
-.carousel-anime     { left: 528px; }
-.carousel-realismo  { left: 828px; }
+@media (min-width: 1200px) {
+  #main-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    max-width: 1480px;
+    margin-inline: auto;
+  }
+
+  #main-content > :first-child, #generator-section { grid-column: 1 / -1; }
+  #hero { grid-area: 2 / 2; min-width: 0; }
+  .franjas-section { grid-area: 2 / 1; align-self: center; }
+}
+
+@media (max-width: 767px) {
+  :is(.vertical-image-carousel, .anime-image-carousel, .realismo-image-carousel) {
+    height: clamp(13rem, 62vw, 30rem);
+  }
+}
+
+#generator-section { scroll-margin-top: 5rem; }
+#generator-section :is(input, select, textarea) { min-width: 0; }
+#generator-section :is(#model-category-tabs, #output-format-tabs) { flex-wrap: wrap; }
 
 @keyframes horizontal-scroll {
   0% { transform: translateX(0); }

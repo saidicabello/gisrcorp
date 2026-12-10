@@ -1,0 +1,345 @@
+import { translate } from './i18n.js';
+
+export const $ = (selector) => document.querySelector(selector);
+export const apiBase = '/api/v1';
+export const jobPath = (id) => `/jobs/${encodeURIComponent(id)}`;
+
+const iconPaths = {
+  create: 'M12 2l1.9 5.2L19 9l-5.1 1.8L12 16l-1.9-5.2L5 9l5.1-1.8L12 2ZM5 14l1 2.8L9 18l-3 1.2L5 22l-1-2.8L1 18l3-1.2L5 14Zm13 0 1.1 2.9L22 18l-2.9 1.1L18 22l-1.1-2.9L14 18l2.9-1.1L18 14Z',
+  library: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 10h18',
+  wallet: 'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h13a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V7m18 7h-5m1 0h.01',
+  admin: 'M12 22s7-3 7-9V6l-7-3-7 3v7c0 6 7 9 7 9Zm-3-9 2 2 4-5',
+  shield: 'M12 22s7-3 7-9V6l-7-3-7 3v7c0 6 7 9 7 9Zm-3-9 2 2 4-5',
+  back: 'M20 12H4m6-6-6 6 6 6',
+  sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5 M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
+  moon: 'M20.9 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z',
+  user: 'M20 21a8 8 0 0 0-16 0m12-13a4 4 0 1 0-8 0 4 4 0 0 0 8 0Z',
+  screen: 'M3 5h18v14H3z M10 9l5 3-5 3V9Z',
+  close: 'm6 6 12 12M6 18 18 6',
+};
+
+export function paintIcon(container, name = container.dataset.icon) {
+  if (!iconPaths[name]) return;
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(namespace, 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('fill', 'none');
+  icon.setAttribute('stroke', 'currentColor');
+  icon.setAttribute('stroke-width', '1.6');
+  icon.setAttribute('stroke-linecap', 'round');
+  icon.setAttribute('stroke-linejoin', 'round');
+  icon.setAttribute('focusable', 'false');
+  const path = document.createElementNS(namespace, 'path');
+  path.setAttribute('d', iconPaths[name]);
+  icon.append(path);
+  container.replaceChildren(icon);
+}
+
+function element(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (value != null) node.textContent = value;
+  return node;
+}
+
+function action(label, name, id) {
+  const node = element('button', 'button button-secondary button-small', label);
+  node.type = 'button';
+  node.dataset.action = name;
+  node.dataset.id = id;
+  return node;
+}
+
+const areaSignatures = new WeakMap();
+
+function fillSection(selector, signature, create, language) {
+  const container = $(selector);
+  const key = JSON.stringify([language, signature]);
+  if (areaSignatures.get(container) === key) return;
+  const { action: activeAction, id: activeId } = document.activeElement?.dataset ?? {};
+  const focusInside = container.contains(document.activeElement);
+  container.replaceChildren(create());
+  areaSignatures.set(container, key);
+  if (focusInside && activeAction) {
+    const target = [...container.querySelectorAll('[data-action]')].find((node) =>
+      node.dataset.action === activeAction && node.dataset.id === activeId);
+    target?.focus({ preventScroll: true });
+  }
+}
+
+function blank(text) {
+  return element('p', 'empty-state', text);
+}
+
+function statusName({ status, resultAvailable }) {
+  return status === 'completed' && !resultAvailable ? 'deleted' : status;
+}
+
+export function credits(amount, language) {
+  const value = new Intl.NumberFormat(language).format(amount);
+  return `${value} ${translate(language, amount === 1 ? 'creditUnit' : 'creditUnits')}`;
+}
+
+export function price(minor, currency, language) {
+  return new Intl.NumberFormat(language === 'es' ? 'es-PE' : 'en', { style: 'currency', currency }).format(minor / 100);
+}
+
+function dateLabel(input, language) {
+  if (!input) return '';
+  const date = new Date(input);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function jobRow(job, language, compact) {
+  const t = (key) => translate(language, key);
+  const row = element('li', 'job-row');
+  const heading = element('div', 'job-main');
+  const title = element('strong', 'job-prompt', job.prompt);
+  const meta = element('p', 'job-meta', [job.aspect, `${job.seconds} s`, dateLabel(job.createdAt, language)].filter(Boolean).join(' · '));
+  heading.append(title, meta);
+  const right = element('div', 'job-aside');
+  const status = statusName(job);
+  const badge = element('span', 'status-chip', t(status));
+  badge.dataset.status = status;
+  right.append(badge);
+  if (!compact) {
+    const actions = element('div', 'job-actions');
+    if (job.resultAvailable) {
+      actions.append(action(t('play'), 'play', job.id));
+      const download = element('a', 'button button-secondary button-small', t('download'));
+      download.href = `${apiBase}${jobPath(job.id)}/media?download=1`;
+      actions.append(download, action(t('deleteVideo'), 'delete', job.id));
+    }
+    if (job.status === 'queued') actions.append(action(t('cancel'), 'cancel', job.id));
+    if (['completed', 'failed', 'rejected', 'in_review'].includes(job.status)) {
+      actions.append(action(t('reportJob'), 'report', job.id));
+    }
+    right.append(actions);
+  }
+  row.append(heading, right);
+  return row;
+}
+
+function jobList(jobs, language, compact) {
+  const list = element('ul', 'job-list');
+  for (const job of jobs) list.append(jobRow(job, language, compact));
+  return list;
+}
+
+export function renderJobs(jobs, latest, signedIn, language) {
+  const t = (key) => translate(language, key);
+  const empty = !signedIn ? 'libraryLogin' : jobs === undefined ? 'loadingJobs' : 'noJobs';
+  fillSection('#latest-job', [latest, empty], () => {
+    return latest ? jobList([latest], language, true) : blank(t(empty));
+  }, language);
+  fillSection('#library-jobs', [jobs, empty], () => {
+    return jobs?.length ? jobList(jobs, language, false) : blank(t(empty));
+  }, language);
+}
+
+function ledgerList(entries, language) {
+  const t = (key) => translate(language, key);
+  const list = element('ul', 'ledger-list');
+  for (const entry of entries) {
+    const row = element('li', 'ledger-row');
+    const info = element('div');
+    info.append(element('strong', '', t(entry.kind)), element('p', 'job-meta', dateLabel(entry.createdAt, language)));
+    const numbers = element('div', 'ledger-values');
+    const formatDelta = new Intl.NumberFormat(language, { signDisplay: 'exceptZero' });
+    numbers.append(element('strong', '', `${t('available')} ${formatDelta.format(entry.availableDelta)}`));
+    if (entry.reservedDelta) {
+      numbers.append(element('span', 'job-meta', `${t('reserved')} ${formatDelta.format(entry.reservedDelta)}`));
+    }
+    row.append(info, numbers);
+    list.append(row);
+  }
+  return list;
+}
+
+export function renderWallet(wallet, signedIn, language) {
+  const t = (key) => translate(language, key);
+  const format = new Intl.NumberFormat(language);
+  $('#header-balance').textContent = wallet ? credits(wallet.available, language) : '—';
+  $('#wallet-available').textContent = wallet ? format.format(wallet.available) : '—';
+  $('#wallet-reserved').textContent = wallet ? format.format(wallet.reserved) : '—';
+  fillSection('#wallet-ledger', [wallet?.ledger, signedIn], () => {
+    if (wallet?.ledger?.length) return ledgerList(wallet.ledger, language);
+    return blank(t(signedIn ? 'noMovements' : 'walletLogin'));
+  }, language);
+}
+
+function packageCards(packages, language) {
+  const t = (key) => translate(language, key);
+  const fragment = document.createDocumentFragment();
+  for (const item of packages) {
+    const card = element('article', 'panel package-card');
+    card.append(
+      element('h3', '', credits(item.credits, language)),
+      element('p', '', price(item.amountMinor, item.currency, language)),
+      action(t('createDemoOrder'), 'order', item.id),
+    );
+    fragment.append(card);
+  }
+  return fragment;
+}
+
+function paymentList(payments, language) {
+  const t = (key) => translate(language, key);
+  const list = element('ul', 'job-list payment-list');
+  for (const payment of payments) {
+    const row = element('li', 'job-row');
+    const label = element('div', 'job-main');
+    label.append(
+      element('strong', '', `${credits(payment.credits, language)} · ${price(payment.amountMinor, payment.currency, language)}`),
+      element('p', 'job-meta', dateLabel(payment.createdAt, language)),
+    );
+    const right = element('div', 'job-aside');
+    const status = element('span', 'status-chip', t(payment.status));
+    status.dataset.status = payment.status;
+    right.append(status);
+    if (payment.status === 'pending') right.append(action(t('approveDemoOrder'), 'approve', payment.id));
+    row.append(label, right);
+    list.append(row);
+  }
+  return list;
+}
+
+export function renderPayments(packages, payments, signedIn, language) {
+  const section = $('#wallet-payments');
+  section.hidden = !signedIn || !packages?.length;
+  if (section.hidden) {
+    // Clear payment data immediately when the session changes.
+    fillSection('#credit-packages', null, () => document.createDocumentFragment(), language);
+    fillSection('#payment-orders', null, () => document.createDocumentFragment(), language);
+    return;
+  }
+  fillSection('#credit-packages', packages, () => packageCards(packages, language), language);
+  fillSection('#payment-orders', payments, () => {
+    return payments?.length ? paymentList(payments, language) : blank(translate(language, 'noPayments'));
+  }, language);
+}
+
+export function renderPreview(job, selectedAspect, language) {
+  const t = (key) => translate(language, key);
+  const video = $('#preview-video');
+  const download = $('#download-video');
+  const badge = $('#preview-status');
+  const progress = $('#preview-progress');
+  const status = job ? statusName(job) : 'ready';
+  const media = job?.resultAvailable ? `${apiBase}${jobPath(job.id)}/media` : null;
+  const titles = {
+    queued: 'queuedDetail',
+    processing: 'processingDetail',
+    validating: 'processingDetail',
+    failed: 'failedDetail',
+    in_review: 'in_reviewDetail',
+    rejected: 'rejectedDetail',
+    deleted: 'deleteIntro',
+  };
+  $('#viewfinder').dataset.aspect = job?.aspect ?? selectedAspect;
+  badge.textContent = t(status);
+  badge.dataset.status = status;
+  $('#empty-preview').hidden = Boolean(media);
+  $('#empty-preview-title').textContent = t(job ? status : 'previewEmpty');
+  $('#empty-preview-detail').textContent = t(titles[status] ?? (job ? '' : 'previewEmptyDetail'));
+  progress.hidden = !['processing', 'validating'].includes(status);
+  progress.value = job?.progress ?? 0;
+  video.hidden = !media;
+  download.hidden = !media;
+  if (media && video.getAttribute('src') !== media) {
+    video.src = media;
+    download.href = `${media}?download=1`;
+  }
+  if (!media && video.hasAttribute('src')) {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    download.removeAttribute('href');
+  }
+}
+
+export function renderAdmin(overview, loading, language) {
+  const t = (key) => translate(language, key);
+  fillSection('#admin-metrics', [overview, loading], () => {
+    if (!overview) return blank(loading ? t('adminLoading') : t('forbidden'));
+    const { jobs, wallets, payments } = overview;
+    const number = (value) => typeof value === 'number' ? new Intl.NumberFormat(language).format(value) : '—';
+    const approvedAmount = payments?.currency && typeof payments.totalApprovedMinor === 'number'
+      ? price(payments.totalApprovedMinor, payments.currency, language)
+      : '—';
+    const groups = [
+      ['jobsGroup', [
+        ['queued', number(jobs?.queued ?? jobs?.statusCounts?.queued)],
+        ['processing', number(jobs?.processing ?? jobs?.statusCounts?.processing)],
+        ['completed', number(jobs?.completed ?? jobs?.statusCounts?.completed)],
+        ['failed', number(jobs?.failed ?? jobs?.statusCounts?.failed)],
+        ['generatedSeconds', number(jobs?.generatedSeconds)],
+      ]],
+      ['walletGroup', [
+        ['available', number(wallets?.available ?? jobs?.availableCredits)],
+        ['reserved', number(wallets?.reserved ?? jobs?.reservedCredits)],
+        ['privacyRequests', number(overview.privacyRequests?.open)],
+      ]],
+      ['paymentsGroup', [
+        ['total', number(payments?.orders)],
+        ['approved', number(payments?.approved)],
+        ['pending', number(payments?.pending)],
+        ['sold', number(payments?.creditsSold)],
+        ['approvedAmount', approvedAmount],
+      ]],
+    ];
+    const fragment = document.createDocumentFragment();
+    for (const [heading, metrics] of groups) {
+      const panel = element('section', 'panel list-panel admin-metrics');
+      const list = element('dl');
+      panel.append(element('h2', '', t(heading)), list);
+      for (const [label, value] of metrics) {
+        const row = element('div', 'ledger-row');
+        row.append(element('dt', '', t(label)), element('dd', '', value));
+        list.append(row);
+      }
+      fragment.append(panel);
+    }
+    return fragment;
+  }, language);
+}
+
+export function renderAdminTools(moderation, packages, language) {
+  const t = (key) => translate(language, key);
+  const fillReview = (selector, items, config) => fillSection(selector, items, () => {
+    if (!items?.length) return blank(t(config.empty));
+    const list = element('ul', 'job-list');
+    for (const item of items) {
+      const row = element('li', 'job-row moderation-row');
+      const info = element('div', 'job-main');
+      info.append(element('strong', 'job-prompt', config.label(item)));
+      info.append(element('p', 'job-meta', dateLabel(item.createdAt, language)));
+      row.append(info);
+      if (config.allow(item)) row.append(action(t(config.title), config.action, item.id));
+      else row.append(element('span', 'status-chip', t('reportClosed')));
+      list.append(row);
+    }
+    return list;
+  }, language);
+  fillReview('#review-jobs', moderation?.pending, {
+    empty: 'reviewEmpty', title: 'rejectJob', action: 'reject-job',
+    label: (item) => item.prompt, allow: () => true,
+  });
+  fillReview('#admin-reports', moderation?.reports, {
+    empty: 'reportsEmpty', title: 'closeReport', action: 'close-report',
+    label: (item) => item.reason, allow: (item) => item.status === 'open',
+  });
+  fillSection('#admin-packages', packages, () => {
+    const list = element('ul', 'job-list');
+    for (const item of packages ?? []) {
+      const row = element('li', 'job-row');
+      row.append(
+        element('strong', 'job-main', `${credits(item.credits, language)} · ${price(item.amountMinor, item.currency, language)}`),
+        action(t('editPackage'), 'edit-price', item.id),
+      );
+      list.append(row);
+    }
+    return list;
+  }, language);
+}

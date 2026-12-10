@@ -1,0 +1,75 @@
+# API de GISRCORP
+
+La API local utiliza el prefijo `/api/v1` y comparte origen con el estudio. Las fechas de negocio usan ISO 8601 en UTC. Los importes son enteros en céntimos de sol (`amountMinor`, `currency: "PEN"`). Los créditos también son enteros.
+
+Las operaciones de escritura con cuerpo esperan `Content-Type: application/json`. En el navegador, las operaciones privadas usan una cookie `HttpOnly` con `SameSite=Strict`. El servidor valida el origen en las escrituras. Cuando el operador define un `APP_ORIGIN` HTTPS, la cookie también utiliza `Secure`. Los errores incluyen un código y un mensaje para el usuario.
+
+```json
+{
+  "error": {
+    "code": "auth_required",
+    "message": "Inicia sesión para continuar."
+  }
+}
+```
+
+## Sesión y cuenta
+
+| Método y ruta | Acceso | Entrada y respuesta |
+| --- | --- | --- |
+| `GET /health` | Público | `{status, mode}`. Estado de la API local. |
+| `POST /auth/register` | Público | Recibe `email`, `password` y `acceptedPolicy: true`. Devuelve `201` y `{email, verificationPath}`. La URL es una función de la demo. |
+| `POST /auth/verify` | Token de verificación | Recibe `token`. Devuelve `{user}`, establece la sesión y acredita 10 créditos promocionales una vez. |
+| `POST /auth/verify/resend` | Contraseña válida de cuenta pendiente | Recibe `email` y `password`. Reemplaza el enlace de verificación local y devuelve `{email, verificationPath}`. |
+| `POST /auth/login` | Público | Recibe `email` y `password`. Requiere `totp` para administradores. Devuelve `{user}` y establece la sesión. |
+| `POST /auth/logout` | Sesión opcional | Revoca la sesión actual y devuelve `{signedOut: true}`. |
+| `POST /auth/revoke` | Sesión | Revoca las demás sesiones y devuelve `{revoked: true}`. |
+| `POST /auth/reset/request` | Público | Recibe `email`. Devuelve `202` con `{accepted: true}`. El mensaje se escribe en la bandeja privada local de una cuenta verificada. |
+| `POST /auth/reset` | Token de recuperación | Recibe `token` y `password`. Devuelve `{reset: true}` y revoca sesiones previas. |
+| `GET /account` | Sesión | Devuelve `{user, wallet}` de la cuenta autenticada. |
+| `POST /privacy/requests` | Sesión | Recibe `action` con `access`, `correct` o `delete`. Devuelve `201` y `{request}` abierta para revisión. |
+
+`user` incluye `id`, `email`, `verified` y `role` (`customer` o `administrator`). `wallet` incluye `available`, `reserved`, `purchased`, `promotional`, `consumed`, `refunded` y los últimos 100 movimientos en `ledger`. Los movimientos muestran su clase, referencia, importes de crédito, saldos posteriores y fecha. La contraseña tiene de 12 a 128 caracteres y ambos tipos de enlace caducan a los 45 minutos.
+
+## Video y biblioteca
+
+| Método y ruta | Acceso | Resultado |
+| --- | --- | --- |
+| `GET /config` | Público | Proporciones, duraciones, FPS, moneda, precio por segundo y modo de procesamiento. |
+| `POST /quote` | Público | Recibe `aspect` y `seconds`. Devuelve `aspect`, `seconds`, dimensiones, FPS, créditos, importe y versión de precio. |
+| `POST /jobs` | Sesión | Crea una solicitud y devuelve `201` con el trabajo. Requiere `Idempotency-Key` de 8 a 128 caracteres. |
+| `GET /jobs` | Sesión | Devuelve `{jobs}` con hasta 100 trabajos recientes de la cuenta. |
+| `GET /jobs/{id}` | Propietario del trabajo | Consulta estado, progreso y disponibilidad del archivo. |
+| `POST /jobs/{id}/cancel` | Propietario del trabajo | Cancela trabajos en cola y devuelve la reserva de créditos. |
+| `GET /jobs/{id}/media` | Propietario del trabajo | Entrega el MP4 privado. Acepta `Range` y `HEAD`. Con `?download=1` lo entrega como adjunto. |
+| `DELETE /jobs/{id}` | Propietario del trabajo | Retira el resultado completado y lo programa para eliminación física. Conserva la trazabilidad financiera. |
+| `POST /jobs/{id}/report` | Propietario del trabajo | Registra `reason` de 3 a 500 caracteres. Devuelve `201` y `{report}`. |
+
+El cuerpo de creación admite `prompt` de 3 a 1500 caracteres, `aspect`, `seconds: 5` y `seed` opcional de 0 a 4 294 967 295. Las proporciones son `16:9`, `9:16`, `3:2`, `2:3` y `1:1`. El resultado es un MP4 H.264 sintético de 24 FPS marcado como DEMO. El proveedor local guarda la configuración, y genera el patrón visual a partir de la semilla y las dimensiones.
+
+Los estados son `queued`, `processing`, `validating`, `completed`, `failed`, `cancelled`, `rejected` e `in_review`. Una solicitud filtrada puede regresar en revisión o rechazada sin reservar créditos. Una repetición con la misma clave y parámetros recupera la solicitud original. Si cambia la solicitud con la misma clave, el servidor responde `409`. Las consultas de recursos ajenos devuelven `404`.
+
+## Recargas locales
+
+| Método y ruta | Acceso | Resultado |
+| --- | --- | --- |
+| `GET /packages` | Público | Devuelve `{packages}` con paquetes vigentes, créditos, importe y versión. |
+| `POST /payments` | Sesión | Recibe `packageId` y cabecera `Idempotency-Key`. Devuelve `201` y `{payment}` con el precio fijado por el servidor. |
+| `GET /payments` | Sesión | Devuelve `{payments}` con hasta 100 órdenes propias. |
+| `POST /payments/{id}/simulate` | Propietario de la orden | Ejecuta la aprobación firmada del simulador y devuelve `{payment}`. Repetir la aprobación conserva el mismo saldo. |
+| `POST /payments/webhook/demo` | Proveedor de demostración | Recibe el JSON firmado en `X-Gisrcorp-Signature` usando HMAC-SHA256 hexadecimal. Devuelve `{payment}`. |
+
+El callback recibe `id`, `orderId`, `transactionId`, `merchantId: "gisrcorp-demo"`, `amountMinor`, `currency: "PEN"`, `timestamp` en segundos Unix y `status` igual a `approved` o `rejected`. El servidor verifica firma, comercio, moneda, importe, vigencia y unicidad. El secreto corresponde al entorno local. Las órdenes llevan `mode: "demo"` y sus importes son de prueba.
+
+## Administración
+
+| Método y ruta | Entrada y resultado |
+| --- | --- |
+| `GET /admin/overview` | Indicadores agregados de trabajos, saldos, recargas de prueba y solicitudes de privacidad. |
+| `GET /admin/moderation` | Devuelve `{pending, reports}`. |
+| `POST /admin/moderation/jobs/{id}` | Recibe `decision: "reject"` y `reason`. Mantiene el trabajo fuera del procesamiento y guarda la decisión. |
+| `POST /admin/moderation/reports/{id}` | Recibe `reason` y cierra el reporte con auditoría. |
+| `PATCH /admin/packages/{id}` | Recibe `credits`, `amountMinor` y `reason`. Devuelve `{package}` con nueva versión de precio. |
+| `GET /admin/payments/reconciliation.csv` | Descarga un CSV de conciliación de demostración sin correos de clientes. |
+
+La cuenta administrativa se crea desde una terminal autorizada. La sesión de administración requiere contraseña y TOTP. Los accesos administrativos y las decisiones registran el actor y la fecha.

@@ -1,7 +1,5 @@
 {
   "git": {
-    "deploymentEnabled": {
-      "recovery/legacy-project": false
-    }
+    "deploymentEnabled": false
   }
 }

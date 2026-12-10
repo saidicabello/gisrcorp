@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Estudio de video de GISR Corp. Prueba el flujo de generación con una cuenta de demostración.">
+  <title>Estudio de video · GISR Corp</title>
+  <script type="module" src="/src/studio/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content" data-i18n="skip">Ir al contenido</a>
+  <div class="studio-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="GISR Corp">
+        <span class="brand-mark" aria-hidden="true">G<span>.</span></span>
+        <span>GISR<span class="brand-light">Corp</span></span>
+      </a>
+      <nav class="navigation" aria-label="Estudio" data-i18n-label="workspace">
+        <a class="nav-link" id="nav-studio" href="#studio" aria-current="page">
+          <span class="icon" data-icon="create" aria-hidden="true"></span><span data-i18n="studio">Estudio</span>
+        </a>
+        <a class="nav-link" id="nav-library" href="#library">
+          <span class="icon" data-icon="library" aria-hidden="true"></span><span data-i18n="library">Biblioteca</span>
+        </a>
+        <a class="nav-link" id="nav-wallet" href="#wallet">
+          <span class="icon" data-icon="wallet" aria-hidden="true"></span><span data-i18n="credits">Créditos</span>
+        </a>
+        <a class="nav-link" id="nav-admin" href="#admin" hidden>
+          <span class="icon" data-icon="admin" aria-hidden="true"></span><span data-i18n="admin">Administración</span>
+        </a>
+      </nav>
+      <div class="sidebar-footer">
+        <a class="nav-link" href="/">
+          <span class="icon" data-icon="back" aria-hidden="true"></span><span data-i18n="home">Inicio</span>
+        </a>
+        <p class="environment"><span aria-hidden="true"></span><span data-i18n="environment">Entorno de demostración</span></p>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <p class="breadcrumb"><span data-i18n="workspace">Espacio de trabajo</span><span aria-hidden="true">/</span><strong id="breadcrumb-current">Estudio</strong></p>
+        <div class="header-controls">
+          <button class="button button-quiet button-icon" id="theme-toggle" type="button" aria-label="Usar tema claro">
+            <span class="icon" data-icon="sun" aria-hidden="true"></span>
+          </button>
+          <button class="button button-quiet language-button" id="language-toggle" type="button" aria-label="Switch to English" lang="en">EN</button>
+          <button class="button button-secondary" id="auth-open" type="button" data-i18n="login">Iniciar sesión</button>
+          <details id="session-menu" hidden>
+            <summary class="button button-secondary"><span class="icon" data-icon="user" aria-hidden="true"></span><span data-i18n="account">Cuenta</span></summary>
+            <div class="account-menu">
+              <span id="account-email"></span>
+              <a class="button button-secondary" id="nav-settings" href="#settings" data-i18n="settings">Seguridad y privacidad</a>
+              <button class="button button-secondary" id="logout" type="button" data-i18n="logout">Cerrar sesión</button>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <main id="main-content" class="main-content">
+        <p id="app-alert" class="notice" role="status" hidden></p>
+        <p id="app-error" class="notice notice-error" role="alert" hidden></p>
+        <noscript><p class="notice">Activa JavaScript para utilizar el estudio de video.</p></noscript>
+
+        <section id="view-studio" aria-labelledby="studio-title">
+          <div class="page-heading">
+            <div>
+              <p class="page-kicker" data-i18n="videoMode">Texto a video</p>
+              <h1 id="studio-title" tabindex="-1" data-i18n="videoStudio">Estudio de video</h1>
+              <p data-i18n="studioIntro">Configura un clip de prueba, envíalo a la cola y descarga el resultado.</p>
+            </div>
+            <a class="balance-card" href="#wallet">
+              <span class="icon balance-icon" data-icon="wallet" aria-hidden="true"></span>
+              <span><small data-i18n="balance">Saldo de prueba</small><strong id="header-balance">—</strong></span>
+            </a>
+          </div>
+          <div class="workspace-grid">
+            <section class="panel composer" aria-labelledby="composer-title">
+              <div class="panel-heading">
+                <span class="icon panel-icon" data-icon="create" aria-hidden="true"></span>
+                <div><h2 id="composer-title" data-i18n="newVideo">Nuevo video</h2><p data-i18n="configIntro">Describe la escena y elige el formato.</p></div>
+              </div>
+              <form id="generator-form">
+                <div class="field">
+                  <div class="field-title">
+                    <label for="prompt" data-i18n="description">Descripción de la escena</label>
+                    <button id="use-example" class="text-button" type="button" data-i18n="useExample">Usar ejemplo</button>
+                  </div>
+                  <textarea id="prompt" name="prompt" rows="5" minlength="3" maxlength="1500" required aria-describedby="prompt-length" data-i18n-placeholder="promptPlaceholder" placeholder="Una toma aérea sobre montañas envueltas en niebla…"></textarea>
+                  <small id="prompt-length" class="field-note counter">0 / 1500</small>
+                </div>
+                <fieldset class="field aspect-field">
+                  <legend data-i18n="aspect">Relación de aspecto</legend>
+                  <div class="aspect-options">
+                    <label><input name="aspect" type="radio" value="16:9" checked><span><i aria-hidden="true"></i>16:9</span></label>
+                    <label><input name="aspect" type="radio" value="9:16"><span><i aria-hidden="true"></i>9:16</span></label>
+                    <label><input name="aspect" type="radio" value="3:2"><span><i aria-hidden="true"></i>3:2</span></label>
+                    <label><input name="aspect" type="radio" value="2:3"><span><i aria-hidden="true"></i>2:3</span></label>
+                    <label><input name="aspect" type="radio" value="1:1"><span><i aria-hidden="true"></i>1:1</span></label>
+                  </div>
+                </fieldset>
+                <div class="metadata">
+                  <div><span data-i18n="duration">Duración</span><strong>5 s</strong></div>
+                  <div><span data-i18n="resolution">Resolución final</span><strong id="resolution">1280 × 720</strong></div>
+                  <div><span data-i18n="frameRate">Fotogramas</span><strong>24 FPS</strong></div>
+                </div>
+                <details class="advanced">
+                  <summary data-i18n="advanced">Opciones avanzadas</summary>
+                  <div class="field">
+                    <label for="seed" data-i18n="seed">Semilla opcional</label>
+                    <input id="seed" name="seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="0 – 4294967295">
+                  </div>
+                </details>
+                <div class="composer-action">
+                  <div>
+                    <small data-i18n="estimatedCost">Costo estimado de prueba</small>
+                    <strong id="quote-value">—</strong>
+                  </div>
+                  <button class="button button-primary" id="generate" type="submit">
+                    <span class="icon" data-icon="create" aria-hidden="true"></span><span data-i18n="generate">Generar prueba</span>
+                  </button>
+                </div>
+                <p id="quote-error" class="field-note" role="status" hidden></p>
+              </form>
+            </section>
+
+            <section class="panel preview" aria-labelledby="preview-title">
+              <div class="panel-heading preview-heading">
+                <div><h2 id="preview-title" data-i18n="preview">Vista previa</h2><p data-i18n="privateOutput">Resultado privado · MP4</p></div>
+                <span class="status-chip" id="preview-status" data-i18n="ready">Sin trabajo</span>
+              </div>
+              <div class="preview-stage" id="preview-stage">
+                <div class="viewfinder" id="viewfinder" data-aspect="16:9">
+                  <span class="bracket bracket-tl" aria-hidden="true"></span>
+                  <span class="bracket bracket-tr" aria-hidden="true"></span>
+                  <span class="bracket bracket-bl" aria-hidden="true"></span>
+                  <span class="bracket bracket-br" aria-hidden="true"></span>
+                  <div class="empty-preview" id="empty-preview">
+                    <span class="screen-icon icon" data-icon="screen" aria-hidden="true"></span>
+                    <strong id="empty-preview-title" data-i18n="previewEmpty">Aquí aparecerá tu video</strong>
+                    <span id="empty-preview-detail" data-i18n="previewEmptyDetail">Cuando termine la generación de prueba.</span>
+                    <progress id="preview-progress" max="100" aria-label="Progreso del video" data-i18n-label="progress" hidden></progress>
+                  </div>
+                  <video id="preview-video" controls playsinline preload="metadata" aria-label="Video simulado" data-i18n-label="simulatedVideo" hidden></video>
+                </div>
+              </div>
+              <div class="preview-foot">
+                <span><span class="icon" data-icon="shield" aria-hidden="true"></span><span data-i18n="mockOutput">Video simulado · Sin inferencia IA</span></span>
+                <a class="button button-secondary button-small" id="download-video" data-i18n="download" hidden>Descargar</a>
+              </div>
+              <section class="current-job" aria-labelledby="latest-title">
+                <div class="panel-heading compact">
+                  <h3 id="latest-title" data-i18n="latest">Último trabajo</h3>
+                  <a class="text-button" href="#library" data-i18n="viewLibrary">Ver biblioteca</a>
+                </div>
+                <div id="latest-job"></div>
+              </section>
+            </section>
+          </div>
+        </section>
+
+        <section id="view-library" aria-labelledby="library-title" hidden>
+          <div class="page-heading"><div>
+            <h1 id="library-title" tabindex="-1" data-i18n="library">Biblioteca</h1>
+            <p data-i18n="libraryIntro">Consulta el progreso, reproduce y descarga tus videos de prueba.</p>
+          </div><a class="button button-primary" href="#studio" data-i18n="newVideo">Nuevo video</a></div>
+          <div class="panel list-panel" id="library-jobs"></div>
+        </section>
+
+        <section id="view-wallet" aria-labelledby="wallet-title" hidden>
+          <div class="page-heading"><div>
+            <h1 id="wallet-title" tabindex="-1" data-i18n="credits">Créditos</h1>
+            <p data-i18n="walletIntro">Revisa el saldo y los movimientos del entorno de prueba.</p>
+          </div></div>
+          <div class="wallet-summary">
+            <div class="panel metric"><span data-i18n="available">Disponibles</span><strong id="wallet-available">—</strong></div>
+            <div class="panel metric"><span data-i18n="reserved">Reservados</span><strong id="wallet-reserved">—</strong></div>
+          </div>
+          <section class="panel list-panel" aria-labelledby="ledger-title">
+            <div class="panel-heading compact"><h2 id="ledger-title" data-i18n="movements">Movimientos de créditos</h2></div>
+            <div id="wallet-ledger"></div>
+          </section>
+          <section id="wallet-payments" class="wallet-section" aria-labelledby="package-title" hidden>
+            <div class="panel-heading compact">
+              <div><h2 id="package-title" data-i18n="packages">Paquetes de prueba</h2><p data-i18n="packagesIntro">Simula un pedido y acredita el saldo sin hacer un pago real.</p></div>
+            </div>
+            <div id="credit-packages" class="package-grid"></div>
+            <div class="panel list-panel payment-panel">
+              <div class="panel-heading compact"><h2 data-i18n="paymentOrders">Pedidos simulados</h2></div>
+              <div id="payment-orders"></div>
+            </div>
+          </section>
+        </section>
+
+        <section id="view-settings" aria-labelledby="settings-title" hidden>
+          <div class="page-heading"><div>
+            <h1 id="settings-title" tabindex="-1" data-i18n="settings">Seguridad y privacidad</h1>
+            <p data-i18n="settingsIntro">Administra tu sesión y tus solicitudes sobre los datos de la cuenta de prueba.</p>
+          </div></div>
+          <div class="settings-grid">
+            <section class="panel list-panel settings-panel" aria-labelledby="sessions-title">
+              <div class="panel-heading compact"><div>
+                <h2 id="sessions-title" data-i18n="sessions">Sesiones</h2>
+                <p data-i18n="sessionsIntro">Cierra las otras sesiones de esta cuenta y conserva la actual.</p>
+              </div></div>
+              <button class="button button-secondary" id="revoke-sessions" type="button" data-i18n="revokeSessions">Cerrar otras sesiones</button>
+            </section>
+            <section class="panel list-panel settings-panel" aria-labelledby="privacy-title">
+              <div class="panel-heading compact"><div>
+                <h2 id="privacy-title" data-i18n="privacyRequests">Solicitudes de privacidad</h2>
+                <p data-i18n="privacyIntro">Registra una solicitud de acceso, corrección o eliminación para revisión.</p>
+              </div></div>
+              <form id="privacy-form">
+                <div class="field">
+                  <label for="privacy-action" data-i18n="privacyAction">Tipo de solicitud</label>
+                  <select id="privacy-action" name="action">
+                    <option value="access" data-i18n="privacyAccess">Acceso a mis datos</option>
+                    <option value="correct" data-i18n="privacyCorrect">Corrección de mis datos</option>
+                    <option value="delete" data-i18n="privacyDelete">Eliminación de mis datos</option>
+                  </select>
+                </div>
+                <button class="button button-primary" type="submit" data-i18n="sendPrivacy">Enviar solicitud</button>
+                <p id="privacy-reference" class="field-note" role="status"></p>
+              </form>
+            </section>
+          </div>
+        </section>
+
+        <section id="view-admin" aria-labelledby="admin-title" hidden>
+          <div class="page-heading"><div>
+            <h1 id="admin-title" tabindex="-1" data-i18n="admin">Administración</h1>
+            <p data-i18n="adminIntro">Indicadores operativos y de créditos del entorno de prueba.</p>
+          </div><a class="button button-secondary" href="/api/v1/admin/payments/reconciliation.csv" data-i18n="exportPayments">Descargar conciliación CSV</a></div>
+          <div class="admin-grid" id="admin-metrics"></div>
+          <div class="settings-grid admin-sections">
+            <section class="panel list-panel" aria-labelledby="review-title">
+              <div class="panel-heading compact"><h2 id="review-title" data-i18n="pendingReview">Trabajos pendientes de revisión</h2></div>
+              <div id="review-jobs"></div>
+            </section>
+            <section class="panel list-panel" aria-labelledby="reports-title">
+              <div class="panel-heading compact"><h2 id="reports-title" data-i18n="contentReports">Reportes</h2></div>
+              <div id="admin-reports"></div>
+            </section>
+          </div>
+          <section class="panel list-panel admin-sections" aria-labelledby="price-title">
+            <div class="panel-heading compact"><div>
+              <h2 id="price-title" data-i18n="packagePricing">Precios de prueba</h2>
+              <p data-i18n="packagePricingIntro">Los cambios crean una versión para los pedidos posteriores.</p>
+            </div></div>
+            <div id="admin-packages"></div>
+          </section>
+        </section>
+      </main>
+
+      <footer class="studio-footer"><span>GISR Corp</span><span data-i18n="demoFooter">Entorno local de prueba · Sin cobros reales</span></footer>
+    </div>
+  </div>
+
+  <dialog id="auth-dialog" aria-labelledby="auth-title">
+    <div class="dialog-heading">
+      <div>
+        <h2 id="auth-title" data-i18n="login">Iniciar sesión</h2>
+        <p id="auth-description" data-i18n="loginIntro">Accede a tu biblioteca privada de videos.</p>
+      </div>
+      <button id="auth-close" class="button button-quiet button-icon" type="button" aria-label="Cerrar" data-i18n-label="close">
+        <span class="icon" data-icon="close" aria-hidden="true"></span>
+      </button>
+    </div>
+    <div class="auth-modes">
+      <button class="button button-secondary" id="auth-mode-login" type="button" aria-pressed="true" data-i18n="login">Iniciar sesión</button>
+      <button class="button button-secondary" id="auth-mode-register" type="button" aria-pressed="false" data-i18n="register">Crear cuenta</button>
+    </div>
+    <form id="auth-form">
+      <div class="field"><label for="auth-email" data-i18n="email">Correo electrónico</label><input id="auth-email" name="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="auth-password" data-i18n="password">Contraseña</label><input id="auth-password" name="password" type="password" autocomplete="current-password" maxlength="128" required></div>
+      <details class="advanced" id="auth-mfa">
+        <summary data-i18n="operatorAccess">Acceso de administración</summary>
+        <div class="field">
+          <label for="auth-totp" data-i18n="totp">Código de autenticación</label>
+          <input id="auth-totp" name="totp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+        </div>
+      </details>
+      <label id="policy-notice" class="checkbox-field" hidden><input id="auth-policy" name="acceptedPolicy" type="checkbox"><span data-i18n="policyNotice">Acepto usar una cuenta de demostración y enviar solo contenido propio o autorizado.</span></label>
+      <p class="notice notice-error" id="auth-error" role="alert" hidden></p>
+      <button class="button button-primary" type="submit" id="auth-submit" data-i18n="login">Iniciar sesión</button>
+      <button class="text-button" type="button" id="auth-reset-open" data-i18n="forgotPassword">Recuperar contraseña</button>
+    </form>
+    <section id="auth-verification" hidden>
+      <p class="notice" id="verification-note" data-i18n="verifyEmail">Verifica tu correo para empezar.</p>
+      <a class="button button-primary" id="verification-link" data-i18n="verifyLocal" hidden>Confirmar correo de prueba</a>
+      <button class="text-button" id="auth-verification-back" type="button" data-i18n="back">Volver</button>
+    </section>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <div class="dialog-heading"><div><h2 id="delete-title" data-i18n="deleteVideo">Eliminar video</h2><p data-i18n="deleteIntro">El archivo dejará de estar disponible para reproducir o descargar.</p></div></div>
+    <form method="dialog" class="dialog-actions">
+      <button class="button button-secondary" value="cancel" data-i18n="back">Volver</button>
+      <button class="button button-danger" value="delete" data-i18n="deleteVideo">Eliminar video</button>
+    </form>
+  </dialog>
+  <dialog id="generation-dialog" aria-labelledby="generation-title">
+    <div class="dialog-heading">
+      <div><h2 id="generation-title" data-i18n="confirmGeneration">Confirmar generación</h2><p data-i18n="confirmGenerationIntro">Los créditos de prueba se reservan mientras se procesa el video.</p></div>
+    </div>
+    <p class="confirmation-quote" id="generation-quote"></p>
+    <form method="dialog" class="dialog-actions">
+      <button class="button button-secondary" value="cancel" autofocus data-i18n="back">Volver</button>
+      <button class="button button-primary" id="confirm-generate" value="generate" data-i18n="generate">Generar prueba</button>
+    </form>
+  </dialog>
+  <dialog id="report-dialog" aria-labelledby="report-title">
+    <div class="dialog-heading"><div><h2 id="report-title" data-i18n="reportJob">Reportar un problema</h2><p data-i18n="reportIntro">Describe el problema que encontraste en este trabajo.</p></div></div>
+    <form id="report-form">
+      <div class="field"><label for="report-reason" data-i18n="reportReason">Motivo</label><textarea id="report-reason" name="reason" rows="4" minlength="10" maxlength="500" required></textarea></div>
+      <p class="notice notice-error" id="report-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="report-close" type="button" data-i18n="back">Volver</button>
+        <button class="button button-primary" id="report-submit" type="submit" data-i18n="sendReport">Enviar reporte</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="moderation-dialog" aria-labelledby="moderation-title">
+    <div class="dialog-heading"><h2 id="moderation-title"></h2></div>
+    <form id="moderation-form">
+      <div class="field"><label for="moderation-reason" data-i18n="auditReason">Motivo para el registro</label><textarea id="moderation-reason" rows="4" minlength="5" maxlength="500" required></textarea></div>
+      <p class="notice notice-error" id="moderation-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="moderation-close" type="button" data-i18n="back">Volver</button>
+        <button class="button button-danger" id="moderation-submit" type="submit" data-i18n="saveDecision">Registrar decisión</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="pricing-dialog" aria-labelledby="pricing-title">
+    <div class="dialog-heading"><h2 id="pricing-title" data-i18n="editPackage">Editar paquete</h2></div>
+    <form id="pricing-form">
+      <div class="field"><label for="pricing-credits" data-i18n="credits">Créditos</label><input id="pricing-credits" type="number" step="1" min="1" required></div>
+      <div class="field"><label for="pricing-amount" data-i18n="amountMinor">Importe en céntimos (PEN)</label><input id="pricing-amount" type="number" step="1" min="1" required></div>
+      <div class="field"><label for="pricing-reason" data-i18n="auditReason">Motivo para el registro</label><textarea id="pricing-reason" rows="3" minlength="3" maxlength="300" required></textarea></div>
+      <p class="notice notice-error" id="pricing-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="pricing-close" type="button" data-i18n="back">Volver</button>
+        <button class="button button-primary" id="pricing-submit" type="submit" data-i18n="savePrice">Guardar precio</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
