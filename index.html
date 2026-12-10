@@ -1,13 +1,1078 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>gisrcorp</title>
-  </head>
-  <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.js"></script>
-  </body>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GISRCorp • Vista previa del generador</title>
+
+  <!-- Tailwind via CDN (mantener por ahora para migración rápida) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body class="bg-[#09090b] text-white overflow-x-hidden">
+
+  <!-- Fondo difuminado multitono -->
+  <div class="fixed inset-0 dark-mesh subtle-grid z-0"></div>
+
+  <!-- Orbes difuminados (ahora con vida verde-azul) -->
+  <div class="orb orb-1 z-0"></div>
+  <div class="orb orb-2 z-0"></div>
+  <div class="orb orb-3 z-0"></div>
+  <div class="orb orb-4 z-0"></div>
+  <div class="orb orb-5 z-0"></div>
+  <div class="orb orb-6 z-0"></div>
+  <!-- Orbes extra para más profundidad y difusión de color -->
+  <div class="orb orb-7 z-0"></div>
+  <div class="orb orb-8 z-0"></div>
+
+  <!-- Fondo nebuloso vivo con difuminaciones verde-azul (el corazón del nuevo fondo espléndido) -->
+  <div class="bg-nebula fixed inset-0 z-[-2] pointer-events-none"></div>
+
+  <!-- Capa global de partículas, burbujas y figuras flotantes (para dar vida a todo el fondo muerto) -->
+  <div id="ambient-particles" class="fixed inset-0 pointer-events-none z-[1] overflow-hidden"></div>
+
+  <!-- Logo fijo (link a la página principal) -->
+  <a href="/" class="fixed top-5 left-6 md:left-8 z-[400] flex items-center gap-x-3 pointer-events-auto" title="GISR Corp - Inicio">
+    <div class="logo-glass flex items-center gap-x-3 px-3 py-1.5 rounded-3xl">
+      <!-- Bear logo -->
+      <div class="w-9 h-9 flex items-center justify-center overflow-hidden rounded-full ring-1 ring-white/20">
+        <span aria-hidden="true" class="grid w-9 h-9 place-items-center text-xs font-bold text-emerald-200">G</span>
+      </div>
+      <!-- Text -->
+      <div class="flex items-baseline">
+        <span class="font-semibold tracking-[-1.5px] text-2xl text-white">GISR Corp</span>
+      </div>
+    </div>
+  </a>
+
+  <!-- Icono de Perfil fijo -->
+  <div class="fixed top-5 right-6 md:right-8 z-[400]">
+    <button onclick="openProfileModal()"
+            class="relative w-10 h-10 flex items-center justify-center group">
+      <div class="absolute inset-0 rounded-full neon-profile-ring"></div>
+      <div class="relative w-9 h-9 rounded-full bg-zinc-900 flex items-center justify-center ring-1 ring-white/30 group-hover:ring-white/50 transition-all">
+        <i class="fa-solid fa-user text-lg text-white neon-user-icon"></i>
+        <div id="profile-status-dot" class="hidden absolute -top-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-[#0a0a0b] rounded-full"></div>
+      </div>
+    </button>
+  </div>
+
+  <!-- Top Navigation Icons - Centered -->
+  <div class="fixed top-5 left-1/2 -translate-x-1/2 z-[400] hidden md:flex items-center gap-x-1 px-3 py-1.5 rounded-3xl glass">
+    <button class="top-nav-icon" title="Inicio" id="home-icon">
+      <i class="fa-solid fa-house text-lg"></i>
+    </button>
+    <button class="top-nav-icon" title="Buscar">
+      <i class="fa-solid fa-magnifying-glass text-lg"></i>
+    </button>
+    <button class="top-nav-icon" title="Explorar" onclick="openExploreView()">
+      <i class="fa-solid fa-compass text-lg"></i>
+    </button>
+    <button class="top-nav-icon" title="Crear">
+      <i class="fa-solid fa-pen text-lg"></i>
+    </button>
+    <button class="top-nav-icon" title="Notificaciones">
+      <i class="fa-solid fa-bell text-lg"></i>
+    </button>
+    <button class="top-nav-icon" title="Suscripciones" onclick="window.location.hash = '#suscripciones'">
+      <i class="fa-solid fa-fire text-lg"></i>
+    </button>
+  </div>
+
+  <!-- Contenido principal -->
+  <div id="main-content" class="relative z-10 min-h-screen flex flex-col">
+
+    <!-- Barra superior -->
+    <div class="flex items-center justify-between px-6 md:px-8 py-5">
+      <div class="w-[160px]"></div>
+
+      <div class="flex items-center gap-x-3">
+        <!-- Créditos -->
+        <div id="credits-header" class="hidden items-center gap-x-2 px-4 py-1.5 rounded-3xl glass text-sm">
+          <div class="flex items-center gap-x-1.5">
+            <i class="fa-solid fa-coins text-amber-400"></i>
+            <span class="font-semibold tabular-nums" id="header-credits">300</span>
+            <span class="text-white/50 text-xs tracking-widest">CRÉDITOS</span>
+          </div>
+        </div>
+
+        <!-- Botón Volver -->
+        <button id="back-btn" onclick="exitGeneratorMode()"
+                class="hidden items-center gap-x-2 px-4 py-2 text-sm rounded-2xl hover:bg-white/5 border border-white/10 text-white/70 hover:text-white transition-all">
+          <i class="fa-solid fa-arrow-left"></i>
+          <span>Volver</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ============================================
+         HERO / TITLE SECTION
+         Título principal + Botón + Beneficios (bullets)
+         ============================================ -->
+    <div id="hero" class="flex-1 flex items-center justify-center px-6 pb-10 pb-[1370px] relative">
+      <!-- Partículas y burbujas locales del hero para más vida -->
+      <div id="hero-particles" class="absolute inset-0 pointer-events-none overflow-hidden z-[2]"></div>
+      <div class="max-w-[1120px] w-full">
+        <div class="flex justify-end mb-4">
+
+          <!-- Hero Content: Agrupado limpio (similar a .franjas-section) -->
+          <div class="hero-content max-w-lg text-left pr-8 lg:pr-12 xl:pr-16 mt-12 md:mt-16">
+
+            <!-- Título Principal -->
+            <h1 class="hero-title heading-font text-[2.7rem] md:text-[3.5rem] lg:text-[4.1rem] leading-[1.08] tracking-[-2.3px] font-semibold">
+              <span class="title-gradient whitespace-nowrap">Genera sin limitaciones</span><br>
+              <span class="title-gradient whitespace-nowrap">Imagenes y Videos</span><br>
+              <span class="title-gradient whitespace-nowrap">Sin Censura</span>
+            </h1>
+
+            <!-- Botón principal -->
+            <button id="start-generate-btn" onclick="scrollToGenerator()"
+                    class="animated-purple-btn glass !mt-[50px] px-8 py-3.5 rounded-2xl text-lg font-semibold tracking-[1.5px] flex items-center gap-x-3 w-fit cursor-pointer hover:scale-[1.02] active:scale-[0.985] transition-all duration-200">
+              <span>Comenzar a Generar</span>
+              <i class="fa-solid fa-arrow-right text-base"></i>
+            </button>
+
+            <!-- Bullets / Beneficios -->
+            <div class="hero-bullets mt-[50px] space-y-[3px] text-[13px] text-white/75">
+              <div class="flex items-start gap-2">
+                <span class="text-[#c026d3] mt-[1px]">•</span>
+                <span>Genera imágenes en SD, HD y FHD</span>
+              </div>
+              <div class="flex items-start gap-2">
+                <span class="text-[#c026d3] mt-[1px]">•</span>
+                <span>Sin censura ni filtros de seguridad</span>
+              </div>
+              <div class="flex items-start gap-2">
+                <span class="text-[#c026d3] mt-[1px]">•</span>
+                <span>Acceso a modelos avanzados</span>
+              </div>
+              <div class="flex items-start gap-2">
+                <span class="text-[#c026d3] mt-[1px]">•</span>
+                <span>Sin marca de agua al descargar</span>
+              </div>
+            </div>
+
+            <!-- Promo de la semana - Modelos de PAGO gratis por tiempo limitado -->
+            <div id="free-promo-box" class="mt-5 -mr-10 w-[460px] p-6 rounded-3xl border border-emerald-400/70 bg-gradient-to-br from-emerald-400/20 via-emerald-500/10 to-transparent shadow-[0_0_35px_rgba(52,211,153,0.3)] relative overflow-hidden group cursor-pointer transition-all hover:shadow-[0_0_55px_rgba(52,211,153,0.45)] active:scale-[0.985]">
+              <!-- Animated neon border (emerald + gold shimmer) -->
+              <div class="absolute -inset-[2px] rounded-3xl bg-[conic-gradient(transparent,#34d399,#facc15,transparent)] opacity-30 group-hover:opacity-60 transition-all duration-500" style="animation: neon-rotate 2.8s linear infinite;"></div>
+
+              <!-- Magic bubbles layer (pure CSS floating bubbles) -->
+              <div class="promo-bubbles absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0">
+                <!-- Handcrafted bubbles with different sizes, speeds and colors for constant gentle magic -->
+                <span class="bubble" style="left:12%; width:7px; height:7px; animation-duration:5.8s; animation-delay:-1.2s; opacity:0.55; background:rgba(52,211,153,0.65);"></span>
+                <span class="bubble" style="left:27%; width:4px; height:4px; animation-duration:4.2s; animation-delay:-3.1s; opacity:0.4; background:rgba(250,204,21,0.7);"></span>
+                <span class="bubble" style="left:41%; width:9px; height:9px; animation-duration:7.4s; animation-delay:-0.6s; opacity:0.35; background:rgba(52,211,153,0.5);"></span>
+                <span class="bubble" style="left:58%; width:5px; height:5px; animation-duration:3.9s; animation-delay:-2.8s; opacity:0.6; background:rgba(163,163,172,0.55);"></span>
+                <span class="bubble" style="left:71%; width:6px; height:6px; animation-duration:6.1s; animation-delay:-4.4s; opacity:0.45; background:rgba(52,211,153,0.65);"></span>
+                <span class="bubble" style="left:83%; width:3.5px; height:3.5px; animation-duration:4.8s; animation-delay:-1.9s; opacity:0.5; background:rgba(250,204,21,0.6);"></span>
+              </div>
+
+              <div class="relative z-10">
+                <!-- Top row -->
+                <div class="flex items-center justify-between mb-3">
+                  <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-300 text-black text-[10px] font-extrabold tracking-[1.5px] shadow-sm">
+                      <i class="fa-solid fa-fire text-sm"></i>
+                      <span>¡PROMO PAGO GRATIS!</span>
+                    </div>
+                  </div>
+                  <div class="text-emerald-300 text-base font-black tracking-[2.5px] animate-pulse" style="text-shadow: 0 0 8px rgba(52,211,153,0.6);">¡WOW!</div>
+                </div>
+
+                <!-- Headline -->
+                <div class="text-[17px] font-extrabold text-white leading-[1.05] mb-1.5">
+                  ¡Esta semana TODOS los<br>
+                  <span class="text-emerald-400 text-[21px] tracking-[-0.6px] bg-gradient-to-r from-emerald-400 via-emerald-300 to-white bg-clip-text text-transparent" style="background-size: 200% 100%; animation: gradient-shift 3.5s linear infinite;">MODELOS DE PAGO ESTÁN GRATIS</span>!
+                </div>
+
+                <!-- Sub -->
+                <div class="flex items-center gap-2 text-sm text-emerald-300/90 mb-4">
+                  <i class="fa-solid fa-gift"></i>
+                  <span>Normalmente de pago. Acceso completo GRATIS solo hasta el domingo.</span>
+                </div>
+
+                <!-- CTA hint -->
+                <div class="inline-flex items-center gap-2 text-xs bg-white/5 px-3 py-1 rounded-full border border-white/10 text-emerald-400/80 group-hover:bg-white/10 transition">
+                  <i class="fa-solid fa-mouse-pointer text-xs"></i>
+                  <span>Click para ver los modelos premium que puedes usar gratis</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============================================
+                 SECCIÓN DE ENCUESTAS (debajo del promo box)
+                 Interactiva, con votos en tiempo real, requiere correo
+                 ============================================ -->
+            <div id="encuestas-section" class="mt-5 -mr-10 w-[460px] glass rounded-3xl p-3 border border-emerald-400/30 relative overflow-hidden">
+              <div class="flex items-center gap-x-2 mb-2">
+                <i class="fa-solid fa-poll-h text-emerald-400"></i>
+                <span class="font-semibold tracking-tight text-sm">Encuestas de la semana</span>
+                <span class="ml-auto text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-400/10 text-emerald-400">EN VIVO</span>
+              </div>
+
+              <div class="text-xs text-white/75 mb-2 leading-snug">
+                ¿Qué modelo premium te gustaría que estuviera <span class="text-emerald-400">GRATIS</span> la próxima semana?
+              </div>
+
+              <!-- Poll options (populated by JS) -->
+              <div id="poll-options" class="space-y-1 mb-2"></div>
+
+              <p id="poll-feedback" class="text-[9px] text-white/50" role="status">Elige un modelo. El voto se guarda en este navegador.</p>
+
+              <div class="mt-2 text-[9px] text-white/40 flex items-center justify-between">
+                <span>Resultados de demostración</span>
+                <span><span id="poll-total-votes">243</span> votos</span>
+              </div>
+            </div>
+
+          </div>
+          <!-- /hero-content -->
+
+        </div>
+      </div>
+    </div>
+    <!-- /HERO -->
+
+    <!-- ============================================
+         FRANJAS SECTION - Todo el bloque controlado con 2 variables
+         --franjas-y (arriba/abajo) y --franjas-x (izquierda/derecha)
+         ============================================ -->
+    <div class="franjas-section">
+      <!-- Burbujas y figuras flotantes sobre las franjas/carouseles -->
+      <div id="franjas-particles" class="absolute inset-0 pointer-events-none overflow-hidden z-[3]"></div>
+
+      <!-- Franja Horizontal + Letras -->
+      <div class="relative z-10 pb-8 px-6 md:px-8">
+        <div class="sfw-horizontal-container">
+          <!-- Botón Mostrar NSFW -->
+          <div class="mb-4 text-center">
+            <button id="nsfw-toggle-btn" onclick="window.showNSFWContent()"
+                    class="animated-purple-btn px-6 py-2 rounded-xl text-sm font-medium tracking-[0.5px] text-white">
+              Mostrar contenido NSFW
+            </button>
+          </div>
+
+          <div class="sfw-horizontal-strip relative rounded-2xl overflow-hidden py-3">
+            <div class="sfw-image-track flex gap-3" id="sfw-horizontal-track">
+              <!-- Se llena con JS -->
+            </div>
+
+            <!-- Letras del strip horizontal (SFW / NSFW) -->
+            <div class="sfw-strip-letters">
+              <!-- SFW -->
+              <div class="letters-group letters-sfw">
+                <span class="sfw-letter">S</span>
+                <span class="sfw-letter">F</span>
+                <span class="sfw-letter">W</span>
+              </div>
+              <!-- NSFW -->
+              <div class="letters-group letters-nsfw">
+                <span class="sfw-letter nsfw-n">N</span>
+                <span class="sfw-letter nsfw-s">S</span>
+                <span class="sfw-letter nsfw-f">F</span>
+                <span class="sfw-letter nsfw-w">W</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Carruseles Verticales (Paisajes + Anime + Realismo) -->
+      <div class="relative z-10 px-6 md:px-8 pt-4 pb-4">
+        <div class="max-w-[1080px] md:ml-[-97px] relative vertical-carousels-container">
+
+          <!-- Paisajes -->
+          <div class="vertical-carousel carousel-paisajes">
+            <div class="vertical-image-carousel">
+              <div class="vertical-image-track" id="paisajes-track"></div>
+            </div>
+            <div class="neon-paisajes">PAISAJES</div>
+          </div>
+
+          <!-- Anime -->
+          <div class="vertical-carousel carousel-anime">
+            <div class="anime-image-carousel">
+              <div class="vertical-image-track" id="anime-track"></div>
+            </div>
+            <div class="neon-anime">ANIME</div>
+          </div>
+
+          <!-- Realismo -->
+          <div class="vertical-carousel carousel-realismo">
+            <div class="realismo-image-carousel">
+              <div class="vertical-image-track" id="realismo-track"></div>
+            </div>
+            <div class="neon-realismo">REALISMO</div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+    <!-- /FRANJAS SECTION -->
+
+
+
+    <!-- SECCIÓN GENERADOR (versión estática en el flujo) - Oculta hasta que se presione el botón -->
+    <div id="generator-section" class="relative z-10 px-6 md:px-8 pb-20 hidden">
+      <div class="max-w-[1400px] mx-auto">
+        <div class="glass rounded-3xl p-8 md:p-10 relative" style="max-width: 1680px; margin: 0 auto; width: min(88vw, 1680px);">
+          <!-- Partículas verdes y burbujas dentro del generador para vida -->
+          <div id="generator-particles" class="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0"></div>
+
+          <div class="flex justify-between items-start mb-5">
+            <div>
+              <h2 class="text-4xl font-semibold tracking-tight">Generador</h2>
+              <p class="text-white/60 mt-1">Sin censura. Sin límites.</p>
+            </div>
+
+            <!-- Botón para sacar el generador a modo flotante -->
+            <button onclick="popOutGenerator()"
+                    class="flex items-center gap-x-2 px-4 py-2 text-sm rounded-2xl border border-white/20 hover:bg-white/5 transition-all text-white/80 hover:text-white">
+              <i class="fa-solid fa-external-link-alt"></i>
+              <span>Sacar a flotante</span>
+            </button>
+          </div>
+
+          <!-- Contenido estático del generador - VERSIÓN MEJORADA (más horizontal) -->
+          <div class="space-y-5">
+
+            <!-- Prompts - Side by side for better 3:2 proportion -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+              <!-- Prompt -->
+              <div>
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">PROMPT</label>
+                <textarea rows="5"
+                          class="w-full bg-black/40 border border-white/15 rounded-2xl p-6 text-[15px] text-white resize-y focus:outline-none focus:border-white/40 leading-relaxed"
+                          placeholder="Una mujer hermosa con cabello largo, piel perfecta, iluminación cinematográfica, hiperdetallado, 8k..."></textarea>
+              </div>
+
+              <!-- Negative Prompt -->
+              <div>
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">NEGATIVE PROMPT</label>
+                <textarea rows="5"
+                          class="w-full bg-black/40 border border-white/15 rounded-2xl p-5 text-[14px] text-white/90 resize-y focus:outline-none focus:border-white/40"
+                          placeholder="lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, cropped, worst quality..."></textarea>
+              </div>
+
+            </div>
+
+            <!-- Main Controls - Wider grid for 3:2 feel -->
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-x-5 gap-y-7">
+
+              <!-- Model (wider) -->
+              <div class="lg:col-span-2">
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">MODELO</label>
+                <div class="flex gap-1 mb-2" id="model-category-tabs">
+                  <button type="button" data-category="gratuitos"
+                          class="model-tab active px-3 py-1 text-xs rounded-lg border transition-all">Gratuitos</button>
+                  <button type="button" data-category="nsfw"
+                          class="model-tab px-3 py-1 text-xs rounded-lg border transition-all">NSFW</button>
+                  <button type="button" data-category="plus"
+                          class="model-tab px-3 py-1 text-xs rounded-lg border transition-all">Plus</button>
+                </div>
+                <select id="static-model" class="w-full bg-black/40 border border-white/15 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-white/40">
+                </select>
+              </div>
+
+              <!-- Sampler -->
+              <div>
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">SAMPLER</label>
+                <select class="w-full bg-black/40 border border-white/15 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-white/40">
+                  <option>DPM++ 2M Karras</option>
+                  <option>Euler a</option>
+                  <option>DPM++ SDE Karras</option>
+                  <option>UniPC</option>
+                  <option>DDIM</option>
+                </select>
+              </div>
+
+              <!-- Steps -->
+              <div>
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">STEPS</label>
+                <div class="flex items-center gap-3">
+                  <input type="range" id="static-steps" min="10" max="150" value="30" class="flex-1 accent-[#c026d3]">
+                  <input type="number" id="static-steps-num" value="30" class="w-20 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-center text-sm">
+                </div>
+              </div>
+
+              <!-- CFG Scale -->
+              <div>
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">CFG SCALE</label>
+                <div class="flex items-center gap-3">
+                  <input type="range" id="static-cfg" min="1" max="20" step="0.5" value="7" class="flex-1 accent-[#c026d3]">
+                  <input type="number" id="static-cfg-num" value="7" step="0.5" class="w-20 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-center text-sm">
+                </div>
+              </div>
+
+              <!-- Aspect Ratio Presets (NEW - important for 3:2) -->
+              <div class="lg:col-span-2">
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">ASPECT RATIO</label>
+                <div class="flex flex-wrap gap-1.5" id="aspect-ratio-tabs">
+                  <button type="button" data-ratio="1:1" class="aspect-tab active px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">1:1</button>
+                  <button type="button" data-ratio="3:2" class="aspect-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">3:2</button>
+                  <button type="button" data-ratio="2:3" class="aspect-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">2:3</button>
+                  <button type="button" data-ratio="4:3" class="aspect-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">4:3</button>
+                  <button type="button" data-ratio="3:4" class="aspect-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">3:4</button>
+                  <button type="button" data-ratio="16:9" class="aspect-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">16:9</button>
+                  <button type="button" data-ratio="9:16" class="aspect-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">9:16</button>
+                </div>
+              </div>
+
+              <!-- Presets históricos de resolución -->
+              <div class="lg:col-span-2">
+                <div class="block text-sm text-white/70 mb-2 tracking-[2px]">CALIDAD DE RESOLUCIÓN</div>
+                <div id="quality-preset-tabs" class="flex flex-wrap gap-1.5">
+                  <button type="button" data-quality="ld" class="quality-tab active px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">LD</button>
+                  <button type="button" data-quality="sd" class="quality-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">SD</button>
+                  <button type="button" data-quality="hd" class="quality-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">HD</button>
+                  <button type="button" data-quality="fhd" class="quality-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">FHD</button>
+                  <button type="button" data-quality="2k" class="quality-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">2K</button>
+                  <button type="button" data-quality="4k" class="quality-tab px-3 py-1 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 transition-all">4K</button>
+                </div>
+              </div>
+
+              <!-- Resolution -->
+              <div class="lg:col-span-2">
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">RESOLUCIÓN</label>
+                <div class="flex items-center gap-3">
+                  <div class="flex-1 flex items-center gap-2">
+                    <input type="number" id="static-width" aria-label="Ancho en píxeles" min="1" step="1" value="319" class="w-full bg-black/40 border border-white/15 rounded-lg px-3 py-2.5 text-center text-sm">
+                    <span class="text-white/50 text-xs">×</span>
+                    <input type="number" id="static-height" aria-label="Alto en píxeles" min="1" step="1" value="319" class="w-full bg-black/40 border border-white/15 rounded-lg px-3 py-2.5 text-center text-sm">
+                  </div>
+                  <button id="lock-ratio-btn" type="button" aria-pressed="true" class="px-3 py-2 bg-white/5 hover:bg-white/10 rounded-lg text-sm border border-white/10 flex items-center justify-center" title="Bloquear relación de aspecto">
+                    <i class="fa-solid fa-lock text-xs"></i>
+                  </button>
+                </div>
+                <div class="text-[10px] text-white/40 mt-1 tracking-widest">Ancho × Alto (px)</div>
+                <p id="resolution-warning" class="hidden text-xs text-yellow-200 mt-1" role="status"></p>
+              </div>
+
+              <!-- Output Format (NEW) -->
+              <div>
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">FORMATO</label>
+                <div class="flex gap-1.5" id="output-format-tabs">
+                  <button type="button" data-format="png" class="format-tab active px-3 py-1.5 text-xs rounded-lg border border-white/30 bg-white/10">PNG</button>
+                  <button type="button" data-format="jpg" class="format-tab px-3 py-1.5 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10">JPG</button>
+                  <button type="button" data-format="webp" class="format-tab px-3 py-1.5 text-xs rounded-lg border border-white/20 bg-white/5 hover:bg-white/10">WEBP</button>
+                </div>
+              </div>
+
+              <!-- Quality (for JPG/WEBP) -->
+              <div>
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">COMPRESIÓN <span id="quality-value" class="text-white/50">90</span></label>
+                <div class="flex items-center gap-3">
+                  <input type="range" id="static-quality" min="60" max="100" step="5" value="90" class="flex-1 accent-[#c026d3]">
+                  <input type="number" id="static-quality-num" value="90" min="60" max="100" class="w-16 bg-black/40 border border-white/15 rounded-lg px-2 py-1.5 text-center text-sm">
+                </div>
+              </div>
+
+              <!-- Seed + Batch -->
+              <div class="lg:col-span-2">
+                <label class="block text-sm text-white/70 mb-2 tracking-[2px]">SEED</label>
+                <div class="flex gap-2 items-center">
+                  <input type="number" id="static-seed" value="-1" class="flex-1 bg-black/40 border border-white/15 rounded-lg px-3 py-2.5 text-center text-sm">
+                  <button id="random-seed-btn" class="px-3 py-2 bg-white/5 hover:bg-white/10 rounded-lg text-xs border border-white/10 whitespace-nowrap">Random</button>
+                  <div class="ml-2 text-xs text-white/50">Batch</div>
+                  <select id="static-batch" class="bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-sm">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="4">4</option>
+                  </select>
+                </div>
+              </div>
+
+            </div>
+
+          </div>
+
+          <!-- Adaptive Generate Button -->
+          <button id="static-generate-btn" type="button" class="mt-6 w-full py-5 rounded-2xl text-xl font-semibold tracking-[1px]">
+            Generar Imagen
+          </button>
+
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Explore / Discovery View - Nueva hoja tipo Pinterest / cuaderno -->
+  <div id="explore-view" class="hidden fixed inset-0 z-[300] overflow-y-auto" style="background: transparent;">
+    <div class="pt-20 pb-12 px-4 max-w-[1600px] mx-auto">
+      <!-- Explore header bar -->
+      <div class="sticky top-20 z-10 mb-6 flex items-center gap-3">
+        <div class="glass flex-1 max-w-lg mx-auto flex items-center px-5 py-3 rounded-3xl border border-white/10">
+          <i class="fa-solid fa-search text-emerald-400 mr-3"></i>
+          <input
+            type="text"
+            id="explore-search-input"
+            placeholder="Busca imágenes, modelos, estilos..."
+            class="flex-1 bg-transparent outline-none text-white placeholder-white/40 text-sm"
+          >
+          <button onclick="clearExploreSearch()" class="text-white/40 hover:text-white ml-2 text-lg leading-none">×</button>
+        </div>
+        <button onclick="closeExploreView()"
+                class="glass px-4 py-3 rounded-3xl text-sm flex items-center gap-2 hover:bg-white/10 transition">
+          <span>Cerrar</span>
+          <i class="fa-solid fa-times"></i>
+        </button>
+      </div>
+
+      <!-- Pinterest-style masonry grid -->
+      <div id="explore-grid" class="masonry-grid">
+        <!-- Populated dynamically by JS -->
+      </div>
+
+      <div id="explore-loading" class="hidden text-center py-10">
+        <div class="inline-flex items-center gap-2 text-white/50 text-sm">
+          <i class="fa-solid fa-spinner fa-spin"></i>
+          <span>Cargando más imágenes...</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Suscripciones / Pricing Page - Nueva "página" tipo cuaderno con planes -->
+  <div id="suscripciones-view" class="hidden fixed inset-0 z-[300] overflow-y-auto" style="background: transparent;">
+    <div class="pt-20 pb-12 px-4 max-w-[1200px] mx-auto">
+      <!-- Header -->
+      <div class="text-center mb-10">
+        <h1 class="text-5xl font-bold tracking-tighter mb-3">Elige tu poder</h1>
+        <p class="text-xl text-white/70 max-w-md mx-auto">Desbloquea generaciones ilimitadas, modelos premium y más. Paga menos si eliges anual.</p>
+      </div>
+
+      <!-- Billing toggle -->
+      <div class="flex justify-center mb-8">
+        <div class="glass rounded-full p-1 flex items-center text-sm">
+          <button onclick="switchBilling('monthly')" id="billing-monthly" class="px-6 py-2 rounded-full bg-white/10 font-medium active-billing">Mensual</button>
+          <button onclick="switchBilling('annual')" id="billing-annual" class="px-6 py-2 rounded-full font-medium">Anual <span class="text-emerald-400 text-xs">(-20%)</span></button>
+        </div>
+      </div>
+
+      <!-- 3 Plans -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+        <!-- Plan Básico - Negro/Plomo Neon -->
+        <div class="glass rounded-3xl p-8 border border-white/10 flex flex-col relative overflow-hidden group">
+          <div class="absolute -inset-[1px] rounded-3xl bg-[conic-gradient(transparent,#a1a1aa,transparent)] opacity-20 group-hover:opacity-40 transition-all duration-700" style="animation: neon-rotate 4s linear infinite;"></div>
+          <div class="relative z-10">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <h3 class="text-2xl font-semibold tracking-tight">Básico</h3>
+                <p class="text-white/50 text-sm">Para empezar a generar</p>
+              </div>
+              <div class="text-right">
+                <div class="text-4xl font-bold" id="price-basic">0</div>
+                <div class="text-xs text-white/50 -mt-1" id="period-basic">/mes</div>
+              </div>
+            </div>
+
+            <div class="mb-6">
+              <div class="text-sm text-white/70 mb-1">Oferta especial</div>
+              <div class="text-emerald-400 font-medium">Gratis para siempre • Sin tarjeta</div>
+            </div>
+
+            <ul class="space-y-3 mb-8 text-sm flex-1">
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> 10 generaciones/día</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> Resolución hasta 768px</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> Modelos gratuitos</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> Solo contenido SFW</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> Descargas básicas</li>
+              <li class="flex items-center gap-2 text-white/40"><i class="fa-solid fa-times"></i> Sin prioridad de cola</li>
+            </ul>
+
+            <button onclick="subscribePlan('basico')" class="w-full py-3.5 rounded-2xl font-semibold tracking-wider bg-white/10 hover:bg-white/20 border border-white/20 transition-all">
+              Empezar gratis
+            </button>
+          </div>
+        </div>
+
+        <!-- Plan NSFW / Morado-Lila Neon (Popular) -->
+        <div class="glass rounded-3xl p-8 border border-violet-400/40 flex flex-col relative overflow-hidden group scale-[1.02] shadow-[0_0_40px_rgba(167,139,250,0.15)]">
+          <div class="absolute -inset-[1px] rounded-3xl bg-[conic-gradient(transparent,#a78bfa,transparent)] opacity-30 group-hover:opacity-60 transition-all duration-700" style="animation: neon-rotate 3.5s linear infinite;"></div>
+          <div class="absolute -top-1 right-6 bg-violet-400 text-black text-[10px] font-black px-3 py-0.5 rounded-full tracking-[1px]">MÁS POPULAR</div>
+          <div class="relative z-10">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <h3 class="text-2xl font-semibold tracking-tight text-violet-300">NSFW</h3>
+                <p class="text-white/50 text-sm">Vista previa de la categoría</p>
+              </div>
+              <div class="text-right">
+                <div class="text-4xl font-bold text-violet-300" id="price-nsfw">9.99</div>
+                <div class="text-xs text-white/50 -mt-1" id="period-nsfw">/mes</div>
+              </div>
+            </div>
+
+            <div class="mb-6">
+              <div class="text-sm text-violet-400 mb-1" id="offer-label-nsfw">Oferta de lanzamiento</div>
+              <div class="text-white font-medium" id="offer-text-nsfw">Primer mes a $4.99 • Luego normal</div>
+            </div>
+
+            <ul class="space-y-3 mb-8 text-sm flex-1">
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-violet-400"></i> Generaciones ilimitadas</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-violet-400"></i> Hasta 1024px (HD)</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-violet-400"></i> Todos los modelos NSFW</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-violet-400"></i> Acceso sujeto a moderación</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-violet-400"></i> Cola prioritaria</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-violet-400"></i> 500 créditos extra/mes</li>
+            </ul>
+
+            <button onclick="subscribePlan('nsfw')" class="w-full py-3.5 rounded-2xl font-semibold tracking-wider bg-violet-400 hover:bg-violet-300 text-black transition-all">
+              Empezar ahora
+            </button>
+          </div>
+        </div>
+
+        <!-- Plan Plus / Dorado-Amarillo Neon -->
+        <div class="glass rounded-3xl p-8 border border-yellow-400/40 flex flex-col relative overflow-hidden group">
+          <div class="absolute -inset-[1px] rounded-3xl bg-[conic-gradient(transparent,#facc15,transparent)] opacity-25 group-hover:opacity-50 transition-all duration-700" style="animation: neon-rotate 3s linear infinite;"></div>
+          <div class="relative z-10">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <h3 class="text-2xl font-semibold tracking-tight text-yellow-300">PLUS</h3>
+                <p class="text-white/50 text-sm">Vista previa de Plus</p>
+              </div>
+              <div class="text-right">
+                <div class="text-4xl font-bold text-yellow-300" id="price-plus">19.99</div>
+                <div class="text-xs text-white/50 -mt-1" id="period-plus">/mes</div>
+              </div>
+            </div>
+
+            <div class="mb-6">
+              <div class="text-sm text-yellow-400 mb-1" id="offer-label-plus">Oferta anual</div>
+              <div class="text-white font-medium" id="offer-text-plus">Primeros 3 meses a $12.99 • Ahorra $84/año</div>
+            </div>
+
+            <ul class="space-y-3 mb-8 text-sm flex-1">
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-yellow-400"></i> Todo ilimitado + 4K</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-yellow-400"></i> Modelos Plus exclusivos</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-yellow-400"></i> Generación de video</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-yellow-400"></i> 2000 créditos extra/mes</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-yellow-400"></i> Soporte prioritario 24/7</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-yellow-400"></i> Descargas sin marca de agua</li>
+              <li class="flex items-center gap-2"><i class="fa-solid fa-check text-yellow-400"></i> API access + batch</li>
+            </ul>
+
+            <button onclick="subscribePlan('plus')" class="w-full py-3.5 rounded-2xl font-semibold tracking-wider bg-gradient-to-r from-yellow-400 to-amber-300 hover:from-yellow-300 hover:to-amber-200 text-black transition-all">
+              Unirme a Plus
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Packs de Créditos -->
+      <div class="mt-12">
+        <div class="text-center mb-8">
+          <h2 class="text-3xl font-bold tracking-tight mb-2">Compra Créditos Extras</h2>
+          <p class="text-white/70">Necesitas más poder? Compra packs de créditos para usar en cualquier plan. Válidos por 12 meses.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <!-- Pack 300 @ $0.99 base -->
+          <div class="glass rounded-3xl p-6 border border-white/10 flex flex-col credit-pack group">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <div class="text-2xl font-bold">300</div>
+                <div class="text-sm text-white/50 -mt-1">créditos</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-bold">$0.99</div>
+              </div>
+            </div>
+            <div class="text-xs text-emerald-400 mb-4">¡Ideal para probar!</div>
+            <button onclick="buyCreditPack(300, 0.99)" class="mt-auto w-full py-3 rounded-2xl bg-emerald-400/90 hover:bg-emerald-400 text-black font-extrabold tracking-wider text-sm transition-all group-hover:shadow-[0_0_15px_rgba(52,211,153,0.5)]">
+              Comprar Pack
+            </button>
+          </div>
+
+          <!-- Pack 600 -->
+          <div class="glass rounded-3xl p-6 border border-white/10 flex flex-col credit-pack group relative">
+            <div class="absolute -top-2 right-4 bg-emerald-400 text-black text-[10px] font-black px-2.5 py-0.5 rounded-full">POPULAR</div>
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <div class="text-2xl font-bold">600</div>
+                <div class="text-sm text-white/50 -mt-1">créditos</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-bold">$1.89</div>
+                <div class="text-[10px] text-emerald-400 line-through">$1.98</div>
+              </div>
+            </div>
+            <div class="text-xs text-emerald-400 mb-4">Ahorra 5%</div>
+            <button onclick="buyCreditPack(600, 1.89)" class="mt-auto w-full py-3 rounded-2xl bg-emerald-400/90 hover:bg-emerald-400 text-black font-extrabold tracking-wider text-sm transition-all group-hover:shadow-[0_0_15px_rgba(52,211,153,0.5)]">
+              Comprar Pack
+            </button>
+          </div>
+
+          <!-- Pack 1,200 -->
+          <div class="glass rounded-3xl p-6 border border-white/10 flex flex-col credit-pack group">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <div class="text-2xl font-bold">1,200</div>
+                <div class="text-sm text-white/50 -mt-1">créditos</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-bold">$3.49</div>
+                <div class="text-[10px] text-emerald-400 line-through">$3.96</div>
+              </div>
+            </div>
+            <div class="text-xs text-emerald-400 mb-4">Ahorra 12%</div>
+            <button onclick="buyCreditPack(1200, 3.49)" class="mt-auto w-full py-3 rounded-2xl bg-emerald-400/90 hover:bg-emerald-400 text-black font-extrabold tracking-wider text-sm transition-all group-hover:shadow-[0_0_15px_rgba(52,211,153,0.5)]">
+              Comprar Pack
+            </button>
+          </div>
+
+          <!-- Pack 2,500 -->
+          <div class="glass rounded-3xl p-6 border border-white/10 flex flex-col credit-pack group">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <div class="text-2xl font-bold">2,500</div>
+                <div class="text-sm text-white/50 -mt-1">créditos</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-bold">$6.99</div>
+                <div class="text-[10px] text-emerald-400 line-through">$8.25</div>
+              </div>
+            </div>
+            <div class="text-xs text-emerald-400 mb-4">Ahorra 15%</div>
+            <button onclick="buyCreditPack(2500, 6.99)" class="mt-auto w-full py-3 rounded-2xl bg-emerald-400/90 hover:bg-emerald-400 text-black font-extrabold tracking-wider text-sm transition-all group-hover:shadow-[0_0_15px_rgba(52,211,153,0.5)]">
+              Comprar Pack
+            </button>
+          </div>
+        </div>
+
+        <!-- Segunda fila para más variedad -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-5">
+          <!-- Pack 5,000 -->
+          <div class="glass rounded-3xl p-6 border border-white/10 flex flex-col credit-pack group">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <div class="text-2xl font-bold">5,000</div>
+                <div class="text-sm text-white/50 -mt-1">créditos</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-bold">$12.99</div>
+                <div class="text-[10px] text-emerald-400 line-through">$16.50</div>
+              </div>
+            </div>
+            <div class="text-xs text-emerald-400 mb-4">Ahorra 21%</div>
+            <button onclick="buyCreditPack(5000, 12.99)" class="mt-auto w-full py-3 rounded-2xl bg-emerald-400/90 hover:bg-emerald-400 text-black font-extrabold tracking-wider text-sm transition-all group-hover:shadow-[0_0_15px_rgba(52,211,153,0.5)]">
+              Comprar Pack
+            </button>
+          </div>
+
+          <!-- Pack 10,000 -->
+          <div class="glass rounded-3xl p-6 border border-white/10 flex flex-col credit-pack group relative">
+            <div class="absolute -top-2 right-4 bg-emerald-400 text-black text-[10px] font-black px-2.5 py-0.5 rounded-full">POPULAR</div>
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <div class="text-2xl font-bold">10,000</div>
+                <div class="text-sm text-white/50 -mt-1">créditos</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-bold">$22.99</div>
+                <div class="text-[10px] text-emerald-400 line-through">$33.00</div>
+              </div>
+            </div>
+            <div class="text-xs text-emerald-400 mb-4">Ahorra 30%</div>
+            <button onclick="buyCreditPack(10000, 22.99)" class="mt-auto w-full py-3 rounded-2xl bg-emerald-400/90 hover:bg-emerald-400 text-black font-extrabold tracking-wider text-sm transition-all group-hover:shadow-[0_0_15px_rgba(52,211,153,0.5)]">
+              Comprar Pack
+            </button>
+          </div>
+
+          <!-- Pack 25,000 -->
+          <div class="glass rounded-3xl p-6 border border-white/10 flex flex-col credit-pack group">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <div class="text-2xl font-bold">25,000</div>
+                <div class="text-sm text-white/50 -mt-1">créditos</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-bold">$49.99</div>
+                <div class="text-[10px] text-emerald-400 line-through">$82.50</div>
+              </div>
+            </div>
+            <div class="text-xs text-emerald-400 mb-4">Ahorra 39%</div>
+            <button onclick="buyCreditPack(25000, 49.99)" class="mt-auto w-full py-3 rounded-2xl bg-emerald-400/90 hover:bg-emerald-400 text-black font-extrabold tracking-wider text-sm transition-all group-hover:shadow-[0_0_15px_rgba(52,211,153,0.5)]">
+              Comprar Pack
+            </button>
+          </div>
+
+          <!-- Pack 50,000 - Best value -->
+          <div class="glass rounded-3xl p-6 border border-white/10 flex flex-col credit-pack group">
+            <div class="absolute -top-2 right-4 bg-yellow-400 text-black text-[10px] font-black px-2.5 py-0.5 rounded-full">MEJOR VALOR</div>
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <div class="text-2xl font-bold">50,000</div>
+                <div class="text-sm text-white/50 -mt-1">créditos</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-bold">$89.99</div>
+                <div class="text-[10px] text-emerald-400 line-through">$165.00</div>
+              </div>
+            </div>
+            <div class="text-xs text-emerald-400 mb-4">Ahorra 45% • BEST DEAL</div>
+            <button onclick="buyCreditPack(50000, 89.99)" class="mt-auto w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:from-emerald-300 text-black font-extrabold tracking-wider text-sm transition-all group-hover:shadow-[0_0_25px_rgba(52,211,153,0.7)]">
+              Comprar Pack
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Extra stuff the user asked for: more things -->
+      <div class="mt-12 grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- Payment methods -->
+        <div class="glass rounded-3xl p-8">
+          <h4 class="font-semibold mb-4 flex items-center gap-2"><i class="fa-solid fa-credit-card text-emerald-400"></i> Métodos de pago</h4>
+          <div class="flex flex-wrap gap-3 text-sm">
+            <div class="px-4 py-2 rounded-2xl border border-white/10 flex items-center gap-2"><i class="fa-brands fa-cc-visa"></i> Visa</div>
+            <div class="px-4 py-2 rounded-2xl border border-white/10 flex items-center gap-2"><i class="fa-brands fa-cc-mastercard"></i> Mastercard</div>
+            <div class="px-4 py-2 rounded-2xl border border-white/10 flex items-center gap-2"><i class="fa-brands fa-paypal"></i> PayPal</div>
+            <div class="px-4 py-2 rounded-2xl border border-white/10 flex items-center gap-2"><i class="fa-brands fa-bitcoin"></i> Crypto (BTC/ETH)</div>
+            <div class="px-4 py-2 rounded-2xl border border-white/10 flex items-center gap-2"><i class="fa-solid fa-wallet"></i> Apple Pay / Google Pay</div>
+          </div>
+          <p class="text-xs text-white/50 mt-3">Todos los pagos procesados de forma segura. Cancelación en cualquier momento.</p>
+        </div>
+
+        <!-- FAQ -->
+        <div class="lg:col-span-2 glass rounded-3xl p-8">
+          <h4 class="font-semibold mb-5">Preguntas frecuentes</h4>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+            <div>
+              <div class="font-medium mb-1">¿Puedo cancelar cuando quiera?</div>
+              <div class="text-white/60">Sí. Cancela en cualquier momento desde tu cuenta. No hay penalizaciones.</div>
+            </div>
+            <div>
+              <div class="font-medium mb-1">¿Los créditos se acumulan?</div>
+              <div class="text-white/60">Sí, los créditos Plus se acumulan mes a mes si no los usas.</div>
+            </div>
+            <div>
+              <div class="font-medium mb-1">¿Hay reembolsos?</div>
+              <div class="text-white/60">Dentro de los primeros 14 días de tu primera suscripción pagada.</div>
+            </div>
+            <div>
+              <div class="font-medium mb-1">¿Puedo cambiar de plan?</div>
+              <div class="text-white/60">Claro. El cambio se aplica al final del ciclo de facturación actual.</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="text-center text-xs text-white/40 mt-10">Todos los planes incluyen actualizaciones de modelos y soporte. Precios en USD. Impuestos aplicables según tu región.</div>
+    </div>
+  </div>
+
+  <!-- Age Gate Modal (NSFW) -->
+  <div id="age-gate-modal" class="hidden fixed inset-0 z-[999] flex items-center justify-center bg-black/80 p-4">
+    <div class="w-full max-w-md bg-zinc-950 border border-white/20 rounded-2xl overflow-hidden">
+
+      <!-- Header con advertencia fuerte -->
+      <div class="bg-red-900/80 px-6 py-4">
+        <h2 class="text-xl font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-exclamation-triangle text-red-400"></i>
+          CONTENIDO PARA ADULTOS
+        </h2>
+      </div>
+
+      <div class="p-6 text-white">
+        <div class="mb-5 text-sm text-white/80 leading-relaxed">
+          Este sitio contiene material sexual explícito y está destinado únicamente para personas mayores de <strong>18 años</strong>.<br><br>
+          Al continuar, confirmas que tienes la edad legal requerida en tu país.
+        </div>
+
+        <form id="age-gate-form" class="space-y-4">
+
+          <!-- Mes y Año -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-white/60 mb-1">Mes de nacimiento</label>
+              <select id="birth-month" required class="w-full bg-zinc-900 border border-white/20 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-white/40">
+                <option value="">Mes</option>
+                <option value="1">Enero</option>
+                <option value="2">Febrero</option>
+                <option value="3">Marzo</option>
+                <option value="4">Abril</option>
+                <option value="5">Mayo</option>
+                <option value="6">Junio</option>
+                <option value="7">Julio</option>
+                <option value="8">Agosto</option>
+                <option value="9">Septiembre</option>
+                <option value="10">Octubre</option>
+                <option value="11">Noviembre</option>
+                <option value="12">Diciembre</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-white/60 mb-1">Año de nacimiento</label>
+              <input
+                type="number"
+                id="birth-year"
+                required
+                min="1900"
+                max="2010"
+                placeholder="Ej: 2003"
+                class="w-full bg-zinc-900 border border-white/20 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-white/40"
+              >
+            </div>
+          </div>
+
+          <!-- Checkbox -->
+          <div class="flex items-start gap-3 pt-2">
+            <input
+              type="checkbox"
+              id="confirm-age"
+              required
+              class="mt-1 w-4 h-4 accent-white"
+            >
+            <label for="confirm-age" class="text-sm text-white/90 cursor-pointer">
+              Confirmo que tengo <strong>18 años o más</strong> y deseo ver contenido para adultos.
+            </label>
+          </div>
+
+          <!-- Botones -->
+          <div class="flex gap-3 pt-4">
+            <button
+              type="button"
+              id="age-gate-cancel"
+              class="flex-1 py-3 rounded-xl border border-white/20 hover:bg-white/5 text-sm font-medium transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              class="flex-1 py-3 rounded-xl bg-white text-black font-semibold text-sm hover:bg-white/90 transition-colors"
+            >
+              Verificar y Continuar
+            </button>
+          </div>
+
+        </form>
+
+        <p class="text-[10px] text-center text-white/40 mt-5">
+          Esta verificación se guarda en tu navegador. No se guarda en ninguna cuenta.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Premium Paid Models Promo Modal (this week FREE for everyone) -->
+  <div id="free-models-modal" class="hidden fixed inset-0 z-[999] flex items-center justify-center bg-black/80 p-4">
+    <div class="premium-modal-content w-full max-w-4xl bg-zinc-950 border border-emerald-400/40 rounded-3xl overflow-hidden shadow-[0_25px_80px_-15px_rgba(0,0,0,0.7),0_0_0_1px_rgba(52,211,153,0.15)] relative">
+
+      <!-- Magic bubbles + particles layer (JS spawns floating bubbles on open) -->
+      <div class="modal-magic-bubbles absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0"></div>
+
+      <!-- Modal Header with extra shine -->
+      <div class="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-zinc-900/60 relative">
+        <div>
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-gem text-emerald-400"></i>
+            <h2 class="text-xl font-semibold text-white">Modelos de Pago</h2>
+          </div>
+          <p class="text-emerald-400 text-xs tracking-[1.5px] font-medium">¡PROMO ESTA SEMANA — TODOS GRATIS!</p>
+        </div>
+        <button id="free-modal-close" class="text-white/60 hover:text-white text-3xl leading-none w-8 h-8 flex items-center justify-center transition-colors">×</button>
+
+        <!-- Constant twinkling sparkles in header for movement -->
+        <span class="sparkle" style="top:14px; right:52px; animation-delay:-0.4s;"></span>
+        <span class="sparkle gold" style="top:27px; right:68px; width:2px; height:2px; animation-duration:1.1s;"></span>
+        <span class="sparkle emerald" style="top:9px; right:38px; animation-delay:-1.1s;"></span>
+      </div>
+
+      <div class="p-6">
+        <p class="text-white/70 text-sm mb-5">Estos modelos normalmente son de <span class="text-emerald-400 font-medium">pago premium</span>. Esta semana el acceso completo es <span class="text-emerald-400 font-semibold">GRATIS</span> para que los pruebes sin costo. Vista previa de los controles.</p>
+
+        <!-- Models Grid - Premium cards with extra magic -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+          <!-- Model 1: Realistic Vision V6 -->
+          <div class="group premium-card bg-zinc-900 border border-white/10 rounded-2xl overflow-hidden hover:border-emerald-400/70 transition-all duration-300">
+            <div class="premium-card-img gallery-preview h-40 bg-cover bg-center relative" style="--preview-hue: 195">
+              <div class="absolute top-3 right-3 px-2.5 py-0.5 bg-emerald-400 text-black text-[9px] font-extrabold tracking-wider rounded shadow-sm">¡GRATIS ESTA SEMANA!</div>
+            </div>
+            <div class="p-4">
+              <div class="font-semibold text-white tracking-[-0.2px]">Realistic Vision V6</div>
+              <div class="text-xs text-white/60 mt-0.5 leading-snug">Retratos hiperrealistas, piel y detalles cinematográficos de nivel profesional.</div>
+              <div class="mt-3 text-[10px] text-emerald-400/90 font-medium">Recomendado: 768×768 • 12-20 pasos</div>
+              <button data-model="Realistic Vision V6" class="use-model-btn mt-3 w-full py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 text-black text-xs font-extrabold tracking-widest transition-all">Usar este modelo gratis</button>
+            </div>
+          </div>
+
+          <!-- Model 2: SDXL 1.0 -->
+          <div class="group premium-card bg-zinc-900 border border-white/10 rounded-2xl overflow-hidden hover:border-emerald-400/70 transition-all duration-300">
+            <div class="premium-card-img gallery-preview h-40 bg-cover bg-center relative" style="--preview-hue: 260">
+              <div class="absolute top-3 right-3 px-2.5 py-0.5 bg-emerald-400 text-black text-[9px] font-extrabold tracking-wider rounded shadow-sm">¡GRATIS ESTA SEMANA!</div>
+            </div>
+            <div class="p-4">
+              <div class="font-semibold text-white tracking-[-0.2px]">SDXL 1.0</div>
+              <div class="text-xs text-white/60 mt-0.5 leading-snug">Versátil, excelente para paisajes épicos, arte conceptual y composiciones premium.</div>
+              <div class="mt-3 text-[10px] text-emerald-400/90 font-medium">Recomendado: 832×1216 • 15-25 pasos</div>
+              <button data-model="SDXL 1.0" class="use-model-btn mt-3 w-full py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 text-black text-xs font-extrabold tracking-widest transition-all">Usar este modelo gratis</button>
+            </div>
+          </div>
+
+          <!-- Model 3: EpicRealism -->
+          <div class="group premium-card bg-zinc-900 border border-white/10 rounded-2xl overflow-hidden hover:border-emerald-400/70 transition-all duration-300">
+            <div class="premium-card-img gallery-preview h-40 bg-cover bg-center relative" style="--preview-hue: 142">
+              <div class="absolute top-3 right-3 px-2.5 py-0.5 bg-emerald-400 text-black text-[9px] font-extrabold tracking-wider rounded shadow-sm">¡GRATIS ESTA SEMANA!</div>
+            </div>
+            <div class="p-4">
+              <div class="font-semibold text-white tracking-[-0.2px]">EpicRealism</div>
+              <div class="text-xs text-white/60 mt-0.5 leading-snug">Escenas épicas, iluminación dramática, detalles y atmósfera de cine.</div>
+              <div class="mt-3 text-[10px] text-emerald-400/90 font-medium">Recomendado: 768×1152 • 18-25 pasos</div>
+              <button data-model="EpicRealism" class="use-model-btn mt-3 w-full py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 text-black text-xs font-extrabold tracking-widest transition-all">Usar este modelo gratis</button>
+            </div>
+          </div>
+
+          <!-- Model 4: Anything V5 -->
+          <div class="group premium-card bg-zinc-900 border border-white/10 rounded-2xl overflow-hidden hover:border-emerald-400/70 transition-all duration-300">
+            <div class="premium-card-img gallery-preview h-40 bg-cover bg-center relative" style="--preview-hue: 290">
+              <div class="absolute top-3 right-3 px-2.5 py-0.5 bg-emerald-400 text-black text-[9px] font-extrabold tracking-wider rounded shadow-sm">¡GRATIS ESTA SEMANA!</div>
+            </div>
+            <div class="p-4">
+              <div class="font-semibold text-white tracking-[-0.2px]">Anything V5</div>
+              <div class="text-xs text-white/60 mt-0.5 leading-snug">Anime de alta calidad, ilustración profesional y estilos artísticos variados.</div>
+              <div class="mt-3 text-[10px] text-emerald-400/90 font-medium">Recomendado: 640×960 • 12-20 pasos</div>
+              <button data-model="Anything V5" class="use-model-btn mt-3 w-full py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 text-black text-xs font-extrabold tracking-widest transition-all">Usar este modelo gratis</button>
+            </div>
+          </div>
+
+          <!-- Model 5: DreamShaper V8 -->
+          <div class="group premium-card bg-zinc-900 border border-white/10 rounded-2xl overflow-hidden hover:border-emerald-400/70 transition-all duration-300">
+            <div class="premium-card-img gallery-preview h-40 bg-cover bg-center relative" style="--preview-hue: 45">
+              <div class="absolute top-3 right-3 px-2.5 py-0.5 bg-emerald-400 text-black text-[9px] font-extrabold tracking-wider rounded shadow-sm">¡GRATIS ESTA SEMANA!</div>
+            </div>
+            <div class="p-4">
+              <div class="font-semibold text-white tracking-[-0.2px]">DreamShaper V8</div>
+              <div class="text-xs text-white/60 mt-0.5 leading-snug">Arte soñado, surrealista y de alta fantasía con calidad de estudio.</div>
+              <div class="mt-3 text-[10px] text-emerald-400/90 font-medium">Recomendado: 768×768 • 15-25 pasos</div>
+              <button data-model="DreamShaper V8" class="use-model-btn mt-3 w-full py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 text-black text-xs font-extrabold tracking-widest transition-all">Usar este modelo gratis</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="px-6 py-4 border-t border-white/10 bg-zinc-900/70 text-center">
+        <button id="free-modal-close-bottom" class="text-sm text-emerald-400 hover:text-emerald-300 font-medium transition-colors">Cerrar y volver al generador →</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script type="module" src="/src/main.js"></script>
+</body>
 </html>

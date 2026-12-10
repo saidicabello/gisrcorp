@@ -1,24 +1,54 @@
-# Logs
-logs
+# Dependencias, compilación y cachés
+node_modules/
+dist/
+dist-ssr/
+build/
+coverage/
+.vite/
+.vite-temp/
+.cache/
+.turbo/
+.next/
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+*.tsbuildinfo
 
-node_modules
-dist
-dist-ssr
+# Configuración local, secretos y material de autenticación
+.env
+.env.*
+!.env.example
 *.local
+.vercel/
+.aws/
+.ssh/
+.npmrc
+.netrc
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+credentials*.json
+secrets*.json
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
+# Copias, recursos sin autorización local y salidas de IA
+*.backup
+*.bak
+*-backup-*/
+private/
+public/assets/
+src/assets/
+models/
+outputs/
+*.safetensors
+*.ckpt
+*.gguf
+*.zip
+*.7z
+*.rar
+
+# Herramientas locales
+.vscode/
+.idea/
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+Thumbs.db
