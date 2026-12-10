@@ -44,3 +44,18 @@ Se conservan los datos y las condiciones de la medición frente a `df0caf8`. [In
 ## Restauración del ZIP de imágenes
 
 Pasaron las 44 pruebas de Node.js y las 10 de Chromium. Se verificaron las correspondencias por posición, las proporciones de los JPEG, la carga diferida, el logotipo, las galerías y Explorar. Los recursos de las variantes restringidas quedaron fuera de la compilación. Se comprobaron por HTTP las 25 rutas JPEG de un build aislado. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
+
+## Preparación de Railway, PostgreSQL y RunPod
+
+| Prueba local | Resultado |
+| --- | --- |
+| Vite y Node.js | Compilación correcta y 60 pruebas aprobadas. Se verificaron la autorización de reproducción, descarga y `HEAD`, la cotización comercial y los bloqueos de los flujos de prueba en modo piloto. |
+| Chromium | 10 pruebas de regresión aprobadas. Tras ajustar los controles piloto, volvieron a pasar las dos pruebas de acceso. Un ensayo con respuestas sintéticas confirmó la selección de 30 segundos en 3:4, la cotización en PEN y el acceso con TOTP sin registro ni recuperación de demostración. |
+| PostgreSQL 17 local | Pasaron dos pruebas de integración con conexiones independientes y una prueba HTTP completa de cuenta, video, créditos, pagos de prueba y propiedad de resultados. Se verificó el rol restringido y se restauró una copia de `pg_dump` en una base separada. Dos ejecuciones de la acreditación piloto produjeron un único abono de cinco créditos. |
+| Almacenamiento privado | El cliente simulado cubrió firma, relectura y SHA-256, reintentos y borrado. La aplicación comprobó propiedad antes de generar el redireccionamiento y registró el ACK al Pod después de aceptar el resultado durable. |
+| Worker de GPU Pods | Cinco pruebas del contrato local. Se ejecutaron el gateway y FFprobe con clips sintéticos y un ComfyUI simulado. Se verificaron autenticación, recuperación tras desconexión, idempotencia del ACK y despacho de 720 fotogramas para un perfil autorizado de 30 segundos. |
+| Docker | La imagen final arrancó como usuario sin privilegios en un contenedor sin acceso a red externa. `/`, `/studio/`, `/api/v1/config` y `/api/v1/health/ready` devolvieron 200. Se verificó FFprobe. La compilación local usó la CA del proxy para resolver npm. |
+
+Para repetir la prueba HTTP con PostgreSQL, apunta `GISRCORP_TEST_HTTP_DATABASE_URL` a una base vacía de prueba y ejecuta el caso que empieza por `HTTP demo verifies accounts` en `tests/app.test.mjs`. Las pruebas de concurrencia y el procedimiento de recuperación están en la guía de PostgreSQL. [Guía PostgreSQL](POSTGRESQL.md)
+
+Quedan por comprobar Railway Trial, PostgreSQL y Bucket gestionados, y la instalación e inferencia en una A40. La consulta al inventario de Hugging Face recibió un 403 del proxy local. Se mantuvo el entorno aislado y se usaron únicamente datos sintéticos.

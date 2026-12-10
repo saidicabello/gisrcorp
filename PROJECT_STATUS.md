@@ -6,6 +6,18 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Infraestructura preparada el 10 de diciembre de 2026
+
+| Componente | Implementación y verificación | Pendiente en infraestructura real |
+| --- | --- | --- |
+| Web y API en Railway | Docker con frontend y API en el mismo origen, proceso sin privilegios, puerto configurable y verificación de estado dependiente de la base. La imagen arrancó y sirvió la portada, el estudio y la API en un contenedor local. | Confirmar acceso al Trial, cuotas, políticas, costos y autorización para publicar. [Guía de despliegue](DEPLOYMENT_GUIDE.md) |
+| Base de datos | PostgreSQL opcional y SQLite local. La implementación conserva cuentas, MFA, sesiones, créditos, pagos de prueba, moderación y cola. Se verificaron concurrencia, liquidación, permisos y restauración en PostgreSQL 17 local. | Ensayar restauración conjunta con el Bucket en staging. Definir una transferencia de datos si se necesitan registros de una base SQLite existente. [PostgreSQL y respaldos](POSTGRESQL.md) |
+| Medios privados | Adaptador compatible con S3, enlaces temporales tras verificar sesión y propiedad, publicación idempotente, relectura con SHA-256, confirmación posterior al Pod y limpieza con retención configurable. Verificado con almacenamiento simulado y firmas generadas localmente. | Probar operaciones, reproducción, descargas con el Pod detenido y restauración en un Railway Bucket autorizado. |
+| RunPod y ComfyUI | Instalador con revisión y dependencias fijadas, gateway HTTPS autenticado con ComfyUI en loopback y estado persistente en `/workspace`. Las pruebas locales cubrieron desconexión, reanudación, validación de MP4 y confirmación repetible. | Autorizar un piloto en A40, comprobar disponibilidad en `CA-MTL-1` y fijar imagen, workflow y pesos compatibles. [Guía del worker](workers/runpod/README.md) |
+| Hugging Face | Consultas de metadatos preparadas y revisión documental de Wan2.2-TI2V-5B y LTX 2.3. El proxy impidió consultar el repositorio del propietario. | Obtener inventario y revisión, comprobar artefactos, licencias y requisitos, y descargar únicamente los pesos aprobados. [Inventario](MODEL_INVENTORY.md) |
+
+El producto comercial cotiza video HD a 24 FPS en 3:4, 4:3, 9:16, 16:9 y 1:1. La tabla inicia con S/2 por cinco segundos y admite precios por duración hasta 30 segundos. Cada combinación que se habilite requiere un perfil verificado del workflow. El modo piloto admite cuentas existentes y alta administrativa con MFA, con saldo sintético acreditado desde la terminal. El registro, la recuperación con correo y los pagos comerciales siguen pendientes. La simulación conserva sus cuentas, catálogo y pagos de prueba.
+
 ## Desarrollo local
 
 - Portada y componentes visuales heredados. Estudio independiente en `/studio/`. Tailwind, Font Awesome y las fuentes Fontsource se compilan desde dependencias locales.
@@ -30,16 +42,16 @@ El commit `5895f5f` incorpora el estudio, la API y el simulador, y `df0caf8` doc
 
 | Hito pendiente | Dependencia |
 | --- | --- |
-| Inventario original, licencia comercial y workflow de video real | Consulta autorizada a RunPod y Hugging Face. Revisión de versiones y licencias. |
-| Rendimiento, costos por segundo y selección de GPU | Presupuesto y tamaño de piloto aprobados. Registro de calidad, arranque, inferencia, tiempos y factura. |
+| Inventario original, licencia comercial y workflow de video real | Metadatos del repositorio de Hugging Face y revisión de procedencia y licencias. La instalación de RunPod será limpia. |
+| Rendimiento y costos por segundo en A40 | Recarga y tope de gasto autorizados. Confirmar oferta, registrar calidad, arranque, inferencia, tiempos y factura. |
 | Correo y pagos externos de sandbox | Accesos de prueba y confirmación de la pasarela para el producto. |
 | Moderación comercial, retención y protección de datos | Definición de políticas, pruebas de casos dudosos, validación de resultados, revisión humana, denuncias y apelaciones. |
-| Operación en varias instancias, almacenamiento y restauración remotos | Persistencia compartida, pruebas de carga, copias y restauración verificadas en staging. |
+| Operación de Railway, PostgreSQL y Bucket | Confirmación del Trial y de la API S3, pruebas de carga, copias y restauración conjunta en staging. |
 | Puesta en marcha comercial | Entidad peruana, revisión legal y tributaria, términos y privacidad, autorización de publicación, cobros y cambios de infraestructura. |
 
 ## Próxima acción
 
-Inventariar la configuración anterior de RunPod y el repositorio de Hugging Face en modo lectura. Con ese inventario se elegirá un workflow reproducible y se cotizará un piloto en un GPU Pod. El arranque del Pod y cualquier gasto requieren autorización posterior. [Guía de integración](DEPLOYMENT_GUIDE.md#preparar-runpod-y-comfyui) · [Accesos del propietario](OWNER_ACTIONS.md)
+Obtener una exportación de metadatos de Hugging Face o acceso de lectura limitado si el repositorio es privado. En paralelo, confirmar la elegibilidad del Trial de Railway. Cuando se recargue RunPod se podrá cotizar el piloto y solicitar autorización. [Guía de integración](DEPLOYMENT_GUIDE.md#preparar-runpod-y-comfyui) · [Accesos del propietario](OWNER_ACTIONS.md) · [Políticas de proveedores](PROVIDER_POLICY_REVIEW.md)
 
 ## Decisiones vigentes para la integración real
 
@@ -47,4 +59,5 @@ Inventariar la configuración anterior de RunPod y el repositorio de Hugging Fac
 - Salida HD en 3:4, 4:3, 9:16, 16:9 y 1:1. Se validarán las dimensiones y restricciones del workflow antes del piloto.
 - Referencia de S/2 por cinco segundos. Duraciones de hasta 30 segundos con precios configurables. La extensión de un video existente queda para una etapa futura, con cotización y cobro separados.
 - HP RTX Spark como worker futuro opcional. Inventario por metadatos y descarga selectiva de modelos desde `saidi123zxc/mis-modelos-comfy`.
-- La demo conserva su configuración actual. El perfil y la tarifa nuevos se aplicarán en el trabajo de integración real.
+- Railway Trial es la opción preferida para web, API, PostgreSQL y Bucket. Vercel queda como alternativa opcional, Hostinger queda descartado y el dominio sigue en Porkbun.
+- El Pod inicial candidato combina A40 de 48 GB, 50 GB de RAM, 9 vCPU, disco de contenedor de 50 GB y Network Volume tradicional High-performance de 300 GB en `/workspace`. El saldo, la disponibilidad y la tarifa quedan pendientes de confirmar.

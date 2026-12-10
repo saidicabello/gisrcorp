@@ -1,7 +1,10 @@
 import { backupSnapshot, snapshotFailure } from './snapshot.mjs';
 
 const [destination, ...extra] = process.argv.slice(2);
-if (!destination || extra.length) {
+if (process.env.DATABASE_URL || process.env.MEDIA_S3_ENDPOINT) {
+  console.error('Para PostgreSQL o almacenamiento privado S3, usa el procedimiento de POSTGRESQL.md.');
+  process.exitCode = 1;
+} else if (!destination || extra.length) {
   console.error('Uso de copia local\n  npm run backup -- <nuevo-directorio-de-copia>');
   process.exitCode = 1;
 } else {

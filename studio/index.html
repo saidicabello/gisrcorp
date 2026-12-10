@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Estudio de video de GISR Corp. Prueba el flujo de generación con una cuenta de demostración.">
+  <meta name="description" content="Estudio de video de GISR Corp. Configura, genera y descarga tus clips.">
   <title>Estudio de video · GISR Corp</title>
   <script type="module" src="/src/studio/main.js"></script>
 </head>
@@ -91,7 +91,7 @@
                 </div>
                 <fieldset class="field aspect-field">
                   <legend data-i18n="aspect">Relación de aspecto</legend>
-                  <div class="aspect-options">
+                  <div id="aspect-options" class="aspect-options">
                     <label><input name="aspect" type="radio" value="16:9" checked><span><i aria-hidden="true"></i>16:9</span></label>
                     <label><input name="aspect" type="radio" value="9:16"><span><i aria-hidden="true"></i>9:16</span></label>
                     <label><input name="aspect" type="radio" value="3:2"><span><i aria-hidden="true"></i>3:2</span></label>
@@ -100,9 +100,13 @@
                   </div>
                 </fieldset>
                 <div class="metadata">
-                  <div><span data-i18n="duration">Duración</span><strong>5 s</strong></div>
+                  <div>
+                    <span id="duration-label" data-i18n="duration">Duración</span>
+                    <strong id="fixed-duration">5 s</strong>
+                    <select id="duration-select" name="seconds" aria-labelledby="duration-label" hidden><option value="5">5 s</option></select>
+                  </div>
                   <div><span data-i18n="resolution">Resolución final</span><strong id="resolution">1280 × 720</strong></div>
-                  <div><span data-i18n="frameRate">Fotogramas</span><strong>24 FPS</strong></div>
+                  <div><span data-i18n="frameRate">Fotogramas</span><strong id="frame-rate">24 FPS</strong></div>
                 </div>
                 <details class="advanced">
                   <summary data-i18n="advanced">Opciones avanzadas</summary>
@@ -145,7 +149,7 @@
                 </div>
               </div>
               <div class="preview-foot">
-                <span><span class="icon" data-icon="shield" aria-hidden="true"></span><span data-i18n="mockOutput">Video simulado · Sin inferencia IA</span></span>
+                <span><span class="icon" data-icon="shield" aria-hidden="true"></span><span id="preview-output-kind">Video simulado · Sin inferencia IA</span></span>
                 <a class="button button-secondary button-small" id="download-video" data-i18n="download" hidden>Descargar</a>
               </div>
               <section class="current-job" aria-labelledby="latest-title">
@@ -230,7 +234,7 @@
           <div class="page-heading"><div>
             <h1 id="admin-title" tabindex="-1" data-i18n="admin">Administración</h1>
             <p data-i18n="adminIntro">Indicadores operativos y de créditos del entorno de prueba.</p>
-          </div><a class="button button-secondary" href="/api/v1/admin/payments/reconciliation.csv" data-i18n="exportPayments">Descargar conciliación CSV</a></div>
+          </div><a id="demo-reconciliation" class="button button-secondary" href="/api/v1/admin/payments/reconciliation.csv" data-i18n="exportPayments">Descargar conciliación CSV</a></div>
           <div class="admin-grid" id="admin-metrics"></div>
           <div class="settings-grid admin-sections">
             <section class="panel list-panel" aria-labelledby="review-title">
@@ -242,7 +246,7 @@
               <div id="admin-reports"></div>
             </section>
           </div>
-          <section class="panel list-panel admin-sections" aria-labelledby="price-title">
+          <section id="demo-pricing" class="panel list-panel admin-sections" aria-labelledby="price-title">
             <div class="panel-heading compact"><div>
               <h2 id="price-title" data-i18n="packagePricing">Precios de prueba</h2>
               <p data-i18n="packagePricingIntro">Los cambios crean una versión para los pedidos posteriores.</p>
@@ -266,7 +270,7 @@
         <span class="icon" data-icon="close" aria-hidden="true"></span>
       </button>
     </div>
-    <div class="auth-modes">
+    <div class="auth-modes" id="auth-modes" hidden>
       <button class="button button-secondary" id="auth-mode-login" type="button" aria-pressed="true" data-i18n="login">Iniciar sesión</button>
       <button class="button button-secondary" id="auth-mode-register" type="button" aria-pressed="false" data-i18n="register">Crear cuenta</button>
     </div>
@@ -283,7 +287,7 @@
       <label id="policy-notice" class="checkbox-field" hidden><input id="auth-policy" name="acceptedPolicy" type="checkbox"><span data-i18n="policyNotice">Acepto usar una cuenta de demostración y enviar solo contenido propio o autorizado.</span></label>
       <p class="notice notice-error" id="auth-error" role="alert" hidden></p>
       <button class="button button-primary" type="submit" id="auth-submit" data-i18n="login">Iniciar sesión</button>
-      <button class="text-button" type="button" id="auth-reset-open" data-i18n="forgotPassword">Recuperar contraseña</button>
+      <button class="text-button" type="button" id="auth-reset-open" data-i18n="forgotPassword" hidden>Recuperar contraseña</button>
     </form>
     <section id="auth-verification" hidden>
       <p class="notice" id="verification-note" data-i18n="verifyEmail">Verifica tu correo para empezar.</p>

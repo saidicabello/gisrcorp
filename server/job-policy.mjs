@@ -39,8 +39,8 @@ export function videoConfig() {
   };
 }
 
-export function parseVideoRequest(input) {
-  const quote = quoteVideo(input);
+export function parseVideoRequest(input, quoteFor = quoteVideo) {
+  const quote = quoteFor(input);
   const { prompt, seed } = input ?? {};
   if (typeof prompt !== 'string' || prompt.trim().length < 3 || prompt.length > 1500) {
     throw jobError(400, 'INVALID_PROMPT', 'Describe el video con entre 3 y 1500 caracteres.');
@@ -50,7 +50,7 @@ export function parseVideoRequest(input) {
   }
   const allowedFields = ['prompt', 'seed', 'aspect', 'seconds'];
   if (Object.keys(input).some((field) => !allowedFields.includes(field))) {
-    throw jobError(400, 'INVALID_VIDEO_SETTINGS', 'La versión de demostración solo admite descripción, semilla, proporción y duración.');
+    throw jobError(400, 'INVALID_VIDEO_SETTINGS', 'Solo se admite descripción, semilla, proporción y duración.');
   }
   return { ...quote, prompt: prompt.trim(), seed: seed ?? null };
 }

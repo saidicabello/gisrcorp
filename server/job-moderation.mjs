@@ -32,52 +32,53 @@ export function createJobModeration(db, { transact, owned, now }) {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
 
-  function report(userId, id, reason) {
+  async function report(userId, id, reason) {
     const normalized = validateReason(reason);
-    return transact(() => {
-      owned(userId, id, true);
-      if (!findOwnedReport.get(id, userId)) insertReport.run(randomUUID(), id, userId, normalized, now());
-      return publicReport(findOwnedReport.get(id, userId));
+    return transact(async () => {
+      await owned(userId, id, true);
+      if (!await findOwnedReport.get(id, userId)) await insertReport.run(randomUUID(), id, userId, normalized, now());
+      return publicReport(await findOwnedReport.get(id, userId));
     });
   }
 
-  function listReview() {
+  async function listReview() {
+    const [reviews, reports] = await Promise.all([pendingReviews.all(), pendingReports.all()]);
     return {
-      pending: pendingReviews.all().map((row) => ({
+      pending: reviews.map((row) => ({
         id: row.id,
         prompt: row.prompt,
         reason: row.reason,
         policyVersion: row.policy_version,
         createdAt: new Date(row.created_at).toISOString(),
       })),
-      reports: pendingReports.all().map((row) => ({ ...publicReport(row), reason: row.reason })),
+      reports: reports.map((row) => ({ ...publicReport(row), reason: row.reason })),
     };
   }
 
-  function resolveReview(actorId, id, { decision, reason } = {}) {
+  async function resolveReview(actorId, id, { decision, reason } = {}) {
     if (decision !== 'reject') {
       throw problem(400, 'INVALID_REVIEW_DECISION', 'Durante la demostración solo se pueden rechazar las solicitudes en revisión.');
     }
     const normalized = validateReason(reason);
-    return transact(() => {
+    return transact(async () => {
       const timestamp = now();
-      if (!dropReview.run(timestamp, id).changes) {
+      if (!(await dropReview.run(timestamp, id)).changes) {
         throw problem(404, 'REVIEW_NOT_FOUND', 'No se encontró una revisión pendiente para esta generación.');
       }
-      auditAction.run(randomUUID(), actorId, id, null, 'review_rejected', normalized, timestamp);
+      await auditAction.run(randomUUID(), actorId, id, null, 'review_rejected', normalized, timestamp);
       return { id, status: 'rejected', updatedAt: new Date(timestamp).toISOString() };
     });
   }
 
-  function closeReport(actorId, id, { reason } = {}) {
+  async function closeReport(actorId, id, { reason } = {}) {
     const normalized = validateReason(reason);
-    return transact(() => {
-      const row = findReportById.get(id);
+    return transact(async () => {
+      const row = await findReportById.get(id);
       if (!row) throw problem(404, 'REPORT_NOT_FOUND', 'No se encontró la denuncia.');
       if (row.status === 'resolved') return publicReport(row);
-      updateReport.run(id);
-      auditAction.run(randomUUID(), actorId, row.job_id, id, 'report_closed', normalized, now());
-      return publicReport(findReportById.get(id));
+      await updateReport.run(id);
+      await auditAction.run(randomUUID(), actorId, row.job_id, id, 'report_closed', normalized, now());
+      return publicReport(await findReportById.get(id));
     });
   }
 

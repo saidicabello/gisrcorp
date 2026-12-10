@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { transaction } from './database.mjs';
+import { appTransaction } from './database.mjs';
 import { problem } from './errors.mjs';
 
 const currency = 'PEN';
@@ -20,12 +20,12 @@ const referencePrices = [
   [500, 575],
 ];
 
-const orderColumns = `id, package_id AS packageId, package_version AS packageVersion,
-  credits, amount_minor AS amountMinor, currency, status, provider AS mode,
-  created_at AS createdAt, updated_at AS updatedAt`;
+const orderColumns = `id, package_id AS "packageId", package_version AS "packageVersion",
+  credits, amount_minor AS "amountMinor", currency, status, provider AS mode,
+  created_at AS "createdAt", updated_at AS "updatedAt"`;
 
-function initialize(db, now) {
-  db.exec(`
+async function initialize(db, now) {
+  if (db.dialect === 'sqlite') await db.exec(`
     CREATE TABLE IF NOT EXISTS payment_package_prices (
       package_id TEXT NOT NULL,
       version INTEGER NOT NULL CHECK (version > 0),
@@ -75,9 +75,9 @@ function initialize(db, now) {
     VALUES (?, 1, ?, ?, ?, ?, 'Tarifa inicial de demostración')
     ON CONFLICT (package_id, version) DO NOTHING
   `);
-  transaction(db, () => {
+  await appTransaction(db, async () => {
     for (const [soles, credits] of referencePrices) {
-      seed.run(`pen-${soles}`, credits, soles * 100, currency, now());
+      await seed.run(`pen-${soles}`, credits, soles * 100, currency, now());
     }
   });
 }
@@ -122,7 +122,7 @@ function parseEvent(body, nowSeconds) {
   return event;
 }
 
-export function createPayments(db, { jobs, webhookSecret, clock = Date.now }) {
+export async function createPayments(db, { jobs, webhookSecret, clock = Date.now }) {
   if ((typeof webhookSecret !== 'string' && !Buffer.isBuffer(webhookSecret))
     || Buffer.byteLength(webhookSecret) < 32) {
     throw new TypeError('El secreto local de pagos debe tener al menos 32 bytes.');
@@ -130,21 +130,22 @@ export function createPayments(db, { jobs, webhookSecret, clock = Date.now }) {
   const secret = Buffer.from(webhookSecret);
   const now = () => new Date(clock()).toISOString();
   const nowSeconds = () => Math.floor(clock() / 1000);
-  initialize(db, now);
+  await initialize(db, now);
 
   const selectOrder = db.prepare(`SELECT ${orderColumns} FROM payment_orders WHERE id = ?`);
   const selectOwnOrder = db.prepare(`SELECT ${orderColumns} FROM payment_orders WHERE id = ? AND user_id = ?`);
   const selectOrderByKey = db.prepare(`SELECT ${orderColumns} FROM payment_orders WHERE user_id = ? AND idempotency_key = ?`);
+  const orderTieBreak = db.dialect === 'sqlite' ? 'rowid' : 'creation_sequence';
   const selectUsersOrders = db.prepare(`
-    SELECT ${orderColumns} FROM payment_orders WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 100
+    SELECT ${orderColumns} FROM payment_orders WHERE user_id = ? ORDER BY created_at DESC, ${orderTieBreak} DESC LIMIT 100
   `);
-  const selectOrderOwner = db.prepare('SELECT user_id AS userId FROM payment_orders WHERE id = ?');
+  const selectOrderOwner = db.prepare('SELECT user_id AS "userId" FROM payment_orders WHERE id = ?');
   const selectPackage = db.prepare(`
-    SELECT package_id AS id, version, credits, amount_minor AS amountMinor, currency
+    SELECT package_id AS id, version, credits, amount_minor AS "amountMinor", currency
     FROM payment_package_prices WHERE package_id = ? ORDER BY version DESC LIMIT 1
   `);
   const selectPackages = db.prepare(`
-    SELECT price.package_id AS id, price.version, price.credits, price.amount_minor AS amountMinor, price.currency
+    SELECT price.package_id AS id, price.version, price.credits, price.amount_minor AS "amountMinor", price.currency
     FROM payment_package_prices AS price
     JOIN (SELECT package_id, max(version) AS version FROM payment_package_prices GROUP BY package_id) AS active
       ON active.package_id = price.package_id AND active.version = price.version
@@ -160,12 +161,12 @@ export function createPayments(db, { jobs, webhookSecret, clock = Date.now }) {
       credits, amount_minor, currency, provider, status, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
   `);
-  const selectEvent = db.prepare('SELECT body_hash AS bodyHash, order_id AS orderId FROM payment_webhook_events WHERE id = ?');
+  const selectEvent = db.prepare('SELECT body_hash AS "bodyHash", order_id AS "orderId" FROM payment_webhook_events WHERE id = ?');
   const insertEvent = db.prepare(`
     INSERT INTO payment_webhook_events (id, transaction_id, order_id, body_hash, received_at) VALUES (?, ?, ?, ?, ?)
   `);
   const selectTransaction = db.prepare('SELECT id, status FROM payment_transactions WHERE order_id = ?');
-  const selectTransactionOrder = db.prepare('SELECT order_id AS orderId FROM payment_transactions WHERE id = ?');
+  const selectTransactionOrder = db.prepare('SELECT order_id AS "orderId" FROM payment_transactions WHERE id = ?');
   const insertTransaction = db.prepare(`
     INSERT INTO payment_transactions (id, order_id, provider, status, recorded_at) VALUES (?, ?, ?, ?, ?)
   `);
@@ -175,7 +176,7 @@ export function createPayments(db, { jobs, webhookSecret, clock = Date.now }) {
     return selectPackages.all();
   }
 
-  function create(userId, input, idempotencyKey) {
+  async function create(userId, input, idempotencyKey) {
     if (!isIdentifier(idempotencyKey)) {
       throw problem(400, 'invalid_idempotency_key', 'Incluye una clave de idempotencia válida.');
     }
@@ -183,19 +184,19 @@ export function createPayments(db, { jobs, webhookSecret, clock = Date.now }) {
       throw problem(400, 'invalid_payment_package', 'Selecciona un paquete de créditos válido.');
     }
     const { packageId } = input;
-    return transaction(db, () => {
-      const existing = selectOrderByKey.get(userId, idempotencyKey);
+    return appTransaction(db, async () => {
+      const existing = await selectOrderByKey.get(userId, idempotencyKey);
       if (existing) {
         if (existing.packageId !== packageId) {
           throw problem(409, 'idempotency_conflict', 'La clave de idempotencia ya corresponde a otra orden.');
         }
         return existing;
       }
-      const price = selectPackage.get(packageId);
+      const price = await selectPackage.get(packageId);
       if (!price) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
       const id = randomUUID();
       const createdAt = now();
-      insertOrder.run(id, userId, idempotencyKey, packageId, price.version,
+      await insertOrder.run(id, userId, idempotencyKey, packageId, price.version,
         price.credits, price.amountMinor, price.currency, mode, createdAt, createdAt);
       return selectOrder.get(id);
     });
@@ -205,111 +206,120 @@ export function createPayments(db, { jobs, webhookSecret, clock = Date.now }) {
     return selectUsersOrders.all(userId);
   }
 
-  function webhook(rawBody, signature) {
+  function parseDelivery(rawBody) {
+    const event = parseEvent(rawBody, nowSeconds());
+    const bodyHash = createHash('sha256').update(rawBody).digest('hex');
+    return { event, bodyHash };
+  }
+
+  async function recordEvent({ event, bodyHash }) {
+    // Both entry points hold the database writer lock for replay checks and the credit grant.
+    const previousEvent = await selectEvent.get(event.id);
+    if (previousEvent) {
+      if (previousEvent.bodyHash !== bodyHash) {
+        throw problem(409, 'payment_event_conflict', 'El identificador del evento ya se utilizó con otros datos.');
+      }
+      return selectOrder.get(previousEvent.orderId);
+    }
+
+    const order = await selectOrder.get(event.orderId);
+    if (!order) throw problem(404, 'payment_order_not_found', 'No se encontró la orden de pago.');
+    if (order.amountMinor !== event.amountMinor || order.currency !== event.currency || order.mode !== mode) {
+      throw problem(409, 'payment_event_mismatch', 'El importe, la moneda o el proveedor del evento no coincide.');
+    }
+
+    const existingTransaction = await selectTransaction.get(order.id);
+    const mappedTransaction = await selectTransactionOrder.get(event.transactionId);
+    if ((mappedTransaction && mappedTransaction.orderId !== order.id)
+      || (existingTransaction && (existingTransaction.id !== event.transactionId || existingTransaction.status !== event.status))) {
+      throw problem(409, 'payment_transaction_conflict', 'La transacción entra en conflicto con una transacción registrada.');
+    }
+
+    const receivedAt = now();
+    if (!existingTransaction) {
+      await insertTransaction.run(event.transactionId, order.id, mode, event.status, receivedAt);
+      if (event.status === 'approved') {
+        const { userId } = await selectOrderOwner.get(order.id);
+        await jobs.grantCreditsInTransaction(userId, order.credits, `payment:${order.id}`, { kind: 'purchase' });
+      }
+      await settleOrder.run(event.status, receivedAt, order.id);
+    }
+    await insertEvent.run(event.id, event.transactionId, order.id, bodyHash, receivedAt);
+    return selectOrder.get(order.id);
+  }
+
+  async function webhook(rawBody, signature) {
     if ((!Buffer.isBuffer(rawBody) && typeof rawBody !== 'string')
       || Buffer.byteLength(rawBody) > maximumEventBytes) {
       throw problem(400, 'invalid_payment_event', 'El cuerpo del evento de pago es inválido.');
     }
     authenticate(rawBody, signature, secret);
-    const event = parseEvent(rawBody, nowSeconds());
-    const bodyHash = createHash('sha256').update(rawBody).digest('hex');
-
-    return transaction(db, () => {
-      const previousEvent = selectEvent.get(event.id);
-      if (previousEvent) {
-        if (previousEvent.bodyHash !== bodyHash) {
-          throw problem(409, 'payment_event_conflict', 'El identificador del evento ya se utilizó con otros datos.');
-        }
-        return selectOrder.get(previousEvent.orderId);
-      }
-
-      const order = selectOrder.get(event.orderId);
-      if (!order) throw problem(404, 'payment_order_not_found', 'No se encontró la orden de pago.');
-      if (order.amountMinor !== event.amountMinor || order.currency !== event.currency || order.mode !== mode) {
-        throw problem(409, 'payment_event_mismatch', 'El importe, la moneda o el proveedor del evento no coincide.');
-      }
-
-      const existingTransaction = selectTransaction.get(order.id);
-      const mappedTransaction = selectTransactionOrder.get(event.transactionId);
-      if ((mappedTransaction && mappedTransaction.orderId !== order.id)
-        || (existingTransaction && (existingTransaction.id !== event.transactionId || existingTransaction.status !== event.status))) {
-        throw problem(409, 'payment_transaction_conflict', 'La transacción entra en conflicto con una transacción registrada.');
-      }
-
-      const receivedAt = now();
-      if (!existingTransaction) {
-        insertTransaction.run(event.transactionId, order.id, mode, event.status, receivedAt);
-        if (event.status === 'approved') {
-          const { userId } = selectOrderOwner.get(order.id);
-          jobs.grantCreditsInTransaction(userId, order.credits, `payment:${order.id}`, { kind: 'purchase' });
-        }
-        settleOrder.run(event.status, receivedAt, order.id);
-      }
-      insertEvent.run(event.id, event.transactionId, order.id, bodyHash, receivedAt);
-      return selectOrder.get(order.id);
-    });
+    const delivery = parseDelivery(rawBody);
+    return appTransaction(db, () => recordEvent(delivery));
   }
 
-  function completeDemo(userId, id, outcome = 'approved') {
+  async function completeDemo(userId, id, outcome = 'approved') {
     if (!['approved', 'rejected'].includes(outcome)) {
       throw problem(400, 'invalid_demo_outcome', 'Selecciona un resultado de pago de demostración válido.');
     }
-    const order = selectOwnOrder.get(id, userId);
-    if (!order) throw problem(404, 'payment_order_not_found', 'No se encontró la orden de pago.');
-    if (order.status === outcome) return order;
-    if (order.status !== 'pending') {
-      throw problem(409, 'payment_already_settled', 'La orden de pago ya tiene un resultado definitivo.');
-    }
-    const rawBody = JSON.stringify({
-      id: randomUUID(),
-      orderId: order.id,
-      transactionId: `demo-${order.id}`,
-      merchantId,
-      amountMinor: order.amountMinor,
-      currency: order.currency,
-      status: outcome,
-      timestamp: nowSeconds(),
+    return appTransaction(db, async () => {
+      const order = await selectOwnOrder.get(id, userId);
+      if (!order) throw problem(404, 'payment_order_not_found', 'No se encontró la orden de pago.');
+      if (order.status === outcome) return order;
+      if (order.status !== 'pending') {
+        throw problem(409, 'payment_already_settled', 'La orden de pago ya tiene un resultado definitivo.');
+      }
+      const rawBody = JSON.stringify({
+        id: randomUUID(),
+        orderId: order.id,
+        transactionId: `demo-${order.id}`,
+        merchantId,
+        amountMinor: order.amountMinor,
+        currency: order.currency,
+        status: outcome,
+        timestamp: nowSeconds(),
+      });
+      return recordEvent(parseDelivery(rawBody));
     });
-    return webhook(rawBody, signatureFor(rawBody, secret).toString('hex'));
   }
 
-  function setPackagePrice(actorId, packageId, input) {
+  async function setPackagePrice(actorId, packageId, input) {
     const { credits, amountMinor, reason } = input ?? {};
     if (!Number.isSafeInteger(credits) || credits < 1 || credits > maximumPackageCredits
       || !Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > maximumPrice
       || typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 300) {
       throw problem(400, 'invalid_package_price', 'Indica créditos, importe entero y un motivo válido.');
     }
-    return transaction(db, () => {
-      const price = selectPackage.get(packageId);
+    return appTransaction(db, async () => {
+      const price = await selectPackage.get(packageId);
       if (!price) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
-      insertPrice.run(packageId, price.version + 1, credits, amountMinor, price.currency, now(), actorId, reason.trim());
+      await insertPrice.run(packageId, price.version + 1, credits, amountMinor, price.currency, now(), actorId, reason.trim());
       return selectPackage.get(packageId);
     });
   }
 
-  function stats() {
-    const totals = db.prepare(`
+  async function stats() {
+    const totals = await db.prepare(`
       SELECT count(*) AS orders,
         count(*) FILTER (WHERE status = 'approved') AS approved,
         count(*) FILTER (WHERE status = 'pending') AS pending,
         count(*) FILTER (WHERE status = 'rejected') AS rejected,
-        COALESCE(sum(amount_minor) FILTER (WHERE status = 'approved'), 0) AS totalApprovedMinor,
-        COALESCE(sum(credits) FILTER (WHERE status = 'approved'), 0) AS creditsSold
+        COALESCE(sum(amount_minor) FILTER (WHERE status = 'approved'), 0) AS "totalApprovedMinor",
+        COALESCE(sum(credits) FILTER (WHERE status = 'approved'), 0) AS "creditsSold"
       FROM payment_orders WHERE provider = ? AND currency = ?
     `).get(mode, currency);
     return { mode, currency, ...totals };
   }
 
-  function reconciliationCsv() {
-    const rows = db.prepare(`
-      SELECT o.provider, o.id, t.id AS transactionId, o.currency, o.amount_minor AS orderedMinor,
-        CASE WHEN t.status = 'approved' THEN o.amount_minor ELSE 0 END AS approvedMinor,
-        CASE WHEN t.status = 'approved' THEN o.credits ELSE 0 END AS creditsGranted,
-        o.status, t.recorded_at AS recordedAt
+  async function reconciliationCsv() {
+    const rows = await db.prepare(`
+      SELECT o.provider, o.id, t.id AS "transactionId", o.currency, o.amount_minor AS "orderedMinor",
+        CASE WHEN t.status = 'approved' THEN o.amount_minor ELSE 0 END AS "approvedMinor",
+        CASE WHEN t.status = 'approved' THEN o.credits ELSE 0 END AS "creditsGranted",
+        o.status, t.recorded_at AS "recordedAt"
       FROM payment_orders AS o LEFT JOIN payment_transactions AS t ON t.order_id = o.id
       ORDER BY o.created_at, o.id
-    `).iterate();
+    `).all();
     const csv = ['mode,order_id,transaction_id,currency,order_amount_minor,approved_amount_minor,credits_granted,status,recorded_at'];
     for (const row of rows) {
       csv.push([row.provider, row.id, row.transactionId ?? '', row.currency, row.orderedMinor,

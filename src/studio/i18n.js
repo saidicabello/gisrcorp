@@ -189,12 +189,41 @@ const messages = {
   purchase: ['Compra de créditos de prueba', 'Demo credit purchase'],
 };
 
-export function translate(language, key) {
-  return messages[key]?.[language === 'en' ? 1 : 0] ?? key;
+const commercialMessages = {
+  environment: ['Entorno comercial', 'Commercial environment'],
+  demoFooter: ['Generación de video con IA', 'AI video generation'],
+  settingsIntro: ['Administra tus sesiones y tus solicitudes sobre los datos de la cuenta.', 'Manage your sessions and data requests.'],
+  registerIntro: ['Crea una cuenta para acceder a tu espacio de trabajo.', 'Create an account to access your workspace.'],
+  policyNotice: ['Confirmo que enviaré solo contenido propio o autorizado.', 'I confirm that I will submit only content I own or have permission to use.'],
+  verifyLocal: ['Confirmar correo', 'Verify email'],
+  verified: ['Cuenta verificada.', 'Account verified.'],
+  resetRequestIntro: ['Solicita un enlace de recuperación a través del canal configurado por el operador.', 'Request a reset link through the channel configured by the operator.'],
+  studioIntro: ['Configura un video, envíalo a la cola y descarga el resultado.', 'Configure a video, send it to the queue, and download the result.'],
+  balance: ['Saldo de créditos', 'Credit balance'],
+  estimatedCost: ['Costo estimado', 'Estimated cost'],
+  generate: ['Generar video', 'Generate video'],
+  confirmGenerationIntro: ['Los créditos se reservan mientras se procesa el video.', 'Credits are held while your video is processed.'],
+  lowBalance: ['Tu saldo es insuficiente para esta solicitud.', 'Your balance is too low for this request.'],
+  previewEmptyDetail: ['Cuando termine la generación.', 'When generation finishes.'],
+  simulatedVideo: ['Video generado', 'Generated video'],
+  mockOutput: ['Generación con IA', 'AI generation'],
+  libraryIntro: ['Consulta el progreso, reproduce y descarga tus videos.', 'Track progress, play and download your videos.'],
+  noJobs: ['Aún no hay videos.', 'You have no videos yet.'],
+  processingDetail: ['Procesando el video.', 'Processing the video.'],
+  mediaError: ['No se pudo reproducir el video.', 'Could not play the video.'],
+  walletIntro: ['Revisa el saldo y los movimientos de créditos.', 'Review your balance and credit transactions.'],
+  walletLogin: ['Inicia sesión para ver tus créditos.', 'Sign in to view your credits.'],
+  adminIntro: ['Indicadores operativos y de créditos.', 'Operational and credit metrics.'],
+  walletGroup: ['Saldos de créditos', 'Credit balances'],
+};
+
+export function translate(language, key, providerMode = 'mock') {
+  const variant = providerMode === 'runpod-pod' ? commercialMessages[key] : undefined;
+  return (variant ?? messages[key])?.[language === 'en' ? 1 : 0] ?? key;
 }
 
-export function localize(language) {
-  const t = (key) => translate(language, key);
+export function localize(language, providerMode) {
+  const t = (key) => translate(language, key, providerMode);
   document.documentElement.lang = language;
   document.title = t('pageTitle');
   for (const element of document.querySelectorAll('[data-i18n]')) {

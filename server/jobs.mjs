@@ -1,7 +1,7 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { transaction } from './database.mjs';
+import { appTransaction } from './database.mjs';
 import { problem as jobError } from './errors.mjs';
 import { createJobSchema } from './job-schema.mjs';
 import { parseVideoRequest, quoteVideo, screenPrompt, videoConfig } from './job-policy.mjs';
@@ -11,6 +11,7 @@ import { createJobModeration } from './job-moderation.mjs';
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{8,128}$/;
 const ACTIVE_STATUSES = "'queued', 'processing', 'validating'";
 const MAX_TIMER_MS = (2 ** 31) - 1;
+const defaultVideoPolicy = { quote: quoteVideo, config: videoConfig, parse: parseVideoRequest };
 
 function publicJob(row) {
   return {
@@ -32,14 +33,16 @@ function publicJob(row) {
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
     failureCode: row.failure_code,
-    providerMode: 'mock',
+    providerMode: row.provider_mode,
     resultAvailable: row.status === 'completed' && row.deleted_at === null,
   };
 }
 
-export function createJobs(db, {
+export async function createJobs(db, {
   provider,
   mediaDir,
+  mediaStorage,
+  videoPolicy = defaultVideoPolicy,
   leaseMs = 15_000,
   jobTimeoutMs = 120_000,
   retryBaseMs = 1_000,
@@ -59,20 +62,24 @@ export function createJobs(db, {
     || !Number.isSafeInteger(retryBaseMs) || retryBaseMs < 0) {
     throw new TypeError('Los límites de la cola deben ser enteros válidos.');
   }
+  const providerMode = videoPolicy.config().providerMode;
+  if (typeof providerMode !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(providerMode)) {
+    throw new TypeError('El tipo del procesador de video no es válido.');
+  }
 
   const privateDir = resolve(mediaDir);
   mkdirSync(privateDir, { recursive: true, mode: 0o700 });
-  createJobSchema(db);
+  await createJobSchema(db);
 
-  const transact = (callback) => transaction(db, callback);
+  const transact = (callback) => appTransaction(db, callback);
 
   function mediaExpired(row) {
     return row.status === 'completed' && row.updated_at <= now() - retentionMs;
   }
 
   const findOwned = db.prepare('SELECT * FROM generation_jobs WHERE id = ? AND user_id = ?');
-  function owned(userId, id, includeDeleted = false) {
-    const row = findOwned.get(id, userId);
+  async function owned(userId, id, includeDeleted = false) {
+    const row = await findOwned.get(id, userId);
     if (!row || (!includeDeleted && (row.deleted_at !== null || mediaExpired(row)))) {
       throw jobError(404, 'JOB_NOT_FOUND', 'No se encontró la generación.');
     }
@@ -94,8 +101,8 @@ export function createJobs(db, {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  function recordBalance(userId, { kind, reference, jobId = null, availableDelta, reservedDelta }) {
-    const existing = findLedgerEntry.get(userId, reference);
+  async function recordBalance(userId, { kind, reference, jobId = null, availableDelta, reservedDelta }) {
+    const existing = await findLedgerEntry.get(userId, reference);
     if (existing) {
       if (existing.job_id !== jobId || existing.kind !== kind
         || existing.available_delta !== availableDelta || existing.reserved_delta !== reservedDelta) {
@@ -103,8 +110,8 @@ export function createJobs(db, {
       }
       return { available: existing.available_after, reserved: existing.reserved_after };
     }
-    openWallet.run(userId);
-    const balance = changeBalance.get(
+    await openWallet.run(userId);
+    const balance = await changeBalance.get(
       availableDelta, reservedDelta, userId, availableDelta, reservedDelta, availableDelta + reservedDelta,
     );
     if (!balance) {
@@ -116,7 +123,7 @@ export function createJobs(db, {
       }
       throw jobError(409, 'CREDIT_LIMIT', 'La operación supera el límite de créditos de la cuenta.');
     }
-    insertLedgerEntry.run(
+    await insertLedgerEntry.run(
       userId, jobId, kind, reference, availableDelta, reservedDelta, balance.available, balance.reserved, now(),
     );
     return { available: balance.available, reserved: balance.reserved };
@@ -132,7 +139,7 @@ export function createJobs(db, {
     });
   }
 
-  function grantCreditsInTransaction(userId, credits, reference, { kind = 'promotion' } = {}) {
+  async function grantCreditsInTransaction(userId, credits, reference, { kind = 'promotion' } = {}) {
     if (!db.isTransaction) throw new Error('La acreditación requiere una transacción abierta.');
     if (!Number.isSafeInteger(credits) || credits < 1
       || typeof reference !== 'string' || !/^[A-Za-z0-9._:-]{1,160}$/.test(reference)
@@ -165,8 +172,8 @@ export function createJobs(db, {
     ORDER BY recent.id DESC
   `);
 
-  function wallet(userId) {
-    const rows = readWallet.all(userId);
+  async function wallet(userId) {
+    const rows = await readWallet.all(userId);
     const { available, reserved, purchased, promotional, consumed, refunded } = rows[0];
     return {
       available, reserved, purchased, promotional, consumed, refunded,
@@ -191,25 +198,25 @@ export function createJobs(db, {
   const countActiveJobs = db.prepare(`SELECT COUNT(*) AS total FROM generation_jobs WHERE status IN (${ACTIVE_STATUSES})`);
   const insertJob = db.prepare(`
     INSERT INTO generation_jobs (
-      id, user_id, idempotency_key, request_hash, prompt, aspect, seconds, width, height, fps, seed, credits,
+      id, user_id, idempotency_key, request_hash, provider_mode, prompt, aspect, seconds, width, height, fps, seed, credits,
       amount_minor, currency, price_version, status, progress, available_at, created_at, updated_at, failure_code
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
   `);
   const insertDecision = db.prepare(`
     INSERT INTO job_moderation_decisions (job_id, decision, reason, policy_version, created_at) VALUES (?, ?, ?, ?, ?)
   `);
 
-  function create(userId, input, idempotencyKey) {
+  async function create(userId, input, idempotencyKey) {
     if (typeof idempotencyKey !== 'string' || !IDEMPOTENCY_KEY.test(idempotencyKey)) {
       throw jobError(400, 'INVALID_IDEMPOTENCY_KEY', 'Envía una clave de idempotencia válida para crear el video.');
     }
-    const request = parseVideoRequest(input);
+    const request = videoPolicy.parse(input);
     const { prompt, aspect, seconds, seed } = request;
     const requestHash = createHash('sha256').update(JSON.stringify({ prompt, aspect, seconds, seed })).digest('hex');
-    return transact(() => {
-      const existing = findExisting.get(userId, idempotencyKey);
+    return transact(async () => {
+      const existing = await findExisting.get(userId, idempotencyKey);
       if (existing) {
-        if (existing.request_hash !== requestHash) {
+        if (existing.request_hash !== requestHash || existing.provider_mode !== providerMode) {
           throw jobError(409, 'IDEMPOTENCY_CONFLICT', 'La clave de idempotencia pertenece a otra solicitud.');
         }
         if (existing.deleted_at !== null || mediaExpired(existing)) {
@@ -220,10 +227,10 @@ export function createJobs(db, {
 
       const decision = screenPrompt(request.prompt);
       if (decision.decision === 'allow') {
-        if (countUserJobs.get(userId).total >= maxActivePerUser) {
+        if ((await countUserJobs.get(userId)).total >= maxActivePerUser) {
           throw jobError(429, 'USER_QUEUE_LIMIT', 'Espera a que termine una de tus generaciones activas.');
         }
-        if (countActiveJobs.get().total >= maxActive) {
+        if ((await countActiveJobs.get()).total >= maxActive) {
           throw jobError(503, 'QUEUE_FULL', 'La cola está llena. Inténtalo en unos minutos.');
         }
       }
@@ -231,27 +238,27 @@ export function createJobs(db, {
       const timestamp = now();
       const status = { allow: 'queued', reject: 'rejected', review: 'in_review' }[decision.decision];
       const failureCode = { allow: null, reject: 'policy_rejected', review: 'policy_review' }[decision.decision];
-      insertJob.run(
-        id, userId, idempotencyKey, requestHash, request.prompt, request.aspect, request.seconds,
+      await insertJob.run(
+        id, userId, idempotencyKey, requestHash, providerMode, request.prompt, request.aspect, request.seconds,
         request.width, request.height, request.fps, request.seed ?? randomInt(2 ** 32),
         request.credits, request.amountMinor, request.currency, request.priceVersion, status,
         timestamp, timestamp, timestamp, failureCode,
       );
-      insertDecision.run(id, decision.decision, decision.reason, decision.policyVersion, timestamp);
+      await insertDecision.run(id, decision.decision, decision.reason, decision.policyVersion, timestamp);
       if (status === 'queued') {
-        recordBalance(userId, {
+        await recordBalance(userId, {
           kind: 'reserve', reference: `job:${id}:reserve`, jobId: id,
           availableDelta: -request.credits, reservedDelta: request.credits,
         });
       }
-      return publicJob(owned(userId, id));
+      return publicJob(await owned(userId, id));
     });
   }
 
   const fetchJobs = db.prepare(`
     SELECT * FROM generation_jobs WHERE user_id = ? AND deleted_at IS NULL
       AND (status <> 'completed' OR updated_at > ?)
-    ORDER BY created_at DESC, rowid DESC LIMIT 100
+    ORDER BY created_at DESC, ${db.dialect === 'postgres' ? 'creation_sequence' : 'rowid'} DESC LIMIT 100
   `);
   const updateCancelled = db.prepare(`
     UPDATE generation_jobs SET status = 'cancelled', updated_at = ?, failure_code = NULL
@@ -259,15 +266,15 @@ export function createJobs(db, {
   `);
 
   function cancel(userId, id) {
-    return transact(() => {
-      const job = owned(userId, id);
+    return transact(async () => {
+      const job = await owned(userId, id);
       if (job.status === 'cancelled') return publicJob(job);
       if (job.status !== 'queued') {
         throw jobError(409, 'JOB_NOT_CANCELLABLE', 'Solo se pueden cancelar las generaciones que están en cola.');
       }
-      updateCancelled.run(now(), id);
-      settle(job, 'refund');
-      return publicJob(owned(userId, id));
+      await updateCancelled.run(now(), id);
+      await settle(job, 'refund');
+      return publicJob(await owned(userId, id));
     });
   }
 
@@ -275,31 +282,37 @@ export function createJobs(db, {
   const schedulePurge = db.prepare('UPDATE generation_attempts SET purge_after = ? WHERE id = ?');
 
   const worker = createJobWorker(db, {
-    provider, privateDir, transaction: transact, settle, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
+    provider, providerMode, mediaStorage, privateDir, transaction: transact, settle, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
     maxAttempts, workerConcurrency, retentionMs, now,
   });
 
-  function remove(userId, id) {
-    const result = transact(() => {
-      const job = owned(userId, id, true);
+  async function remove(userId, id) {
+    const attemptId = await transact(async () => {
+      const job = await owned(userId, id, true);
       if (job.status !== 'completed') {
         throw jobError(409, 'JOB_NOT_REMOVABLE', 'Solo se pueden eliminar los resultados de generaciones completadas.');
       }
       if (job.deleted_at === null) {
         const timestamp = now();
-        markDeleted.run(timestamp, job.id);
-        schedulePurge.run(timestamp, job.result_attempt_id);
+        await markDeleted.run(timestamp, job.id);
+        await schedulePurge.run(timestamp, job.result_attempt_id);
       }
-      return { id, deleted: true };
+      return job.result_attempt_id;
     });
-    worker.purge();
-    return result;
+    await worker.purgeResult(attemptId);
+    return { id, deleted: true };
   }
 
-  function media(userId, id) {
-    const job = owned(userId, id);
+  const findStorage = db.prepare('SELECT storage_mode FROM generation_attempts WHERE id = ?');
+  async function media(userId, id) {
+    const job = await owned(userId, id);
     if (job.status !== 'completed') {
       throw jobError(409, 'RESULT_NOT_AVAILABLE', 'El resultado todavía no está disponible.');
+    }
+    const stored = await findStorage.get(job.result_attempt_id);
+    if (stored?.storage_mode === 's3') {
+      if (!mediaStorage) throw jobError(503, 'STORAGE_UNAVAILABLE', 'El almacenamiento privado no está disponible.');
+      return { jobId: job.id, attemptId: job.result_attempt_id };
     }
     const path = worker.attemptPath(job.id, job.result_attempt_id);
     if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
@@ -312,28 +325,29 @@ export function createJobs(db, {
 
   const countStatuses = db.prepare('SELECT status, COUNT(*) AS total FROM generation_jobs GROUP BY status');
   const sumBalances = db.prepare(`
-    SELECT COALESCE(SUM(available), 0) AS availableCredits, COALESCE(SUM(reserved), 0) AS reservedCredits FROM wallets
+    SELECT COALESCE(SUM(available), 0) AS "availableCredits", COALESCE(SUM(reserved), 0) AS "reservedCredits" FROM wallets
   `);
   const sumProcessing = db.prepare(`
-    SELECT COALESCE(SUM(j.seconds), 0) AS generatedSeconds,
-      COALESCE(AVG(a.finished_at - a.started_at), 0) / 1000.0 AS meanProcessingSeconds
+    SELECT COALESCE(SUM(j.seconds), 0) AS "generatedSeconds",
+      COALESCE(AVG(a.finished_at - a.started_at), 0) / 1000.0 AS "meanProcessingSeconds"
     FROM generation_jobs j JOIN generation_attempts a ON a.id = j.result_attempt_id
   `);
 
-  function stats() {
-    const statusCounts = Object.fromEntries(countStatuses.all().map(({ status, total }) => [status, total]));
+  async function stats() {
+    const [statuses, totals, processing] = await Promise.all([countStatuses.all(), sumBalances.get(), sumProcessing.get()]);
+    const statusCounts = Object.fromEntries(statuses.map(({ status, total }) => [status, total]));
     return {
       statusCounts, queued: statusCounts.queued ?? 0,
       processing: (statusCounts.processing ?? 0) + (statusCounts.validating ?? 0),
       completed: statusCounts.completed ?? 0, failed: statusCounts.failed ?? 0, cancelled: statusCounts.cancelled ?? 0,
-      ...sumBalances.get(), ...sumProcessing.get(),
+      ...totals, ...processing,
     };
   }
 
   return {
-    config: videoConfig, quote: quoteVideo, create,
-    list: (userId) => fetchJobs.all(userId, now() - retentionMs).map(publicJob),
-    get: (userId, id) => publicJob(owned(userId, id)),
+    config: videoPolicy.config, quote: videoPolicy.quote, create,
+    list: async (userId) => (await fetchJobs.all(userId, now() - retentionMs)).map(publicJob),
+    get: async (userId, id) => publicJob(await owned(userId, id)),
     cancel, remove, media, ...moderation, wallet, grantCredits, grantCreditsInTransaction,
     tick: worker.tick, close: worker.close, stats,
   };

@@ -38,7 +38,7 @@ test('an unverified account can recover its link and submit a privacy request fr
 
 test('an administrator signs in with MFA and can moderate, version prices and download a CSV', async ({ page }) => {
   const directory = await mkdtemp(join(tmpdir(), 'gisrcorp-browser-admin-'));
-  const app = createApp({ dataDir: directory, runWorker: false });
+  const app = await createApp({ databaseUrl: null, dataDir: directory, runWorker: false, staticRoot: process.env.TEST_STATIC_ROOT });
   try {
     await once(app.server.listen(0, '127.0.0.1'), 'listening');
     const origin = `http://127.0.0.1:${app.server.address().port}`;
@@ -47,11 +47,11 @@ test('an administrator signs in with MFA and can moderate, version prices and do
 
     const registration = await app.auth.register({ email: 'reporter@example.test', password, acceptedPolicy: true });
     const verification = new URL(registration.verificationPath, origin).searchParams.get('verify');
-    const { user } = app.auth.verify({ token: verification });
+    const { user } = await app.auth.verify({ token: verification });
     const prompt = 'Deepfake ficticio para probar la bandeja de moderación';
-    const job = app.jobs.create(user.id, { prompt }, 'browser-admin-review-1');
+    const job = await app.jobs.create(user.id, { prompt }, 'browser-admin-review-1');
     const reason = 'Una incidencia sintética de la demostración';
-    const report = app.jobs.report(user.id, job.id, reason);
+    const report = await app.jobs.report(user.id, job.id, reason);
 
     await page.goto(origin + '/studio/');
     await page.locator('#auth-open').click();
@@ -68,7 +68,7 @@ test('an administrator signs in with MFA and can moderate, version prices and do
     await page.locator('#moderation-reason').fill('Rechazo en una prueba de la aplicación');
     await page.locator('#moderation-submit').click();
     await expect(page.locator('#review-jobs')).toContainText('No hay trabajos pendientes');
-    expect(app.jobs.get(user.id, job.id).status).toBe('rejected');
+    expect((await app.jobs.get(user.id, job.id)).status).toBe('rejected');
 
     await page.locator('#admin-reports [data-action=close-report]').click();
     await page.locator('#moderation-reason').fill('Incidencia revisada en Chromium');
@@ -82,7 +82,7 @@ test('an administrator signs in with MFA and can moderate, version prices and do
     await page.locator('#pricing-reason').fill('Precio simulado para la prueba');
     await page.locator('#pricing-submit').click();
     await expect(page.locator('#pricing-dialog')).not.toBeVisible();
-    expect(app.payments.packages().find(item => item.id === 'pen-10')).toMatchObject({ credits: 11, amountMinor: 1200, version: 2 });
+    expect((await app.payments.packages()).find(item => item.id === 'pen-10')).toMatchObject({ credits: 11, amountMinor: 1200, version: 2 });
 
     const csv = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Descargar conciliación CSV' }).click();

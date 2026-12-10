@@ -1,4 +1,8 @@
-const boundInputs = new Set(['prompt', 'width', 'height', 'frames', 'fps', 'seed']);
+const boundInputs = new Set(['prompt', 'width', 'height', 'frames', 'fps', 'seed', 'outputPrefix']);
+
+export function isWorkflowDuration(seconds) {
+  return Number.isInteger(seconds) && seconds >= 5 && seconds <= 30;
+}
 
 /**
  * Captures an operator-approved graph and its explicit bindings during startup.
@@ -30,15 +34,19 @@ export function compileWorkflow({ id, version, graph, bindings }) {
   return {
     id,
     version,
-    prepare({ prompt, width, height, fps, seconds, seed }) {
+    prepare({ prompt, width, height, fps, seconds, seed, outputPrefix }) {
       if (typeof prompt !== 'string' || prompt.length < 1 || prompt.length > 2000
           || ![width, height].every(value => Number.isInteger(value) && value >= 128 && value <= 2048)
-          || fps !== 24 || seconds !== 5
+          || fps !== 24 || !isWorkflowDuration(seconds)
           || (seed != null && (!Number.isSafeInteger(seed) || seed < 0))) {
         throw new TypeError('Los parámetros del trabajo están fuera del perfil verificado.');
       }
 
-      const values = { prompt, width, height, fps, frames: fps * seconds, seed };
+      if (Object.hasOwn(bindings, 'outputPrefix') && (typeof outputPrefix !== 'string'
+          || !/^job-[0-9a-f-]{36}\/video$/.test(outputPrefix))) {
+        throw new TypeError('El origen del archivo de salida no es válido.');
+      }
+      const values = { prompt, width, height, fps, frames: fps * seconds, seed, outputPrefix };
       const result = structuredClone(template);
       for (const [name, node, input] of fields) {
         if (values[name] != null) result[node].inputs[input] = values[name];

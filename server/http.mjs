@@ -76,7 +76,7 @@ export function setSessionCookie(res, token, seconds, secure) {
   res.setHeader('Set-Cookie', [`gis_session=${token ?? ''}`, ...flags].join('; '));
 }
 
-export async function deliverStatic(req, res, url, staticRoot) {
+export async function deliverStatic(req, res, url, staticRoot, mediaOrigin) {
   if (!['GET', 'HEAD'].includes(req.method)) throw problem(405, 'method_not_allowed', 'Método no permitido.');
   if (url.pathname === '/studio') {
     res.writeHead(308, { Location: `/studio/${url.search}` });
@@ -102,7 +102,8 @@ export async function deliverStatic(req, res, url, staticRoot) {
   }
   if (!info.isFile()) throw problem(404, 'not_found', 'Página no encontrada.');
   const style = path === '/index.html' ? "style-src 'self' 'unsafe-inline'; script-src-attr 'unsafe-inline'; " : "style-src 'self' 'unsafe-inline'; ";
-  res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src 'self' data:; " + style);
+  const media = mediaOrigin ? `media-src 'self' ${new URL(mediaOrigin).origin}; ` : '';
+  res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src 'self' data:; " + style + media);
   res.setHeader('Cache-Control', path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
   res.setHeader('Content-Type', type);
   res.setHeader('Content-Length', info.size);

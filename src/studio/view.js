@@ -127,13 +127,13 @@ function jobList(jobs, language, compact) {
   return list;
 }
 
-export function renderJobs(jobs, latest, signedIn, language) {
-  const t = (key) => translate(language, key);
+export function renderJobs(jobs, latest, signedIn, language, providerMode) {
+  const t = (key) => translate(language, key, providerMode);
   const empty = !signedIn ? 'libraryLogin' : jobs === undefined ? 'loadingJobs' : 'noJobs';
-  fillSection('#latest-job', [latest, empty], () => {
+  fillSection('#latest-job', [latest, empty, providerMode], () => {
     return latest ? jobList([latest], language, true) : blank(t(empty));
   }, language);
-  fillSection('#library-jobs', [jobs, empty], () => {
+  fillSection('#library-jobs', [jobs, empty, providerMode], () => {
     return jobs?.length ? jobList(jobs, language, false) : blank(t(empty));
   }, language);
 }
@@ -157,13 +157,13 @@ function ledgerList(entries, language) {
   return list;
 }
 
-export function renderWallet(wallet, signedIn, language) {
-  const t = (key) => translate(language, key);
+export function renderWallet(wallet, signedIn, language, providerMode) {
+  const t = (key) => translate(language, key, providerMode);
   const format = new Intl.NumberFormat(language);
   $('#header-balance').textContent = wallet ? credits(wallet.available, language) : '—';
   $('#wallet-available').textContent = wallet ? format.format(wallet.available) : '—';
   $('#wallet-reserved').textContent = wallet ? format.format(wallet.reserved) : '—';
-  fillSection('#wallet-ledger', [wallet?.ledger, signedIn], () => {
+  fillSection('#wallet-ledger', [wallet?.ledger, signedIn, providerMode], () => {
     if (wallet?.ledger?.length) return ledgerList(wallet.ledger, language);
     return blank(t(signedIn ? 'noMovements' : 'walletLogin'));
   }, language);
@@ -220,8 +220,8 @@ export function renderPayments(packages, payments, signedIn, language) {
   }, language);
 }
 
-export function renderPreview(job, selectedAspect, language) {
-  const t = (key) => translate(language, key);
+export function renderPreview(job, selectedAspect, language, providerMode) {
+  const t = (key) => translate(language, key, job?.providerMode ?? providerMode);
   const video = $('#preview-video');
   const download = $('#download-video');
   const badge = $('#preview-status');
@@ -238,6 +238,8 @@ export function renderPreview(job, selectedAspect, language) {
     deleted: 'deleteIntro',
   };
   $('#viewfinder').dataset.aspect = job?.aspect ?? selectedAspect;
+  $('#preview-output-kind').textContent = t('mockOutput');
+  video.setAttribute('aria-label', t('simulatedVideo'));
   badge.textContent = t(status);
   badge.dataset.status = status;
   $('#empty-preview').hidden = Boolean(media);
@@ -259,9 +261,9 @@ export function renderPreview(job, selectedAspect, language) {
   }
 }
 
-export function renderAdmin(overview, loading, language) {
-  const t = (key) => translate(language, key);
-  fillSection('#admin-metrics', [overview, loading], () => {
+export function renderAdmin(overview, loading, language, providerMode) {
+  const t = (key) => translate(language, key, providerMode);
+  fillSection('#admin-metrics', [overview, loading, providerMode], () => {
     if (!overview) return blank(loading ? t('adminLoading') : t('forbidden'));
     const { jobs, wallets, payments } = overview;
     const number = (value) => typeof value === 'number' ? new Intl.NumberFormat(language).format(value) : '—';
@@ -281,14 +283,16 @@ export function renderAdmin(overview, loading, language) {
         ['reserved', number(wallets?.reserved ?? jobs?.reservedCredits)],
         ['privacyRequests', number(overview.privacyRequests?.open)],
       ]],
-      ['paymentsGroup', [
+    ];
+    if (providerMode === 'mock') {
+      groups.push(['paymentsGroup', [
         ['total', number(payments?.orders)],
         ['approved', number(payments?.approved)],
         ['pending', number(payments?.pending)],
         ['sold', number(payments?.creditsSold)],
         ['approvedAmount', approvedAmount],
-      ]],
-    ];
+      ]]);
+    }
     const fragment = document.createDocumentFragment();
     for (const [heading, metrics] of groups) {
       const panel = element('section', 'panel list-panel admin-metrics');

@@ -398,6 +398,8 @@ body {
 .aspect-options input[value="9:16"] + span i { width: .56rem; height: .8rem; }
 .aspect-options input[value="3:2"] + span i { width: .84rem; height: .6rem; }
 .aspect-options input[value="2:3"] + span i { width: .6rem; height: .78rem; }
+.aspect-options input[value="4:3"] + span i { width: .8rem; height: .6rem; }
+.aspect-options input[value="3:4"] + span i { width: .6rem; height: .8rem; }
 .aspect-options input[value="1:1"] + span i { width: .72rem; height: .72rem; }
 .metadata {
   display: grid;
@@ -411,7 +413,16 @@ body {
 }
 .metadata > div { display: grid; gap: .12rem; }
 .metadata span { color: var(--muted); font-size: .68rem; }
-.metadata strong { font: 620 clamp(.64rem, 1.12vw, .78rem)/1.35 var(--mono); }
+.metadata :is(strong, select) { font: 620 clamp(.64rem, 1.12vw, .78rem)/1.35 var(--mono); }
+.metadata select {
+  width: fit-content;
+  max-width: 100%;
+  padding: .15rem .25rem;
+  border: 1px solid var(--line);
+  border-radius: .25rem;
+  background: var(--panel);
+  color: var(--text);
+}
 .advanced { margin-bottom: .85rem; color: var(--muted); font-size: .8rem; }
 .advanced summary { width: fit-content; padding: .25rem 0; }
 .advanced .field { margin: .45rem 0 0; }
@@ -464,6 +475,8 @@ body {
 .viewfinder[data-aspect="9:16"] { width: min(86%, 9rem); aspect-ratio: 9 / 16; }
 .viewfinder[data-aspect="3:2"] { width: min(95%, 23rem); aspect-ratio: 3 / 2; }
 .viewfinder[data-aspect="2:3"] { width: min(88%, 10.5rem); aspect-ratio: 2 / 3; }
+.viewfinder[data-aspect="4:3"] { width: min(95%, 20rem); aspect-ratio: 4 / 3; }
+.viewfinder[data-aspect="3:4"] { width: min(88%, 11.8rem); aspect-ratio: 3 / 4; }
 .viewfinder[data-aspect="1:1"] { width: min(90%, 15.5rem); aspect-ratio: 1; }
 .viewfinder:has(video:not([hidden])) { background: #0b100b; }
 .bracket {

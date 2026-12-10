@@ -1,0 +1,77 @@
+# PostgreSQL
+
+GISRCORP usa SQLite cuando `DATABASE_URL` está vacía y PostgreSQL cuando se configura esa variable. La primera migración crea un esquema `gisrcorp` nuevo. Una base SQLite existente conserva sus cuentas, saldos y trabajos localmente. El cambio de conexión requiere una migración de datos acordada y verificada si se quieren trasladar esos registros.
+
+La aplicación comparte la lógica de identidad, créditos, pagos de demostración, cola y autorización de medios en ambas bases. PostgreSQL usa transacciones `READ COMMITTED` con un bloqueo asesor de escritura para serializar las operaciones transaccionales de la aplicación. La cola valida la propiedad de cada intento y los índices únicos impiden reiterar una reserva o liquidar dos veces el mismo trabajo. El bloqueo conserva el comportamiento de SQLite al ejecutar varias instancias de la API o del worker. Conviene medir su contención con carga real antes de elevar la concurrencia.
+
+## Inicialización y permisos
+
+Usa una base dedicada con PostgreSQL 17 o una versión comprobada en tu entorno. Configura TLS con verificación de certificado y nombre del servidor cuando la conexión cruza la red local. Mantén `DATABASE_URL` y la credencial de migración en el gestor de secretos del entorno o en archivos de permisos restringidos.
+
+1. Crea la base y dos roles de inicio de sesión con el administrador de PostgreSQL. Usa un rol propietario para migraciones y un rol separado para la API y el worker. Asigna secretos por el mecanismo de tu proveedor o con el comando interactivo `\password` de `psql`.
+
+   ```sql
+   CREATE ROLE gisrcorp_migrator LOGIN NOINHERIT;
+   CREATE ROLE gisrcorp_app LOGIN NOINHERIT;
+   CREATE DATABASE gisrcorp OWNER gisrcorp_migrator;
+   REVOKE ALL ON DATABASE gisrcorp FROM PUBLIC;
+   GRANT CONNECT ON DATABASE gisrcorp TO gisrcorp_app;
+   ```
+
+2. Inyecta la conexión del rol migrador en `DATABASE_MIGRATION_URL` y ejecuta la migración desde la raíz del repositorio.
+
+   ```sh
+   node scripts/migrate-postgres.mjs
+   ```
+
+3. En la base `gisrcorp`, con el rol migrador, concede al servicio acceso a las tablas y secuencias que utiliza.
+
+   ```sql
+   GRANT USAGE ON SCHEMA gisrcorp TO gisrcorp_app;
+   GRANT SELECT ON ALL TABLES IN SCHEMA gisrcorp TO gisrcorp_app;
+   GRANT USAGE ON ALL SEQUENCES IN SCHEMA gisrcorp TO gisrcorp_app;
+   GRANT INSERT, UPDATE ON gisrcorp.users, gisrcorp.wallets, gisrcorp.generation_jobs,
+     gisrcorp.generation_attempts, gisrcorp.job_reports, gisrcorp.payment_orders TO gisrcorp_app;
+   GRANT INSERT, UPDATE, DELETE ON gisrcorp.auth_tokens, gisrcorp.user_sessions,
+     gisrcorp.auth_rate_windows TO gisrcorp_app;
+   GRANT INSERT ON gisrcorp.policy_acceptances, gisrcorp.privacy_requests, gisrcorp.security_audit,
+     gisrcorp.credit_ledger, gisrcorp.job_moderation_decisions, gisrcorp.job_moderation_actions,
+     gisrcorp.payment_package_prices, gisrcorp.payment_transactions,
+     gisrcorp.payment_webhook_events TO gisrcorp_app;
+   ```
+
+4. Arranca la API y el worker con la conexión del rol de aplicación en `DATABASE_URL` y `DATABASE_APPLY_MIGRATIONS=false`. Este modo comprueba la versión y las huellas de migraciones al iniciar. Si hay migraciones pendientes, ejecuta primero el paso 2 con el rol migrador y revisa los permisos de cualquier tabla nueva.
+
+## Respaldo y restauración
+
+Programa una ventana de mantenimiento para un punto de recuperación que incluya la base y los videos. Detén las escrituras de la API y el worker, toma un inventario de objetos privados y respalda sus versiones o una copia cifrada. Si alguna generación todavía está en curso en un proveedor, registra su estado y verifica la cola antes de volver a abrir el servicio.
+
+Configura los perfiles `gisrcorp-backup` y `gisrcorp-restore` de libpq con `PGSERVICE`, la CA y credenciales restringidas. El perfil de lectura necesita `USAGE` sobre el esquema y `SELECT` sobre sus tablas y secuencias. El perfil de restauración corresponde al propietario de una base vacía destinada a la recuperación.
+
+```sh
+umask 077
+PGSERVICE=gisrcorp-backup pg_dump --schema=gisrcorp --format=custom \
+  --no-owner --no-privileges --file=gisrcorp-pg.backup
+pg_restore --list gisrcorp-pg.backup
+PGSERVICE=gisrcorp-restore pg_restore --dbname='service=gisrcorp-restore' \
+  --exit-on-error --single-transaction --no-owner --no-privileges gisrcorp-pg.backup
+```
+
+Prueba primero la recuperación en una base vacía y aislada con una versión de las herramientas PostgreSQL compatible. Restaura el almacenamiento privado en un destino aislado. El respaldo de PostgreSQL contiene metadatos de trabajo. Respalda por separado los objetos S3 o el directorio local de medios. Cifra y restringe los respaldos porque pueden contener datos personales y elementos de autenticación.
+
+Antes de conectar la API a la copia restaurada:
+
+- Aplica las concesiones del rol de aplicación a la base restaurada. Confirma que coincide la huella en `gisrcorp.schema_migrations`.
+- En la copia, revoca sesiones y enlaces de autenticación anteriores según el procedimiento de recuperación del incidente. Con el rol propietario, `TRUNCATE gisrcorp.user_sessions, gisrcorp.auth_tokens` invalida las sesiones y los enlaces en esa copia. Si corresponde, restaura el correo operativo mediante su propio procedimiento y genera enlaces nuevos.
+- Compara recuentos, sumas de saldos, créditos reservados y estados de generación con la copia de origen. Verifica resultados privados con cuentas de prueba distintas y confirma que la cola recupera intentos interrumpidos.
+- Guarda el respaldo anterior, los secretos y el punto de recuperación hasta validar la aplicación. Cambia las conexiones de producción después de esa validación y de la autorización de operación.
+
+## Pruebas de integración
+
+Ejecuta la prueba contra una base PostgreSQL local y aislada. La variable `GISRCORP_TEST_DATABASE_URL` debe apuntar a una cuenta con permisos para inicializar el esquema. La prueba crea datos sintéticos.
+
+```sh
+node --test tests/postgres.integration.mjs
+```
+
+Se comprobó en PostgreSQL 17 la aplicación del esquema, el arranque en modo de verificación, la idempotencia entre dos conexiones, la liquidación de créditos, la reversión de una transacción y el rechazo de acceso de otra cuenta. Un respaldo con `pg_dump` se restauró con `pg_restore` en otra base vacía y conservó las marcas de migración, los saldos, los trabajos completados y el historial de créditos. El rol restringido pudo operar la cola en esa copia y se verificó que carece de permiso para alterar el historial de créditos o de migraciones. La validación de un proveedor gestionado y de su continuidad ante fallos queda pendiente del entorno autorizado.

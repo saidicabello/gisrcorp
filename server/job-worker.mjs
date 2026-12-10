@@ -22,10 +22,11 @@ function validateMedia(path) {
 }
 
 export function createJobWorker(db, {
-  provider, privateDir, transaction, settle, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
+  provider, providerMode, mediaStorage, privateDir, transaction, settle, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
   maxAttempts, workerConcurrency, retentionMs, now,
 }) {
   const controllers = new Set();
+  const storageMode = mediaStorage ? 's3' : 'local';
   let inFlight;
   let closing = false;
   let lastCleanupAt = -Infinity;
@@ -35,21 +36,22 @@ export function createJobWorker(db, {
   }
 
   const countProcessing = db.prepare(`
-    SELECT COUNT(*) AS total FROM generation_jobs WHERE status IN ('processing', 'validating')
+    SELECT COUNT(*) AS total FROM generation_jobs WHERE provider_mode = ? AND status IN ('processing', 'validating')
   `);
   const nextJob = db.prepare(`
     SELECT j.*
     FROM generation_jobs j
-    WHERE j.status = 'queued' AND j.available_at <= ?
+    WHERE j.provider_mode = ? AND j.status = 'queued' AND j.available_at <= ?
     ORDER BY COALESCE((
       SELECT MAX(a.started_at)
       FROM generation_jobs previous JOIN generation_attempts a ON a.job_id = previous.id
       WHERE previous.user_id = j.user_id
-    ), -1), j.created_at, j.rowid
+    ), -1), j.created_at, j.${db.dialect === 'postgres' ? 'creation_sequence' : 'rowid'}
     LIMIT 1
   `);
   const insertAttempt = db.prepare(`
-    INSERT INTO generation_attempts (id, job_id, number, status, started_at) VALUES (?, ?, ?, 'running', ?)
+    INSERT INTO generation_attempts (id, job_id, number, status, started_at, storage_mode)
+    VALUES (?, ?, ?, 'running', ?, ?)
   `);
   const lockJob = db.prepare(`
     UPDATE generation_jobs
@@ -60,7 +62,8 @@ export function createJobWorker(db, {
   `);
   const findExpired = db.prepare(`
     SELECT * FROM generation_jobs
-    WHERE status IN ('processing', 'validating') AND lease_until <= ?
+    WHERE provider_mode = ? AND status IN ('processing', 'validating') AND lease_until <= ?
+    ${db.dialect === 'postgres' ? 'FOR UPDATE' : ''}
   `);
   const finishAttemptRecord = db.prepare(`
     UPDATE generation_attempts
@@ -79,33 +82,34 @@ export function createJobWorker(db, {
     WHERE id = ? AND current_attempt_id = ?
   `);
 
-  function failAttempt(job, failureCode, aborted, timestamp) {
+  async function failAttempt(job, failureCode, aborted, timestamp) {
     const attemptId = job.current_attempt_id;
     const retry = job.attempt_count < maxAttempts;
     const availableAt = timestamp + Math.min(30_000, retryBaseMs * (2 ** Math.min(job.attempt_count - 1, 16)));
     const outcome = retry
-      ? retryJob.run(timestamp, availableAt, failureCode, job.id, attemptId)
-      : failJob.run(timestamp, failureCode, job.id, attemptId);
-    if (!outcome.changes) return;
-    const purgeAfter = aborted ? timestamp + jobTimeoutMs : timestamp;
-    finishAttemptRecord.run(aborted ? 'abandoned' : 'failed', timestamp, failureCode, purgeAfter, attemptId);
-    if (!retry) settle(job, 'refund');
+      ? await retryJob.run(timestamp, availableAt, failureCode, job.id, attemptId)
+      : await failJob.run(timestamp, failureCode, job.id, attemptId);
+    if (!outcome.changes) return false;
+    const purgeAfter = aborted || mediaStorage ? timestamp + jobTimeoutMs : timestamp;
+    await finishAttemptRecord.run(aborted ? 'abandoned' : 'failed', timestamp, failureCode, purgeAfter, attemptId);
+    if (!retry) await settle(job, 'refund');
+    return true;
   }
 
   function claim() {
-    return transaction(() => {
+    return transaction(async () => {
       const timestamp = now();
-      for (const expired of findExpired.all(timestamp)) {
-        failAttempt(expired, 'lease_expired', true, timestamp);
+      for (const expired of await findExpired.all(providerMode, timestamp)) {
+        await failAttempt(expired, 'lease_expired', true, timestamp);
       }
-      const spareSlots = Math.max(0, workerConcurrency - countProcessing.get().total);
+      const spareSlots = Math.max(0, workerConcurrency - (await countProcessing.get(providerMode)).total);
       const jobs = [];
       for (let slot = 0; slot < spareSlots; slot += 1) {
-        const job = nextJob.get(timestamp);
+        const job = await nextJob.get(providerMode, timestamp);
         if (!job) break;
         const attemptId = randomUUID();
-        insertAttempt.run(attemptId, job.id, job.attempt_count + 1, timestamp);
-        jobs.push(lockJob.get(attemptId, timestamp + leaseMs, timestamp, job.id));
+        await insertAttempt.run(attemptId, job.id, job.attempt_count + 1, timestamp, storageMode);
+        jobs.push(await lockJob.get(attemptId, timestamp + leaseMs, timestamp, job.id));
       }
       return jobs;
     });
@@ -129,25 +133,50 @@ export function createJobWorker(db, {
     SELECT * FROM generation_jobs WHERE id = ? AND current_attempt_id = ?
   `);
 
-  function complete(job, attemptId) {
-    return transaction(() => {
+  const recordUpload = db.prepare('UPDATE generation_attempts SET media_sha256 = ?, delivery_next_at = ? WHERE id = ?');
+
+  function complete(job, attemptId, sha256) {
+    return transaction(async () => {
       const timestamp = now();
-      if (!finishJob.run(attemptId, timestamp, job.id, attemptId, timestamp).changes) return false;
-      finishAttemptRecord.run('completed', timestamp, null, null, attemptId);
-      settle(job, 'capture');
+      if (!(await finishJob.run(attemptId, timestamp, job.id, attemptId, timestamp)).changes) return false;
+      await finishAttemptRecord.run('completed', timestamp, null, null, attemptId);
+      if (sha256) {
+        const retryAt = typeof provider.confirmDelivery === 'function' ? timestamp : null;
+        await recordUpload.run(sha256, retryAt, attemptId);
+      }
+      await settle(job, 'capture');
       return true;
     });
   }
 
   const markPurged = db.prepare('UPDATE generation_attempts SET purged_at = ? WHERE id = ?');
+  const postponePurge = db.prepare(`
+    UPDATE generation_attempts SET purge_after = ?
+    WHERE id = ? AND purged_at IS NULL AND purge_after <= ?
+  `);
 
-  function purgeAttempt(jobId, attemptId) {
+  function removeScratch(jobId, attemptId) {
     try {
       rmSync(dirname(attemptPath(jobId, attemptId)), { recursive: true, force: true });
+      return true;
     } catch {
+      return false;
+    }
+  }
+
+  async function purgeAttempt(jobId, attemptId, mode) {
+    if (mode === 's3' && !mediaStorage) return;
+    try {
+      if (!removeScratch(jobId, attemptId)) throw new Error('No se pudo eliminar el archivo temporal.');
+      if (mode === 's3') {
+        await mediaStorage.delete({ jobId, attemptId, signal: AbortSignal.timeout(10_000) });
+      }
+    } catch {
+      const timestamp = now();
+      await postponePurge.run(timestamp + MINUTE_MS, attemptId, timestamp);
       return;
     }
-    markPurged.run(now(), attemptId);
+    await markPurged.run(now(), attemptId);
   }
 
   const expireResults = db.prepare(`
@@ -157,19 +186,58 @@ export function createJobWorker(db, {
   `);
   const schedulePurge = db.prepare('UPDATE generation_attempts SET purge_after = ? WHERE id = ?');
   const findPurges = db.prepare(`
-    SELECT id, job_id FROM generation_attempts
-    WHERE purge_after <= ? AND purged_at IS NULL ORDER BY purge_after LIMIT 100
+    SELECT id, job_id, storage_mode FROM generation_attempts
+    WHERE purge_after <= ? AND purged_at IS NULL AND storage_mode IN ('local', ?)
+    ORDER BY purge_after LIMIT 4
+  `);
+  const findPurge = db.prepare(`
+    SELECT id, job_id, storage_mode FROM generation_attempts
+    WHERE id = ? AND purge_after <= ? AND purged_at IS NULL
   `);
 
-  function purge() {
+  const purgeSelected = (attempt) => purgeAttempt(attempt.job_id, attempt.id, attempt.storage_mode);
+
+  async function purgeResult(attemptId) {
+    const attempt = await findPurge.get(attemptId, now());
+    if (attempt) await purgeSelected(attempt);
+  }
+
+  async function purge() {
     const timestamp = now();
-    transaction(() => {
-      for (const result of expireResults.all(timestamp, timestamp - retentionMs)) {
-        schedulePurge.run(timestamp, result.result_attempt_id);
+    await transaction(async () => {
+      for (const result of await expireResults.all(timestamp, timestamp - retentionMs)) {
+        await schedulePurge.run(timestamp, result.result_attempt_id);
       }
     });
-    for (const attempt of findPurges.all(timestamp)) purgeAttempt(attempt.job_id, attempt.id);
+    const attempts = await findPurges.all(timestamp, storageMode);
+    await Promise.all(attempts.map(purgeSelected));
     lastCleanupAt = timestamp;
+  }
+
+  const nextDelivery = db.prepare(`
+    SELECT j.*, a.id AS delivery_attempt_id, a.media_sha256, a.delivery_attempts
+    FROM generation_attempts a JOIN generation_jobs j ON j.result_attempt_id = a.id
+    WHERE j.provider_mode = ? AND a.delivered_at IS NULL AND a.delivery_next_at <= ?
+    ORDER BY a.delivery_next_at LIMIT 1
+  `);
+  const markDelivered = db.prepare('UPDATE generation_attempts SET delivered_at = ?, delivery_next_at = NULL WHERE id = ?');
+  const retryDelivery = db.prepare(`
+    UPDATE generation_attempts SET delivery_next_at = ?, delivery_attempts = delivery_attempts + 1
+    WHERE id = ? AND delivered_at IS NULL
+  `);
+
+  async function deliver() {
+    if (typeof provider.confirmDelivery !== 'function') return;
+    const job = await nextDelivery.get(providerMode, now());
+    if (!job) return;
+    try {
+      await provider.confirmDelivery(publicJob(job), { sha256: job.media_sha256 }, { signal: AbortSignal.timeout(5_000) });
+    } catch {
+      const delayMs = 1000 * (2 ** Math.min(job.delivery_attempts, 10));
+      await retryDelivery.run(now() + delayMs, job.delivery_attempt_id);
+      return;
+    }
+    await markDelivered.run(now(), job.delivery_attempt_id);
   }
 
   async function render(job) {
@@ -180,15 +248,21 @@ export function createJobWorker(db, {
     const signal = AbortSignal.any([controller.signal, deadline]);
     controllers.add(controller);
     let accepted = false;
+    let failureCommitted = false;
     let failureCode = 'provider_failed';
     let heartbeatError;
-    const heartbeat = setInterval(() => {
+    let renewing = false;
+    const heartbeat = setInterval(async () => {
+      if (renewing) return;
+      renewing = true;
       try {
         const timestamp = now();
-        if (!renewLease.run(timestamp + leaseMs, job.id, attemptId, timestamp).changes) controller.abort();
+        if (!(await renewLease.run(timestamp + leaseMs, job.id, attemptId, timestamp)).changes) controller.abort();
       } catch (error) {
         heartbeatError = error;
         controller.abort();
+      } finally {
+        renewing = false;
       }
     }, Math.max(1, Math.floor(leaseMs / 3)));
     heartbeat.unref();
@@ -198,29 +272,38 @@ export function createJobWorker(db, {
       await provider.render(publicJob(job), path, { signal });
       signal.throwIfAborted();
       const timestamp = now();
-      if (!markValidating.run(timestamp, job.id, attemptId, timestamp).changes) return;
+      if (!(await markValidating.run(timestamp, job.id, attemptId, timestamp)).changes) return;
       failureCode = 'invalid_media';
       validateMedia(path);
+      failureCode = 'storage_failed';
+      let sha256;
+      if (mediaStorage) {
+        ({ sha256 } = await mediaStorage.publish({ jobId: job.id, attemptId, path, signal }));
+        if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('El almacenamiento no confirmó la huella.');
+        signal.throwIfAborted();
+      }
       failureCode = 'settlement_failed';
-      accepted = complete(job, attemptId);
+      accepted = await complete(job, attemptId, sha256);
     } catch {
       if (heartbeatError) failureCode = 'heartbeat_failed';
       else if (deadline.aborted) failureCode = 'processing_timeout';
       else if (closing) failureCode = 'worker_shutdown';
-      transaction(() => {
-        const current = findCurrentAttempt.get(job.id, attemptId);
-        if (current) failAttempt(current, failureCode, false, now());
+      failureCommitted = await transaction(async () => {
+        const current = await findCurrentAttempt.get(job.id, attemptId);
+        return current ? failAttempt(current, failureCode, false, now()) : false;
       });
     } finally {
       clearInterval(heartbeat);
       controllers.delete(controller);
-      if (!accepted) purgeAttempt(job.id, attemptId);
+      if (mediaStorage) removeScratch(job.id, attemptId);
+      if (!accepted && failureCommitted && !mediaStorage) await purgeAttempt(job.id, attemptId, storageMode);
     }
   }
 
   async function runTick() {
-    if (now() - lastCleanupAt >= Math.min(MINUTE_MS, retentionMs)) purge();
-    const jobs = claim();
+    if (now() - lastCleanupAt >= Math.min(MINUTE_MS, retentionMs)) await purge();
+    await deliver();
+    const jobs = await claim();
     const results = await Promise.allSettled(jobs.map(render));
     const failed = results.filter((result) => result.status === 'rejected');
     if (failed.length) throw new AggregateError(failed.map((result) => result.reason), 'No se pudo actualizar la cola.');
@@ -241,5 +324,5 @@ export function createJobWorker(db, {
     await inFlight;
   }
 
-  return { attemptPath, tick, close, purge };
+  return { attemptPath, tick, close, purgeResult };
 }

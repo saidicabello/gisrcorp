@@ -18,14 +18,15 @@ export function createComfyUiClient({
     getSystemStats: ({ signal } = {}) => request('system_stats', { signal }),
     getHistory: (id, { signal } = {}) => request(`history/${providerId(id)}`, { signal }),
 
-    async submit(job, { signal } = {}) {
+    async submit(job, { signal, promptId } = {}) {
       if (allowSubmission !== true || !approved) {
         throw new ProviderError(name, 'El envío requiere un workflow versionado y autorización del operador.');
       }
 
       const result = await request('prompt', {
         method: 'POST',
-        body: { prompt: approved.prepare(job), client_id: randomUUID() },
+        body: { prompt: approved.prepare(job), client_id: randomUUID(),
+          ...(promptId === undefined ? {} : { prompt_id: providerId(promptId) }) },
         signal,
       });
       return { id: providerId(result?.prompt_id), workflow: approved.id, version: approved.version };
@@ -35,6 +36,12 @@ export function createComfyUiClient({
       const promptId = providerId(id);
       if (allowSubmission !== true) throw new ProviderError(name, 'La cancelación requiere autorización del operador.');
       await request('queue', { method: 'POST', body: { delete: [promptId] }, signal });
+    },
+
+    async interrupt(id, { signal } = {}) {
+      const promptId = providerId(id);
+      if (allowSubmission !== true) throw new ProviderError(name, 'La interrupción requiere autorización del operador.');
+      await request('interrupt', { method: 'POST', body: { prompt_id: promptId }, signal });
     },
 
     async getOutput({ filename, subfolder = '', type }, { signal } = {}) {

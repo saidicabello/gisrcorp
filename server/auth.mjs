@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { Secret, TOTP } from 'otpauth';
-import { transaction } from './database.mjs';
+import { appTransaction } from './database.mjs';
 import { objectBody, problem } from './errors.mjs';
 
 const deriveKey = promisify(scrypt);
@@ -58,8 +58,8 @@ function publicUser(user) {
   return { id: user.id, email: user.email, role: user.role, verified: user.verified_at !== null };
 }
 
-export function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now }) {
-  db.exec(`
+export async function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now }) {
+  if (db.dialect === 'sqlite') await db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
@@ -112,63 +112,68 @@ export function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now })
   `);
 
   const userByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
-  const userById = db.prepare('SELECT * FROM users WHERE id = ?');
+  // Serialize account changes without blocking foreign keys that reference the user.
+  const lockUser = db.prepare(`SELECT * FROM users WHERE id = ?${db.dialect === 'postgres' ? ' FOR NO KEY UPDATE' : ''}`);
   const outbox = resolve(dataDir, 'outbox');
 
   function discardResetMail(id) {
     rmSync(resolve(outbox, `${id}-reset.json`), { force: true });
   }
 
-  function limit(scope, identifier, maximum, windowMs = 15 * 60 * 1000) {
+  async function limit(scope, identifier, maximum, windowMs = 15 * 60 * 1000) {
     const time = now();
-    const hits = db.prepare(`
+    const { hits } = await db.prepare(`
       INSERT INTO auth_rate_windows VALUES (?, 1, ?)
       ON CONFLICT(bucket) DO UPDATE SET
-        hits = CASE WHEN expires_at <= ? THEN 1 ELSE hits + 1 END,
-        expires_at = CASE WHEN expires_at <= ? THEN excluded.expires_at ELSE expires_at END
+        hits = CASE WHEN auth_rate_windows.expires_at <= ? THEN 1 ELSE auth_rate_windows.hits + 1 END,
+        expires_at = CASE WHEN auth_rate_windows.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_windows.expires_at END
       RETURNING hits
-    `).get(digest(`${scope}\0${identifier}`), time + windowMs, time, time).hits;
+    `).get(digest(`${scope}\0${identifier}`), time + windowMs, time, time);
     if (hits > maximum) throw problem(429, 'rate_limited', 'Demasiadas solicitudes. Inténtalo más tarde.');
   }
 
-  function prune() {
+  async function prune() {
     const time = now();
-    transaction(db, () => {
-      db.prepare('DELETE FROM auth_rate_windows WHERE expires_at <= ?').run(time);
-      db.prepare('DELETE FROM user_sessions WHERE expires_at <= ?').run(time);
-      const expired = db.prepare('DELETE FROM auth_tokens WHERE expires_at <= ? RETURNING user_id, purpose').all(time);
+    await db.prepare('DELETE FROM auth_rate_windows WHERE expires_at <= ?').run(time);
+    await db.prepare('DELETE FROM user_sessions WHERE expires_at <= ?').run(time);
+    await appTransaction(db, async () => {
+      const expired = await db.prepare('DELETE FROM auth_tokens WHERE expires_at <= ? RETURNING user_id, purpose').all(time);
       for (const record of expired) {
         if (record.purpose === 'reset') discardResetMail(record.user_id);
       }
     });
   }
 
-  function audit(actorId, action) {
-    db.prepare('INSERT INTO security_audit VALUES (?, ?, ?, ?)').run(randomUUID(), actorId, action, now());
+  async function audit(actorId, action) {
+    await db.prepare('INSERT INTO security_audit VALUES (?, ?, ?, ?)').run(randomUUID(), actorId, action, now());
   }
 
-  function issueToken(userId, purpose) {
+  async function issueToken(userId, purpose) {
     const token = randomBytes(32).toString('base64url');
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO auth_tokens VALUES (?, ?, ?, ?)
       ON CONFLICT(user_id, purpose) DO UPDATE SET digest = excluded.digest, expires_at = excluded.expires_at
     `).run(digest(token), userId, purpose, now() + TOKEN_MS);
     return token;
   }
 
-  function consumeToken(token, purpose) {
+  async function consumeToken(token, purpose) {
     if (!validToken(token)) throw problem(400, 'invalid_token', 'El enlace es inválido o ha vencido.');
-    const record = db.prepare(`
+    const hash = digest(token);
+    const candidate = await db.prepare('SELECT user_id FROM auth_tokens WHERE digest = ? AND purpose = ?').get(hash, purpose);
+    const user = candidate && await lockUser.get(candidate.user_id);
+    if (!user) throw problem(400, 'invalid_token', 'El enlace es inválido o ha vencido.');
+    const record = await db.prepare(`
       DELETE FROM auth_tokens WHERE digest = ? AND purpose = ? AND expires_at > ? RETURNING user_id
-    `).get(digest(token), purpose, now());
+    `).get(hash, purpose, now());
     if (!record) throw problem(400, 'invalid_token', 'El enlace es inválido o ha vencido.');
-    return record.user_id;
+    return user;
   }
 
-  function createSession(user) {
+  async function createSession(user) {
     const session = randomBytes(32).toString('base64url');
-    db.prepare('INSERT INTO user_sessions VALUES (?, ?, ?)').run(digest(session), user.id, now() + SESSION_MS);
-    audit(user.id, 'session_created');
+    await db.prepare('INSERT INTO user_sessions VALUES (?, ?, ?)').run(digest(session), user.id, now() + SESSION_MS);
+    await audit(user.id, 'session_created');
     return { user: publicUser(user), session };
   }
 
@@ -176,42 +181,42 @@ export function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now })
     const { email: suppliedEmail, password, acceptedPolicy } = objectBody(input);
     const email = normalizeEmail(suppliedEmail);
     if (acceptedPolicy !== true) throw problem(400, 'policy_required', 'Acepta las condiciones de la demostración.');
-    limit('register-email', email, 4);
-    if (userByEmail.get(email)) {
+    await limit('register-email', email, 4);
+    if (await userByEmail.get(email)) {
       throw problem(409, 'email_registered', 'Ya existe una cuenta con este correo electrónico.');
     }
     const passwordHash = await hashPassword(password);
-    return transaction(db, () => {
-      if (userByEmail.get(email)) {
-        throw problem(409, 'email_registered', 'Ya existe una cuenta con este correo electrónico.');
-      }
+    return appTransaction(db, async () => {
       const id = randomUUID();
       const time = now();
-      db.prepare(`
+      const inserted = await db.prepare(`
         INSERT INTO users (id,email,password_hash,role,created_at) VALUES (?, ?, ?, 'customer', ?)
-      `).run(id, email, passwordHash, time);
-      db.prepare('INSERT INTO policy_acceptances VALUES (?, ?, ?)').run(id, POLICY_ID, time);
-      const token = issueToken(id, 'verify');
+        ON CONFLICT(email) DO NOTHING RETURNING id
+      `).get(id, email, passwordHash, time);
+      if (!inserted) throw problem(409, 'email_registered', 'Ya existe una cuenta con este correo electrónico.');
+      await db.prepare('INSERT INTO policy_acceptances VALUES (?, ?, ?)').run(id, POLICY_ID, time);
+      const token = await issueToken(id, 'verify');
       return { email, verificationPath: `/studio/?verify=${token}` };
     });
   }
 
-  function verify(input) {
+  async function verify(input) {
     const { token } = objectBody(input);
-    return transaction(db, () => {
-      const id = consumeToken(token, 'verify');
-      db.prepare('UPDATE users SET verified_at = ? WHERE id = ?').run(now(), id);
-      onVerify(id);
-      audit(id, 'email_verified_local');
-      return createSession(userById.get(id));
+    return appTransaction(db, async () => {
+      const user = await consumeToken(token, 'verify');
+      const verifiedAt = now();
+      await db.prepare('UPDATE users SET verified_at = ? WHERE id = ?').run(verifiedAt, user.id);
+      await onVerify(user.id);
+      await audit(user.id, 'email_verified_local');
+      return createSession({ ...user, verified_at: verifiedAt });
     });
   }
 
   async function passwordUser(input, scope) {
     const { email: suppliedEmail, password, totp } = objectBody(input);
     const email = normalizeEmail(suppliedEmail);
-    limit(scope, email, 8);
-    const user = userByEmail.get(email);
+    await limit(scope, email, 8);
+    const user = await userByEmail.get(email);
     const eligible = typeof password === 'string' && password.length >= 12 && password.length <= 128;
     const matched = await matchesPassword(eligible ? password : '', user?.password_hash ?? dummyPasswordHash);
     if (!matched || !eligible || !user) {
@@ -222,15 +227,16 @@ export function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now })
 
   async function resendVerification(input) {
     const { user, email } = await passwordUser(input, 'verification-email');
-    return transaction(db, () => {
-      const current = userById.get(user.id);
+    return appTransaction(db, async () => {
+      const current = await lockUser.get(user.id);
       if (current?.password_hash !== user.password_hash) {
         throw problem(401, 'invalid_credentials', 'El correo o la contraseña son incorrectos.');
       }
       if (current.verified_at !== null) {
         throw problem(409, 'email_already_verified', 'El correo ya fue verificado.');
       }
-      return { email, verificationPath: `/studio/?verify=${issueToken(user.id, 'verify')}` };
+      const token = await issueToken(current.id, 'verify');
+      return { email, verificationPath: `/studio/?verify=${token}` };
     });
   }
 
@@ -239,8 +245,8 @@ export function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now })
     if (user.verified_at === null) {
       throw problem(403, 'email_unverified', 'Verifica tu correo antes de iniciar sesión.');
     }
-    return transaction(db, () => {
-      const current = userById.get(user.id);
+    return appTransaction(db, async () => {
+      const current = await lockUser.get(user.id);
       if (current?.password_hash !== user.password_hash) {
         throw problem(401, 'invalid_credentials', 'El correo o la contraseña son incorrectos.');
       }
@@ -253,39 +259,44 @@ export function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now })
         if (delta === null || (current.mfa_last_step !== null && step <= current.mfa_last_step)) {
           throw problem(401, 'mfa_required', 'Ingresa un código de autenticación nuevo y válido.');
         }
-        db.prepare('UPDATE users SET mfa_last_step = ? WHERE id = ?').run(step, current.id);
+        await db.prepare('UPDATE users SET mfa_last_step = ? WHERE id = ?').run(step, current.id);
       }
       return createSession(current);
     });
   }
 
-  function current(token) {
+  async function current(token) {
     if (!validToken(token)) return null;
-    const user = db.prepare(`
+    const user = await db.prepare(`
       SELECT users.* FROM user_sessions JOIN users ON users.id = user_sessions.user_id
       WHERE user_sessions.digest = ? AND expires_at > ?
     `).get(digest(token), now());
     return user ? publicUser(user) : null;
   }
 
-  function logout(token) {
-    if (validToken(token)) db.prepare('DELETE FROM user_sessions WHERE digest = ?').run(digest(token));
+  async function logout(token) {
+    if (validToken(token)) await db.prepare('DELETE FROM user_sessions WHERE digest = ?').run(digest(token));
   }
 
-  function revokeSessions(id, currentToken) {
-    db.prepare('DELETE FROM user_sessions WHERE user_id = ? AND digest != ?').run(id, digest(currentToken));
-    audit(id, 'other_sessions_revoked');
+  async function revokeSessions(id, currentToken) {
+    return appTransaction(db, async () => {
+      await lockUser.get(id);
+      await db.prepare('DELETE FROM user_sessions WHERE user_id = ? AND digest != ?').run(id, digest(currentToken));
+      await audit(id, 'other_sessions_revoked');
+    });
   }
 
-  function requestReset(input) {
+  async function requestReset(input) {
     const { email: suppliedEmail } = objectBody(input);
     const email = normalizeEmail(suppliedEmail);
-    limit('reset-email', email, 4);
-    const user = userByEmail.get(email);
+    await limit('reset-email', email, 4);
+    const user = await userByEmail.get(email);
     if (!user || user.verified_at === null) return;
     const temporary = resolve(outbox, `${randomUUID()}.tmp`);
-    transaction(db, () => {
-      const token = issueToken(user.id, 'reset');
+    await appTransaction(db, async () => {
+      const current = await lockUser.get(user.id);
+      if (!current || current.verified_at === null) return;
+      const token = await issueToken(current.id, 'reset');
       mkdirSync(outbox, { recursive: true, mode: 0o700 });
       chmodSync(outbox, 0o700);
       try {
@@ -301,12 +312,12 @@ export function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now })
     const { token, password } = objectBody(input);
     if (!validToken(token)) throw problem(400, 'invalid_token', 'El enlace es inválido o ha vencido.');
     const passwordHash = await hashPassword(password);
-    return transaction(db, () => {
-      const id = consumeToken(token, 'reset');
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, id);
-      db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(id);
+    return appTransaction(db, async () => {
+      const { id } = await consumeToken(token, 'reset');
+      await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, id);
+      await db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(id);
+      await audit(id, 'password_reset');
       discardResetMail(id);
-      audit(id, 'password_reset');
       return id;
     });
   }
@@ -318,28 +329,32 @@ export function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now })
     const secret = new Secret({ size: 20 });
     const id = randomUUID();
     const time = now();
-    if (userByEmail.get(email)) throw problem(409, 'email_registered', 'Ya existe una cuenta con este correo electrónico.');
-    db.prepare(`
-      INSERT INTO users (id,email,password_hash,role,created_at,verified_at,mfa_secret)
-      VALUES (?, ?, ?, 'administrator', ?, ?, ?)
-    `).run(id, email, passwordHash, time, time, secret.base32);
-    audit(id, 'administrator_bootstrapped_locally');
+    await appTransaction(db, async () => {
+      const inserted = await db.prepare(`
+        INSERT INTO users (id,email,password_hash,role,created_at,verified_at,mfa_secret)
+        VALUES (?, ?, ?, 'administrator', ?, ?, ?)
+        ON CONFLICT(email) DO NOTHING RETURNING id
+      `).get(id, email, passwordHash, time, time, secret.base32);
+      if (!inserted) throw problem(409, 'email_registered', 'Ya existe una cuenta con este correo electrónico.');
+      await audit(id, 'administrator_bootstrapped_locally');
+    });
     return authenticator(email, secret).toString();
   }
 
-  function requestPrivacy(id, input) {
+  async function requestPrivacy(id, input) {
     const { action } = objectBody(input);
     if (!['access', 'delete', 'correct'].includes(action)) {
       throw problem(400, 'invalid_action', 'Selecciona una solicitud de acceso, corrección o eliminación.');
     }
-    limit('privacy', id, 6, 60 * 60 * 1000);
+    await limit('privacy', id, 6, 60 * 60 * 1000);
     const requestId = randomUUID();
-    db.prepare('INSERT INTO privacy_requests VALUES (?, ?, ?, ?)').run(requestId, id, action, now());
+    await db.prepare('INSERT INTO privacy_requests VALUES (?, ?, ?, ?)').run(requestId, id, action, now());
     return { id: requestId, action, status: 'open' };
   }
 
-  function outstandingPrivacy() {
-    return db.prepare('SELECT COUNT(*) AS open FROM privacy_requests').get();
+  async function outstandingPrivacy() {
+    const { open } = await db.prepare('SELECT COUNT(*) AS open FROM privacy_requests').get();
+    return { open: Number(open) };
   }
 
   return {

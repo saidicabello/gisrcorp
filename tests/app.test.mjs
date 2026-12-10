@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { URI } from 'otpauth';
 import { createApp } from '../server/app.mjs';
+import { createCommercialVideoPolicy } from '../server/commercial-video.mjs';
 
 const password = 'gisrcorp-test-session';
 const safeVideo = { prompt: 'Un faro junto al mar durante el amanecer', aspect: '16:9', seconds: 5, seed: 2026 };
 
-async function setup(t) {
+async function setup(t, options = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'gisrcorp-http-test-'));
-  const app = createApp({ dataDir, runWorker: false });
+  const app = await createApp({ databaseUrl: null, dataDir, runWorker: false, ...options });
   t.after(async () => {
     await app.close();
     await rm(dataDir, { recursive: true, force: true });
@@ -21,7 +22,7 @@ async function setup(t) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
 
   function request(path, { method = 'GET', cookie, data, headers = {} } = {}) {
-    const options = { method, headers: { ...headers } };
+    const options = { method, headers: { ...headers }, redirect: 'manual' };
     if (cookie) options.headers.Cookie = cookie;
     if (data !== undefined) {
       options.headers['Content-Type'] = 'application/json';
@@ -53,8 +54,65 @@ async function verifiedAccount(request, email) {
   return { cookie: sessionFrom(response), user: (await response.json()).user };
 }
 
+test('HTTP storage redirects only the job owner, with distinct signed playback, download and HEAD requests', async t => {
+  const endpoint = 'https://bucket.example.test';
+  const links = [];
+  const mediaStorage = {
+    origin: endpoint,
+    async publish() { return { sha256: 'a'.repeat(64) }; },
+    async signRead(input) {
+      links.push(input);
+      return `${endpoint}/signed-video?request=${links.length}`;
+    },
+    async delete() {},
+  };
+  const provider = {
+    render: (_job, path) => writeFile(path, Buffer.from('0000000c6674797069736f6d', 'hex')),
+  };
+  const { app, request } = await setup(t, { provider, mediaStorage });
+  const owner = await verifiedAccount(request, 'clip-owner@example.test');
+  const other = await verifiedAccount(request, 'another-viewer@example.test');
+  const response = await request('/jobs', {
+    method: 'POST', cookie: owner.cookie, data: safeVideo, headers: { 'Idempotency-Key': 'test-private-signed-link' },
+  });
+  assert.equal(response.status, 201);
+  const { id } = await response.json();
+  await app.jobs.tick();
+  const path = `/jobs/${id}/media`;
+  assert.equal((await request(path)).status, 401);
+  assert.equal((await request(path, { cookie: other.cookie })).status, 404);
+  assert.equal(links.length, 0);
+  for (const [suffix, method, download] of [['', 'GET', false], ['?download=1', 'GET', true], ['', 'HEAD', false]]) {
+    const redirect = await request(path + suffix, { method, cookie: owner.cookie });
+    assert.equal(redirect.status, 307);
+    assert.equal(redirect.headers.get('cache-control'), 'private, no-store');
+    assert.equal(new URL(redirect.headers.get('location')).origin, endpoint);
+    assert.deepEqual(links.at(-1), { jobId: id, attemptId: links[0].attemptId, download, head: method === 'HEAD' });
+  }
+});
+
+test('HTTP pilot offers configured HD settings and bars demo identity and payment writes', async t => {
+  const videoPolicy = createCommercialVideoPolicy('{"30":1400,"5":200}');
+  const { request } = await setup(t, { providerMode: 'runpod-pod', videoPolicy });
+  assert.deepEqual(await (await request('/health/ready')).json(), { status: 'ok', mode: 'runpod-pod' });
+  const config = await (await request('/config')).json();
+  assert.deepEqual(Object.keys(config.dimensions), ['3:4', '4:3', '9:16', '16:9', '1:1']);
+  assert.deepEqual(config.durations, [5, 30]);
+  const quote = async data => (await request('/quote', { method: 'POST', data })).json();
+  const { width, height, amountMinor, credits, currency } = await quote({ aspect: '3:4', seconds: 30 });
+  assert.deepEqual([width, height, amountMinor, credits, currency], [720, 960, 1400, 30, 'PEN']);
+  assert.equal((await quote({})).amountMinor, 200);
+  assert.equal((await quote({ aspect: '3:2', seconds: 5 })).error.code, 'INVALID_VIDEO_SETTINGS');
+  assert.equal((await quote({ seconds: 10 })).error.code, 'INVALID_VIDEO_SETTINGS');
+  for (const path of ['/auth/register', '/auth/verify', '/auth/verify/resend', '/auth/reset/request', '/auth/reset']) {
+    assert.equal((await request(path, { method: 'POST' })).status, 403);
+  }
+  assert.equal((await request('/payments/webhook/demo', { method: 'POST' })).status, 403);
+  assert.deepEqual(await (await request('/packages')).json(), { packages: [] });
+});
+
 test('HTTP demo verifies accounts, reserves credits once, renders MP4 and isolates private jobs and payments', { timeout: 90_000 }, async t => {
-  const { request, app } = await setup(t);
+  const { request, app } = await setup(t, { databaseUrl: process.env.GISRCORP_TEST_HTTP_DATABASE_URL || null });
   assert.equal((await request('/account')).status, 401);
   const customer = await verifiedAccount(request, 'creator@example.test');
   const other = await verifiedAccount(request, 'other@example.test');

@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { createAuth } from '../server/auth.mjs';
-import { openDatabase } from '../server/database.mjs';
+import { openAppDatabase } from '../server/database.mjs';
 
 const email = process.argv[2];
 if (!email || !process.stdin.isTTY) {
@@ -19,8 +19,8 @@ if (!email || !process.stdin.isTTY) {
     process.stdout.write('\n');
     if (password !== repeated) throw new Error('Las contraseñas no coinciden.');
     const dataDir = process.env.DATA_DIR || '.gisrcorp-data';
-    db = openDatabase(dataDir);
-    const auth = createAuth(db, { dataDir });
+    db = await openAppDatabase(dataDir);
+    const auth = await createAuth(db, { dataDir });
     const uri = await auth.createAdministrator({ email, password });
     console.log('Cuenta local creada. Importa esta URI en tu autenticador y mántenla privada.');
     console.log(uri);
@@ -29,6 +29,6 @@ if (!email || !process.stdin.isTTY) {
     process.exitCode = 1;
   } finally {
     prompt.close();
-    db?.close();
+    await db?.close();
   }
 }

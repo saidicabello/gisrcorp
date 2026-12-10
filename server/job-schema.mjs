@@ -1,5 +1,9 @@
-export function createJobSchema(db) {
-  db.exec(`
+import { appTransaction } from './database.mjs';
+
+export async function createJobSchema(db) {
+  if (db.dialect !== 'sqlite') return;
+  await appTransaction(db, async () => {
+    await db.exec(`
     CREATE TABLE IF NOT EXISTS wallets (
       user_id TEXT PRIMARY KEY REFERENCES users(id),
       available INTEGER NOT NULL DEFAULT 0 CHECK (available >= 0),
@@ -12,6 +16,7 @@ export function createJobSchema(db) {
       user_id TEXT NOT NULL REFERENCES users(id),
       idempotency_key TEXT NOT NULL,
       request_hash TEXT NOT NULL,
+      provider_mode TEXT NOT NULL DEFAULT 'mock',
       prompt TEXT NOT NULL,
       aspect TEXT NOT NULL,
       seconds INTEGER NOT NULL CHECK (seconds > 0),
@@ -65,6 +70,11 @@ export function createJobSchema(db) {
       failure_code TEXT,
       purge_after INTEGER,
       purged_at INTEGER,
+      storage_mode TEXT NOT NULL DEFAULT 'local',
+      media_sha256 TEXT,
+      delivered_at INTEGER,
+      delivery_next_at INTEGER,
+      delivery_attempts INTEGER NOT NULL DEFAULT 0,
       UNIQUE (job_id, number),
       CHECK ((status = 'running') = (finished_at IS NULL))
     ) STRICT;
@@ -121,5 +131,26 @@ export function createJobSchema(db) {
       created_at INTEGER NOT NULL,
       CHECK ((action = 'report_closed') = (report_id IS NOT NULL))
     ) STRICT;
-  `);
+    `);
+    // Keep existing SQLite installations usable after introducing real providers and private object storage.
+    const jobColumns = new Set((await db.prepare('PRAGMA table_info(generation_jobs)').all()).map(({ name }) => name));
+    if (!jobColumns.has('provider_mode')) {
+      await db.exec("ALTER TABLE generation_jobs ADD COLUMN provider_mode TEXT NOT NULL DEFAULT 'mock'");
+    }
+    const attemptColumns = new Set((await db.prepare('PRAGMA table_info(generation_attempts)').all()).map(({ name }) => name));
+    const attemptUpgrades = {
+      storage_mode: "TEXT NOT NULL DEFAULT 'local'",
+      media_sha256: 'TEXT',
+      delivered_at: 'INTEGER',
+      delivery_next_at: 'INTEGER',
+      delivery_attempts: 'INTEGER NOT NULL DEFAULT 0',
+    };
+    for (const [name, definition] of Object.entries(attemptUpgrades)) {
+      if (!attemptColumns.has(name)) await db.exec(`ALTER TABLE generation_attempts ADD COLUMN ${name} ${definition}`);
+    }
+    await db.exec(`
+      CREATE INDEX IF NOT EXISTS generation_provider_queue ON generation_jobs(provider_mode, status, available_at, created_at);
+      CREATE INDEX IF NOT EXISTS generation_delivery_queue ON generation_attempts(delivery_next_at) WHERE delivered_at IS NULL;
+    `);
+  });
 }

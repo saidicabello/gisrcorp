@@ -29,7 +29,7 @@ async function addCustomer(app) {
 }
 
 async function createDatabase(source) {
-  const app = createApp({ dataDir: source, runWorker: false });
+  const app = await createApp({ databaseUrl: null, dataDir: source, runWorker: false });
   await app.close();
 }
 
@@ -40,7 +40,7 @@ test('backup restores SQLite and real sample media while leaving ephemeral files
     '-frames:v', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-threads', '1',
     '-movflags', '+frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1',
   ], { encoding: 'buffer' });
-  const app = createApp({ dataDir: source, runWorker: false, provider: {
+  const app = await createApp({ databaseUrl: null, dataDir: source, runWorker: false, provider: {
     render: (_job, destination) => writeFile(destination, sampleVideo),
   } });
   let userId;
@@ -52,11 +52,11 @@ test('backup restores SQLite and real sample media while leaving ephemeral files
     const verified = await addCustomer(app);
     userId = verified.user.id;
     session = verified.session;
-    completed = app.jobs.create(userId, { prompt: 'Un paisaje marino con nubes', aspect: '16:9', seconds: 5 }, 'backup-completed');
+    completed = await app.jobs.create(userId, { prompt: 'Un paisaje marino con nubes', aspect: '16:9', seconds: 5 }, 'backup-completed');
     assert.equal(await app.jobs.tick(), 1);
-    assert.equal(app.jobs.get(userId, completed.id).status, 'completed');
-    mediaPath = relative(source, app.jobs.media(userId, completed.id));
-    pending = app.jobs.create(userId, { prompt: 'Un cielo estrellado', aspect: '9:16', seconds: 5 }, 'backup-pending');
+    assert.equal((await app.jobs.get(userId, completed.id)).status, 'completed');
+    mediaPath = relative(source, await app.jobs.media(userId, completed.id));
+    pending = await app.jobs.create(userId, { prompt: 'Un cielo estrellado', aspect: '9:16', seconds: 5 }, 'backup-pending');
     assert.equal(pending.status, 'queued');
     await app.auth.requestReset({ email: 'backup-user@example.test' });
     assert.equal((await readdir(join(source, 'outbox'))).length, 1);
@@ -83,13 +83,13 @@ test('backup restores SQLite and real sample media while leaving ephemeral files
   } finally {
     restoredDb.close();
   }
-  const reopened = createApp({ dataDir: restored, runWorker: false });
+  const reopened = await createApp({ databaseUrl: null, dataDir: restored, runWorker: false });
   try {
-    assert.equal(reopened.auth.current(session), null);
-    assert.equal(reopened.jobs.get(userId, completed.id).status, 'completed');
-    assert.equal(reopened.jobs.get(userId, pending.id).status, 'queued');
-    assert.deepEqual(await readFile(reopened.jobs.media(userId, completed.id)), sampleVideo);
-    const wallet = reopened.jobs.wallet(userId);
+    assert.equal(await reopened.auth.current(session), null);
+    assert.equal((await reopened.jobs.get(userId, completed.id)).status, 'completed');
+    assert.equal((await reopened.jobs.get(userId, pending.id)).status, 'queued');
+    assert.deepEqual(await readFile(await reopened.jobs.media(userId, completed.id)), sampleVideo);
+    const wallet = await reopened.jobs.wallet(userId);
     assert.deepEqual([wallet.available, wallet.reserved, wallet.consumed], [0, 5, 5]);
   } finally {
     await reopened.close();
@@ -98,7 +98,7 @@ test('backup restores SQLite and real sample media while leaving ephemeral files
 
 test('backup refuses active SQLite state, overlapping paths, and an existing destination', async (t) => {
   const { source, backup, restored } = await folders(t);
-  const app = createApp({ dataDir: source, runWorker: false });
+  const app = await createApp({ databaseUrl: null, dataDir: source, runWorker: false });
   try {
     await addCustomer(app);
     await assert.rejects(backupSnapshot(source, backup), /archivos activos de SQLite/);

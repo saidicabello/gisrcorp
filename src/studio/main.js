@@ -1,13 +1,14 @@
 import './style.css';
 import { localize, translate } from './i18n.js';
 import {
-  $, apiBase, credits, jobPath, paintIcon,
+  $, apiBase, credits, jobPath, paintIcon, price,
   renderAdmin, renderAdminTools, renderJobs, renderPayments, renderPreview, renderWallet,
 } from './view.js';
 
 const authDialog = $('#auth-dialog');
 const generator = $('#generator-form');
-const dimensions = { '16:9': '1280 × 720', '9:16': '720 × 1280', '3:2': '1080 × 720', '2:3': '720 × 1080', '1:1': '960 × 960' };
+const demoDimensions = { '16:9': [1280, 720], '9:16': [720, 1280], '3:2': [1080, 720], '2:3': [720, 1080], '1:1': [960, 960] };
+const demoVideoConfig = { aspects: Object.keys(demoDimensions), dimensions: demoDimensions, durations: [5], fps: 24, providerMode: 'mock' };
 const pendingStates = new Set(['queued', 'processing', 'validating']);
 const views = ['studio', 'library', 'wallet', 'settings', 'admin'];
 const viewLabels = { studio: 'studio', library: 'library', wallet: 'credits', settings: 'settings', admin: 'admin' };
@@ -38,10 +39,17 @@ const state = {
   quoteVersion: 0,
   currentJobId: null,
   pendingKeys: new Map(),
+  videoConfig: demoVideoConfig,
+  configReady: false,
+  configConfirmed: false,
 };
 
-const t = (key) => translate(state.language, key);
+const providerMode = () => state.videoConfig.providerMode;
+const demoMode = () => providerMode() === 'mock';
+const allowsDemoAuth = () => state.configConfirmed && demoMode();
+const t = (key) => translate(state.language, key, providerMode());
 const isAdmin = () => state.account?.user.role === 'administrator';
+let configTask;
 
 function makeError(status, code, message) {
   return Object.assign(new Error(message), { status, code });
@@ -117,6 +125,62 @@ function updateTheme() {
   paintIcon(theme.querySelector('[data-icon]'), state.theme === 'dark' ? 'sun' : 'moon');
 }
 
+function videoSettings() {
+  return { aspect: generator.elements.aspect.value, seconds: Number($('#duration-select').value) };
+}
+
+function setVideoControls() {
+  const { aspects, durations } = state.videoConfig;
+  const previous = videoSettings();
+  const defaultAspect = aspects.includes('16:9') ? '16:9' : aspects[0];
+  const aspectOptions = document.createDocumentFragment();
+  for (const aspect of aspects) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.name = 'aspect';
+    input.type = 'radio';
+    input.value = aspect;
+    input.defaultChecked = aspect === defaultAspect;
+    const span = document.createElement('span');
+    const shape = document.createElement('i');
+    shape.setAttribute('aria-hidden', 'true');
+    span.append(shape, aspect);
+    label.append(input, span);
+    aspectOptions.append(label);
+  }
+  $('#aspect-options').replaceChildren(aspectOptions);
+  if (aspects.includes(previous.aspect)) generator.elements.aspect.value = previous.aspect;
+  const duration = $('#duration-select');
+  const defaultSeconds = durations.includes(5) ? 5 : durations[0];
+  duration.replaceChildren(...durations.map((seconds) => new Option(`${seconds} s`, seconds, seconds === defaultSeconds)));
+  duration.value = durations.includes(previous.seconds) ? previous.seconds : defaultSeconds;
+  duration.hidden = durations.length === 1;
+  $('#fixed-duration').hidden = durations.length !== 1;
+  $('#fixed-duration').textContent = `${durations[0]} s`;
+}
+
+async function loadVideoConfig() {
+  try {
+    const config = await api('/config');
+    if (!['mock', 'runpod-pod'].includes(config.providerMode)
+      || !Array.isArray(config.aspects) || !config.aspects.length
+      || !Array.isArray(config.durations) || !config.durations.length) {
+      throw makeError(500, 'invalid_config');
+    }
+    state.videoConfig = { ...demoVideoConfig, ...config };
+    if (!demoMode() || config.aspects.join() !== demoVideoConfig.aspects.join()
+      || config.durations.join() !== demoVideoConfig.durations.join()) setVideoControls();
+    state.configConfirmed = true;
+  } catch {
+    // Retain the local demo's defaults if a development server supplies no configuration.
+  }
+  state.configReady = true;
+  updateLocale();
+  if (state.view === 'wallet') void loadPayments();
+  if (state.view === 'admin') void loadAdmin();
+  void quoteFor(videoSettings()).catch(() => {});
+}
+
 function render() {
   const signedIn = Boolean(state.account);
   $('#auth-open').hidden = signedIn;
@@ -126,25 +190,35 @@ function render() {
   $('#breadcrumb-current').textContent = t(viewLabels[state.view]);
   const latest = state.jobs?.[0];
   const selected = state.jobs?.find((job) => job.id === state.currentJobId) ?? latest;
-  renderJobs(state.jobs, latest, signedIn, state.language);
-  const aspect = generator.elements.aspect.value;
-  renderPreview(selected, aspect, state.language);
-  renderWallet(state.account?.wallet, signedIn, state.language);
-  renderPayments(state.packages, state.payments, signedIn, state.language);
-  renderAdmin(isAdmin() ? state.overview : null, isAdmin() && !state.adminError, state.language);
-  renderAdminTools(isAdmin() ? state.moderation : null, isAdmin() ? state.adminPackages : null, state.language);
-  updateQuoteLabel(aspect);
+  renderJobs(state.jobs, latest, signedIn, state.language, providerMode());
+  const settings = videoSettings();
+  renderPreview(selected, settings.aspect, state.language, providerMode());
+  renderWallet(state.account?.wallet, signedIn, state.language, providerMode());
+  renderPayments(state.packages, state.payments, signedIn && demoMode(), state.language);
+  renderAdmin(isAdmin() ? state.overview : null, isAdmin() && !state.adminError, state.language, providerMode());
+  renderAdminTools(isAdmin() ? state.moderation : null, isAdmin() && demoMode() ? state.adminPackages : null, state.language);
+  $('#demo-reconciliation').hidden = !state.configReady || !demoMode();
+  $('#demo-pricing').hidden = !state.configReady || !demoMode();
+  updateQuoteLabel(settings);
 }
 
-function updateQuoteLabel(aspect = generator.elements.aspect.value) {
-  const quote = state.quote?.aspect === aspect ? state.quote : null;
-  $('#resolution').textContent = quote ? `${quote.width} × ${quote.height}` : dimensions[aspect];
-  $('#quote-value').textContent = quote ? credits(quote.credits, state.language) : '—';
+function quoteAmount(quote) {
+  const totalCredits = credits(quote.credits, state.language);
+  return demoMode() ? totalCredits : `${totalCredits} · ${price(quote.amountMinor, quote.currency, state.language)}`;
+}
+
+function updateQuoteLabel(settings = videoSettings()) {
+  const { aspect, seconds } = settings;
+  const quote = state.quote?.aspect === aspect && state.quote.seconds === seconds ? state.quote : null;
+  const dimensions = quote ? [quote.width, quote.height] : state.videoConfig.dimensions?.[aspect];
+  $('#resolution').textContent = dimensions?.join(' × ') ?? '—';
+  $('#frame-rate').textContent = `${quote?.fps ?? state.videoConfig.fps} FPS`;
+  $('#quote-value').textContent = quote ? quoteAmount(quote) : '—';
   notice('#quote-error', state.quoteError ? t('quoteError') : '');
 }
 
 function updateLocale() {
-  localize(state.language);
+  localize(state.language, providerMode());
   const languageButton = $('#language-toggle');
   const english = state.language === 'en';
   languageButton.textContent = english ? 'ES' : 'EN';
@@ -238,7 +312,7 @@ async function refreshAfterChange() {
 }
 
 async function loadPayments() {
-  if (!state.account) return;
+  if (!state.account || !state.configReady || !demoMode()) return;
   const scope = state.scope;
   try {
     const [{ packages }, { payments }] = await Promise.all([api('/packages'), api('/payments')]);
@@ -252,9 +326,10 @@ async function loadPayments() {
 }
 
 function loadAdmin() {
-  if (!isAdmin() || adminRequest) return adminRequest;
+  if (!isAdmin() || !state.configReady || adminRequest) return adminRequest;
   const scope = state.scope;
-  const pending = Promise.all([api('/admin/overview'), api('/admin/moderation'), api('/packages')])
+  const packagesRequest = demoMode() ? api('/packages') : { packages: [] };
+  const pending = Promise.all([api('/admin/overview'), api('/admin/moderation'), packagesRequest])
     .then(([overview, moderation, { packages }]) => {
       if (state.scope !== scope) return;
       state.overview = overview;
@@ -309,12 +384,12 @@ function updateCharacterCount() {
   $('#prompt-length').textContent = `${field.value.length} / ${field.maxLength}`;
 }
 
-async function quoteFor(aspect) {
+async function quoteFor(settings) {
   const version = ++state.quoteVersion;
   state.quoteError = false;
-  updateQuoteLabel(aspect);
+  updateQuoteLabel(settings);
   try {
-    const quote = await api('/quote', { method: 'POST', body: { aspect, seconds: 5 } });
+    const quote = await api('/quote', { method: 'POST', body: settings });
     if (version === state.quoteVersion) {
       state.quote = quote;
       updateQuoteLabel();
@@ -359,6 +434,7 @@ function confirm(dialog, value) {
 
 async function submitGeneration(event) {
   event.preventDefault();
+  await configTask;
   if (!state.account) {
     openAuth();
     return;
@@ -372,17 +448,18 @@ async function submitGeneration(event) {
   }
   const button = $('#generate');
   const scope = state.scope;
-  const input = { prompt, aspect: form.get('aspect'), seconds: 5 };
+  const settings = videoSettings();
+  const input = { prompt, ...settings };
   if (form.get('seed') !== '') input.seed = Number(form.get('seed'));
   button.disabled = true;
   try {
-    const quote = await quoteFor(input.aspect);
+    const quote = await quoteFor(settings);
     if (state.scope !== scope) return;
     if (quote.credits > state.account.wallet.available) {
       announce('lowBalance');
       return;
     }
-    $('#generation-quote').textContent = [credits(quote.credits, state.language), quote.aspect, `${quote.seconds} s`].join(' · ');
+    $('#generation-quote').textContent = [quoteAmount(quote), quote.aspect, `${quote.seconds} s`].join(' · ');
     if (!await confirm($('#generation-dialog'), 'generate') || state.scope !== scope) return;
     notice('#app-alert', t('sending'));
     const job = await requestOnce('/jobs', 'job', input);
@@ -418,7 +495,8 @@ function configureAuth(clearNotice = true) {
   $('#auth-submit').textContent = t(submit);
   $('#auth-mode-login').setAttribute('aria-pressed', String(login));
   $('#auth-mode-register').setAttribute('aria-pressed', String(registration));
-  $('#auth-reset-open').hidden = !login;
+  $('#auth-modes').hidden = !allowsDemoAuth();
+  $('#auth-reset-open').hidden = !login || !allowsDemoAuth();
   $('#auth-mfa').hidden = !login;
   $('#auth-totp').disabled = !login;
   $('#policy-notice').hidden = !registration;
@@ -438,7 +516,7 @@ function configureAuth(clearNotice = true) {
 }
 
 function setAuthMode(mode) {
-  state.authMode = mode;
+  state.authMode = allowsDemoAuth() ? mode : 'login';
   $('#auth-password').value = '';
   $('#auth-totp').value = '';
   $('#auth-policy').checked = false;
@@ -448,7 +526,7 @@ function setAuthMode(mode) {
 function openAuth(mode = 'login') {
   setAuthMode(mode);
   if (!authDialog.open) authDialog.showModal();
-  $(mode === 'reset' ? '#auth-password' : '#auth-email').focus();
+  $(state.authMode === 'reset' ? '#auth-password' : '#auth-email').focus();
 }
 
 function showVerification(path) {
@@ -482,7 +560,7 @@ async function acceptSession(data, message) {
 }
 
 async function verifyEmail(token) {
-  if (!token) return;
+  if (!token || !allowsDemoAuth()) return;
   if (authDialog.open) authDialog.close();
   announce('verifying');
   try {
@@ -496,6 +574,7 @@ async function verifyEmail(token) {
 async function submitAuth(event) {
   event.preventDefault();
   const mode = state.authMode;
+  if (mode !== 'login' && !allowsDemoAuth()) return;
   const email = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const totp = $('#auth-totp').value.trim();
@@ -556,6 +635,7 @@ async function logOut() {
     updateCharacterCount();
     navigate('studio');
     render();
+    void quoteFor(videoSettings()).catch(() => {});
     announce('signedOut');
     $('#auth-open').focus();
   } catch (error) {
@@ -750,9 +830,9 @@ function bindEvents() {
   $('#privacy-form').addEventListener('submit', submitPrivacy);
   generator.addEventListener('submit', submitGeneration);
   generator.addEventListener('change', (event) => {
-    if (event.target.name !== 'aspect') return;
+    if (!['aspect', 'seconds'].includes(event.target.name)) return;
     render();
-    void quoteFor(generator.elements.aspect.value).catch(() => {});
+    if (state.configReady) void quoteFor(videoSettings()).catch(() => {});
   });
   $('#prompt').addEventListener('input', updateCharacterCount);
   $('#use-example').addEventListener('click', () => {
@@ -779,22 +859,23 @@ function bindEvents() {
   });
 }
 
-function start() {
+async function start() {
   for (const node of document.querySelectorAll('[data-icon]')) paintIcon(node);
   bindEvents();
   updateLocale();
   routeTo(activeHash(), false);
-  void quoteFor(generator.elements.aspect.value).catch(() => {});
 
   const url = new URL(location.href);
   const verify = url.searchParams.get('verify');
   const reset = url.searchParams.get('reset');
-  if (verify || reset) {
+  if (url.searchParams.has('verify') || url.searchParams.has('reset')) {
     url.searchParams.delete('verify');
     url.searchParams.delete('reset');
     history.replaceState(null, '', url);
   }
-  if (verify) {
+  configTask = loadVideoConfig();
+  await configTask;
+  if (verify && allowsDemoAuth()) {
     void verifyEmail(verify);
   } else {
     void restoreSession().then(() => {
@@ -802,11 +883,11 @@ function start() {
       if (activeHash() === 'settings' && state.account) routeTo('settings', false);
       if (state.view === 'wallet') void loadPayments();
     });
-    if (reset) {
+    if (reset && allowsDemoAuth()) {
       state.resetToken = reset;
       openAuth('reset');
     }
   }
 }
 
-start();
+void start();
