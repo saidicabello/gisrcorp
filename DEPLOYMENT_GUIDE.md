@@ -36,6 +36,9 @@ El servidor lee las variables de su proceso. Usa el archivo de ejemplo para prep
 | `VIDEO_JOB_TIMEOUT_MS` | Límite de trabajo en modo RunPod. Usa 1 200 000 ms de forma predeterminada y admite valores entre 10 000 y 1 800 000 ms. |
 | `VIDEO_PRICE_CENTS_JSON` | Tabla de precios entera en céntimos de PEN, por ejemplo `{"5":200}`. Debe incluir cinco segundos y admite claves entre 5 y 30. Antes de habilitar una duración, comprueba que el gateway esté listo y la declare para las cinco proporciones que ofrece el estudio. |
 | `DEMO_WEBHOOK_SECRET` | Secreto del webhook de pagos simulados de al menos 32 bytes. Si se omite, se genera una clave local temporal. Usa una clave persistente para pruebas que crucen reinicios. |
+| `MAIL_PROVIDER` | `mock` de forma predeterminada. El estudio de demostración usa siempre el proveedor simulado. `resend` está preparado para un entorno de operación autorizado. |
+| `MAIL_TOKEN_KEY` | Clave de 32 bytes en base64url para cifrar enlaces en la cola. El simulador puede generar una clave local en `DATA_DIR`. Para Resend y réplicas que usan el mismo entorno, configura una clave común desde el gestor de secretos. |
+| `MAIL_FROM`, `RESEND_API_KEY` | Remitente autorizado y clave de acceso futura. El simulador funciona sin estos valores. |
 
 El Bucket debe admitir acceso S3 por ruta, escritura condicional, lectura, rangos y borrado. La API autoriza al propietario de cada video y emite una URL firmada para ese objeto que vence en 90 segundos. Antes de confirmar el resultado, el servidor verifica el SHA-256 por lectura completa de la copia guardada. Las credenciales permanecen en la API. [Adaptador S3](server/media-storage.mjs) · [Configuración del servidor](server/runtime-config.mjs)
 
@@ -63,6 +66,14 @@ DATA_DIR=/ruta/datos-restaurados-nuevos PORT=3001 npm start
 ```
 
 Estos comandos respaldan SQLite y los videos del sistema de archivos local. Habilitar `DATABASE_URL` inicializa otro catálogo y configurar las variables S3 selecciona otro sistema de archivos multimedia. Los datos de SQLite y los videos locales requieren sus propias operaciones de migración para trasladarlos. Para PostgreSQL y S3, respalda y restaura la base y sus objetos privados como un conjunto, con el servicio detenido o sin escrituras y en destinos separados. [Migraciones y respaldo PostgreSQL](POSTGRESQL.md)
+
+## Probar vouchers y correos simulados
+
+1. Entra a `/studio/`, inicia sesión con una cuenta de demostración y abre **Créditos**. Crea un pedido de prueba y elige **Simular aprobación**.
+2. Descarga el PDF en **Vouchers internos**. En **Correos de demostración**, abre la confirmación. El documento adjunto coincide con el PDF del historial. Usa **Actualizar** si aparece en cola.
+3. Los correos de verificación y restablecimiento se conservan como previsualizaciones de cuenta. Los enlaces son de un solo uso y caducan. El buzón local del operador conserva el archivo de recuperación de la demo para una cuenta verificada.
+
+Los vouchers se guardan en la base privada junto con sus referencias de pago. Se incluyen con la copia de SQLite o PostgreSQL. La cola almacena los enlaces cifrados y retira su contenido al consumirlos, renovarlos o vencer. Los reintentos ambiguos se cierran dentro de la ventana de idempotencia de Resend. [Contrato de la API](API_DOCUMENTATION.md#vouchers-internos-y-correos-de-demostración) · [Respaldo de PostgreSQL](POSTGRESQL.md#respaldo-y-restauración)
 
 ## Preparar staging en Railway
 

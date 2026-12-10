@@ -61,6 +61,19 @@ Los estados son `queued`, `processing`, `validating`, `completed`, `failed`, `ca
 
 El callback recibe `id`, `orderId`, `transactionId`, `merchantId: "gisrcorp-demo"`, `amountMinor`, `currency: "PEN"`, `timestamp` en segundos Unix y `status` igual a `approved` o `rejected`. El servidor verifica firma, comercio, moneda, importe, vigencia y unicidad. El secreto corresponde al entorno local. Las órdenes llevan `mode: "demo"` y sus importes son de prueba.
 
+## Vouchers internos y correos de demostración
+
+| Método y ruta | Acceso | Resultado |
+| --- | --- | --- |
+| `GET /vouchers` | Sesión | Devuelve `{vouchers, next}` con hasta 20 recargas aprobadas. `?before={next}` obtiene las anteriores. Cada registro incluye número, fecha UTC, concepto, importe, moneda, referencia y estado. |
+| `GET /vouchers/{id}` | Propietario del voucher | Descarga el PDF original en forma de adjunto y con caché privada deshabilitada. Admite `HEAD`. |
+| `GET /mail/demo` | Sesión en la demo | Devuelve `{mail}` con hasta 40 mensajes propios, estado, intentos, fechas y último error. |
+| `GET /mail/demo/{id}` | Propietario del mensaje en la demo | Devuelve el contenido de la plantilla y, si corresponde, el enlace activo o el identificador del voucher adjunto. |
+
+El voucher se emite con la confirmación de la recarga. El historial también genera el PDF para las recargas históricas aprobadas, sin encolar nuevos correos para ellas. El voucher es un documento interno sin validez tributaria. Las devoluciones notificadas corresponden a créditos de una generación cancelada o fallida.
+
+Los estados de correo registran espera, intento en curso, envío simulado, aceptación del proveedor, error final, enlace cerrado u omisión. La aceptación de Resend corresponde a su respuesta API y queda por validar con una cuenta autorizada.
+
 ## Administración
 
 | Método y ruta | Entrada y resultado |

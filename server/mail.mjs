@@ -13,7 +13,8 @@ const authKind = { verify: 'verification', reset: 'password_reset' };
 function summary(row) {
   return {
     id: row.id, kind: row.kind, subject: mailSubject(row.kind), recipient: row.recipient,
-    status: row.status, attempts: row.attempts, createdAt: row.created_at, sentAt: row.sent_at,
+    status: row.status, attempts: row.attempts, createdAt: new Date(row.created_at).toISOString(),
+    sentAt: row.sent_at === null ? null : new Date(row.sent_at).toISOString(),
     error: row.last_error,
   };
 }

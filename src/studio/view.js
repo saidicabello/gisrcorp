@@ -220,6 +220,73 @@ export function renderPayments(packages, payments, signedIn, language) {
   }, language);
 }
 
+function voucherDownload(id, language) {
+  const link = element('a', 'button button-secondary button-small', translate(language, 'downloadVoucher'));
+  link.href = `${apiBase}/vouchers/${encodeURIComponent(id)}`;
+  return link;
+}
+
+const mailStatuses = {
+  queued: 'mailQueued', sending: 'mailSending', simulated: 'mailSimulated', accepted: 'mailAccepted',
+  expired: 'mailExpired', suppressed: 'mailSuppressed', failed: 'mailFailed',
+};
+
+export function renderFinance(voucherPage, mail, { signedIn, previewMail, language }) {
+  const t = key => translate(language, key);
+  $('#wallet-vouchers').hidden = !signedIn;
+  $('#voucher-more').hidden = !signedIn || !voucherPage?.next;
+  fillSection('#voucher-list', signedIn ? voucherPage?.vouchers : null, () => {
+    const vouchers = signedIn && voucherPage?.vouchers;
+    if (!vouchers?.length) return blank(t(vouchers ? 'noVouchers' : 'loadingVouchers'));
+    const list = element('ul', 'job-list');
+    for (const voucher of vouchers) {
+      const entry = element('div', 'job-main');
+      entry.append(
+        element('strong', '', `${price(voucher.amountMinor, voucher.currency, language)} · ${t('approved')}`),
+        element('p', 'job-meta', `${voucher.number} · ${dateLabel(voucher.recordedAt, language)}`),
+        element('p', 'job-meta', `${credits(voucher.credits, language)} · ${voucher.transactionId}`),
+      );
+      const row = element('li', 'job-row');
+      row.append(entry, voucherDownload(voucher.id, language));
+      list.append(row);
+    }
+    return list;
+  }, language);
+
+  $('#wallet-mail').hidden = !previewMail;
+  fillSection('#mail-list', previewMail ? mail : null, () => {
+    if (!previewMail || !mail?.length) return blank(t(mail ? 'mailEmpty' : 'loadingMail'));
+    const list = element('ul', 'job-list');
+    for (const message of mail) {
+      const entry = element('div', 'job-main');
+      entry.append(element('strong', '', message.subject), element('p', 'job-meta',
+        `${t(mailStatuses[message.status])} · ${dateLabel(message.sentAt ?? message.createdAt, language)}`));
+      if (message.error) entry.append(element('p', 'job-meta', `${t('mailRetryError')} · ${message.error}`));
+      const row = element('li', 'job-row');
+      row.append(entry, action(t('openMail'), 'open-mail', message.id));
+      list.append(row);
+    }
+    return list;
+  }, language);
+}
+
+export function renderMailMessage(message, language) {
+  $('#mail-message-title').textContent = message?.subject ?? '';
+  $('#mail-message-recipient').textContent = message?.recipient ?? '';
+  $('#mail-message-body').textContent = message?.message ?? '';
+  $('#mail-message-detail').textContent = message?.detail ?? '';
+  const buttons = $('#mail-message-actions');
+  buttons.replaceChildren();
+  if (message?.action?.path.startsWith('/studio/')) {
+    const link = element('a', 'button button-primary button-small', message.action.label);
+    link.href = message.action.path;
+    buttons.append(link);
+  } else if (message && ['verification', 'password_reset'].includes(message.kind)) {
+    buttons.append(element('p', 'job-meta', translate(language, 'mailTokenClosed')));
+  }
+  if (message?.voucherId) buttons.append(voucherDownload(message.voucherId, language));
+}
+
 export function renderPreview(job, selectedAspect, language, providerMode) {
   const t = (key) => translate(language, key, job?.providerMode ?? providerMode);
   const video = $('#preview-video');

@@ -194,6 +194,20 @@
               <div id="payment-orders"></div>
             </div>
           </section>
+          <section id="wallet-vouchers" class="panel list-panel wallet-section" aria-labelledby="vouchers-title" hidden>
+            <div class="panel-heading compact">
+              <div><h2 id="vouchers-title" data-i18n="vouchers">Vouchers internos</h2><p data-i18n="voucherLegal">Documentos internos sin validez tributaria.</p></div>
+            </div>
+            <div id="voucher-list"></div>
+            <button type="button" id="voucher-more" class="button button-secondary button-small finance-more" data-action="more-vouchers" data-i18n="olderVouchers" hidden>Ver anteriores</button>
+          </section>
+          <section id="wallet-mail" class="panel list-panel wallet-section" aria-labelledby="mail-title" hidden>
+            <div class="panel-heading compact finance-heading">
+              <div><h2 id="mail-title" data-i18n="demoMail">Correos de demostración</h2><p data-i18n="demoMailIntro">Bandeja privada de mensajes simulados para tu cuenta.</p></div>
+              <button type="button" class="button button-secondary button-small" data-action="refresh-mail" data-i18n="refreshMail">Actualizar</button>
+            </div>
+            <div id="mail-list"></div>
+          </section>
         </section>
 
         <section id="view-settings" aria-labelledby="settings-title" hidden>
@@ -294,6 +308,18 @@
       <a class="button button-primary" id="verification-link" data-i18n="verifyLocal" hidden>Confirmar correo de prueba</a>
       <button class="text-button" id="auth-verification-back" type="button" data-i18n="back">Volver</button>
     </section>
+  </dialog>
+
+  <dialog id="mail-dialog" aria-labelledby="mail-message-title">
+    <div class="dialog-heading">
+      <div><h2 id="mail-message-title"></h2><p id="mail-message-recipient"></p></div>
+      <form method="dialog"><button class="button button-secondary button-small" data-i18n="close">Cerrar</button></form>
+    </div>
+    <div class="mail-preview">
+      <p id="mail-message-body"></p>
+      <p id="mail-message-detail"></p>
+      <div class="job-actions" id="mail-message-actions"></div>
+    </div>
   </dialog>
 
   <dialog id="delete-dialog" aria-labelledby="delete-title">

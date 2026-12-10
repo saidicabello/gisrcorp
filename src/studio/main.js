@@ -2,7 +2,7 @@ import './style.css';
 import { localize, translate } from './i18n.js';
 import {
   $, apiBase, credits, jobPath, paintIcon, price,
-  renderAdmin, renderAdminTools, renderJobs, renderPayments, renderPreview, renderWallet,
+  renderAdmin, renderAdminTools, renderFinance, renderJobs, renderMailMessage, renderPayments, renderPreview, renderWallet,
 } from './view.js';
 
 const authDialog = $('#auth-dialog');
@@ -176,7 +176,7 @@ async function loadVideoConfig() {
   }
   state.configReady = true;
   updateLocale();
-  if (state.view === 'wallet') void loadPayments();
+  if (state.view === 'wallet') void loadWallet();
   if (state.view === 'admin') void loadAdmin();
   void quoteFor(videoSettings()).catch(() => {});
 }
@@ -195,6 +195,7 @@ function render() {
   renderPreview(selected, settings.aspect, state.language, providerMode());
   renderWallet(state.account?.wallet, signedIn, state.language, providerMode());
   renderPayments(state.packages, state.payments, signedIn && demoMode(), state.language);
+  renderFinance(state.voucherPage, state.mail, { signedIn, previewMail: signedIn && allowsDemoAuth(), language: state.language });
   renderAdmin(isAdmin() ? state.overview : null, isAdmin() && !state.adminError, state.language, providerMode());
   renderAdminTools(isAdmin() ? state.moderation : null, isAdmin() && demoMode() ? state.adminPackages : null, state.language);
   $('#demo-reconciliation').hidden = !state.configReady || !demoMode();
@@ -232,6 +233,7 @@ function updateLocale() {
 let pollTimer;
 let refreshPromise;
 let adminRequest;
+let walletVersion = 0;
 
 function setAccount(account) {
   if (state.account?.user.id !== account?.user.id) {
@@ -239,6 +241,8 @@ function setAccount(account) {
     state.jobs = undefined;
     state.payments = undefined;
     state.packages = undefined;
+    state.voucherPage = undefined;
+    state.mail = undefined;
     state.overview = undefined;
     state.moderation = undefined;
     state.adminPackages = undefined;
@@ -249,6 +253,8 @@ function setAccount(account) {
     refreshPromise = null;
     adminRequest = null;
     $('#session-menu').open = false;
+    $('#mail-dialog').close();
+    renderMailMessage(null, state.language);
     notice('#privacy-reference');
   }
   state.account = account;
@@ -311,7 +317,51 @@ async function refreshAfterChange() {
   if (state.scope === scope) await refresh();
 }
 
-async function loadPayments() {
+async function loadWallet() {
+  if (!state.account || !state.configReady) return;
+  const scope = state.scope;
+  const version = ++walletVersion;
+  const requests = [api('/vouchers')];
+  if (demoMode()) requests.push(api('/packages'), api('/payments'));
+  if (allowsDemoAuth()) requests.push(api('/mail/demo'));
+  const [vouchers, packages, payments, mail] = await Promise.allSettled(requests);
+  if (scope !== state.scope || version !== walletVersion) return;
+  if (vouchers.status === 'fulfilled') state.voucherPage = vouchers.value;
+  if (packages?.status === 'fulfilled') state.packages = packages.value.packages;
+  if (payments?.status === 'fulfilled') state.payments = payments.value.payments;
+  if (mail?.status === 'fulfilled') state.mail = mail.value.mail;
+  const error = [vouchers, packages, payments, mail].find(result => result?.status === 'rejected');
+  if (error) showError(error.reason);
+  render();
+}
+
+async function loadOlderVouchers() {
+  const page = state.voucherPage;
+  if (!page?.next) return;
+  const older = await api(`/vouchers?before=${encodeURIComponent(page.next)}`);
+  if (state.voucherPage !== page) return;
+  state.voucherPage = { vouchers: [...page.vouchers, ...older.vouchers], next: older.next };
+  render();
+}
+
+async function refreshMail() {
+  const scope = state.scope;
+  const { mail } = await api('/mail/demo');
+  if (scope !== state.scope) return;
+  state.mail = mail;
+  render();
+}
+
+async function openMail(id) {
+  const scope = state.scope;
+  const message = await api(`/mail/demo/${encodeURIComponent(id)}`);
+  if (state.scope !== scope || state.view !== 'wallet') return;
+  renderMailMessage(message, state.language);
+  const dialog = $('#mail-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+async function loadDemoPayments() {
   if (!state.account || !state.configReady || !demoMode()) return;
   const scope = state.scope;
   try {
@@ -366,7 +416,7 @@ function routeTo(view, focus = true) {
   if (changed && view !== 'studio') $('#preview-video').pause();
   render();
   if (focus && changed) $(`#${view}-title`).focus({ preventScroll: false });
-  if (view === 'wallet') void loadPayments();
+  if (view === 'wallet') void loadWallet();
   if (view === 'admin') void loadAdmin();
 }
 
@@ -556,7 +606,7 @@ async function acceptSession(data, message) {
   await refresh();
   if (activeHash() === 'admin' && isAdmin()) routeTo('admin');
   if (activeHash() === 'settings') routeTo('settings');
-  if (state.view === 'wallet') void loadPayments();
+  if (state.view === 'wallet') void loadWallet();
 }
 
 async function verifyEmail(token) {
@@ -684,11 +734,17 @@ async function handleAction(event) {
     } else if (action === 'order') {
       await requestOnce('/payments', `package:${id}`, { packageId: id });
       announce('paymentCreated');
-      await loadPayments();
+      await loadDemoPayments();
     } else if (action === 'approve') {
       await api(`/payments/${encodeURIComponent(id)}/simulate`, { method: 'POST', body: {} });
       announce('paymentApproved');
-      await Promise.all([refreshAfterChange(), loadPayments()]);
+      await Promise.all([refreshAfterChange(), loadWallet()]);
+    } else if (action === 'more-vouchers') {
+      await loadOlderVouchers();
+    } else if (action === 'refresh-mail') {
+      await refreshMail();
+    } else if (action === 'open-mail') {
+      await openMail(id);
     }
   } catch (error) {
     showError(error);
@@ -825,6 +881,10 @@ function bindEvents() {
   });
   authForm.addEventListener('submit', submitAuth);
   $('#logout').addEventListener('click', logOut);
+  $('#mail-dialog').addEventListener('close', () => renderMailMessage(null, state.language));
+  $('#mail-message-actions').addEventListener('click', (event) => {
+    if (event.target.closest('a')?.getAttribute('href').startsWith('/studio/')) $('#mail-dialog').close();
+  });
   $('#nav-settings').addEventListener('click', () => { $('#session-menu').open = false; });
   $('#revoke-sessions').addEventListener('click', revokeSessions);
   $('#privacy-form').addEventListener('submit', submitPrivacy);
@@ -881,7 +941,7 @@ async function start() {
     void restoreSession().then(() => {
       if (activeHash() === 'admin' && isAdmin()) routeTo('admin', false);
       if (activeHash() === 'settings' && state.account) routeTo('settings', false);
-      if (state.view === 'wallet') void loadPayments();
+      if (state.view === 'wallet') void loadWallet();
     });
     if (reset && allowsDemoAuth()) {
       state.resetToken = reset;

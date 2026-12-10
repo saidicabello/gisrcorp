@@ -591,6 +591,13 @@ progress { width: min(90%, 10rem); height: .4rem; margin-top: .57rem; accent-col
 .package-card :is(h3, strong) { font-size: 1rem; }
 .package-card .button { margin-top: .35rem; }
 .wallet-section { margin-top: 1rem; }
+.finance-heading { flex-wrap: wrap; }
+.finance-more { margin-top: .8rem; }
+#mail-dialog { width: min(34rem, calc(100% - 2rem)); }
+.mail-preview { display: grid; gap: .85rem; border-top: 2px solid var(--accent); padding-top: 1rem; }
+.mail-preview p { line-height: 1.5; }
+#mail-message-detail { color: var(--muted); }
+#mail-message-recipient { overflow-wrap: anywhere; }
 
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
 .settings-panel { align-self: start; }

@@ -59,3 +59,16 @@ Pasaron las 44 pruebas de Node.js y las 10 de Chromium. Se verificaron las corre
 Para repetir la prueba HTTP con PostgreSQL, apunta `GISRCORP_TEST_HTTP_DATABASE_URL` a una base vacía de prueba y ejecuta el caso que empieza por `HTTP demo verifies accounts` en `tests/app.test.mjs`. Las pruebas de concurrencia y el procedimiento de recuperación están en la guía de PostgreSQL. [Guía PostgreSQL](POSTGRESQL.md)
 
 Quedan por comprobar Railway Trial, PostgreSQL y Bucket gestionados, y la instalación e inferencia en una A40. La consulta al inventario de Hugging Face recibió un 403 del proxy local. Se mantuvo el entorno aislado y se usaron únicamente datos sintéticos.
+
+## Fase financiera 1
+
+| Verificación local | Resultado |
+| --- | --- |
+| Node.js | 39 pruebas focalizadas aprobadas sobre finanzas, acceso, trabajos, pagos y copias. Se verificó una acreditación, un voucher y una notificación ante aprobaciones repetidas, además del rechazo de descargas ajenas. |
+| PostgreSQL 17 | Pasaron las cinco pruebas del archivo financiero. Se verificaron los flujos HTTP con PostgreSQL y la reanudación de un envío con dos conexiones independientes. El caso de recuperación de un historial anterior usó SQLite. |
+| Chromium | Pasaron siete pruebas de estudio, acceso y finanzas. En un ancho móvil de 390 px se abrió el correo de recarga y se descargó el adjunto PDF desde la cuenta. |
+| Recuperación y PDF | SQLite restauró el voucher con los mismos bytes y sin los enlaces de recuperación de la copia anterior. Se comprobó un PDF A4 de una página con el logotipo y el aviso de documento interno. |
+| Correo | Se verificaron cinco plantillas, la coincidencia byte a byte del adjunto, el reintento persistente, la deduplicación, el bloqueo de un destinatario que perdió la verificación y el contrato de Resend con respuestas simuladas. |
+| Vista privada | En el puerto 3000 se comprobó el inicio de sesión con cookie segura, el acceso al voucher y los cinco correos de ejemplo. La API devolvió 401 al consultar el historial y la bandeja sin sesión. |
+
+Las verificaciones se ejecutaron con datos sintéticos. Queda pendiente comprobar Resend con credenciales y remitente autorizados y establecer la confirmación de entrega en el buzón del cliente.

@@ -31,13 +31,14 @@ Usa una base dedicada con PostgreSQL 17 o una versión comprobada en tu entorno.
    GRANT SELECT ON ALL TABLES IN SCHEMA gisrcorp TO gisrcorp_app;
    GRANT USAGE ON ALL SEQUENCES IN SCHEMA gisrcorp TO gisrcorp_app;
    GRANT INSERT, UPDATE ON gisrcorp.users, gisrcorp.wallets, gisrcorp.generation_jobs,
-     gisrcorp.generation_attempts, gisrcorp.job_reports, gisrcorp.payment_orders TO gisrcorp_app;
+     gisrcorp.generation_attempts, gisrcorp.job_reports, gisrcorp.payment_orders,
+     gisrcorp.transactional_mail TO gisrcorp_app;
    GRANT INSERT, UPDATE, DELETE ON gisrcorp.auth_tokens, gisrcorp.user_sessions,
      gisrcorp.auth_rate_windows TO gisrcorp_app;
    GRANT INSERT ON gisrcorp.policy_acceptances, gisrcorp.privacy_requests, gisrcorp.security_audit,
      gisrcorp.credit_ledger, gisrcorp.job_moderation_decisions, gisrcorp.job_moderation_actions,
      gisrcorp.payment_package_prices, gisrcorp.payment_transactions,
-     gisrcorp.payment_webhook_events TO gisrcorp_app;
+     gisrcorp.payment_webhook_events, gisrcorp.payment_vouchers TO gisrcorp_app;
    ```
 
 4. Arranca la API y el worker con la conexión del rol de aplicación en `DATABASE_URL` y `DATABASE_APPLY_MIGRATIONS=false`. Este modo comprueba la versión y las huellas de migraciones al iniciar. Si hay migraciones pendientes, ejecuta primero el paso 2 con el rol migrador y revisa los permisos de cualquier tabla nueva.
@@ -62,8 +63,15 @@ Prueba primero la recuperación en una base vacía y aislada con una versión de
 Antes de conectar la API a la copia restaurada:
 
 - Aplica las concesiones del rol de aplicación a la base restaurada. Confirma que coincide la huella en `gisrcorp.schema_migrations`.
-- En la copia, revoca sesiones y enlaces de autenticación anteriores según el procedimiento de recuperación del incidente. Con el rol propietario, `TRUNCATE gisrcorp.user_sessions, gisrcorp.auth_tokens` invalida las sesiones y los enlaces en esa copia. Si corresponde, restaura el correo operativo mediante su propio procedimiento y genera enlaces nuevos.
+- En la copia, revoca sesiones y enlaces de autenticación anteriores según el procedimiento de recuperación del incidente. Con el rol propietario, `TRUNCATE gisrcorp.user_sessions, gisrcorp.auth_tokens` invalida las sesiones y los enlaces en esa copia. Tras aplicar las migraciones, retira los enlaces cifrados del correo restaurado y genera enlaces nuevos cuando corresponda.
+
+  ```sql
+  UPDATE gisrcorp.transactional_mail SET token_box = NULL, lease_id = NULL, lease_until = NULL,
+    status = CASE WHEN status IN ('queued', 'sending') THEN 'expired' ELSE status END
+    WHERE token_box IS NOT NULL;
+  ```
 - Compara recuentos, sumas de saldos, créditos reservados y estados de generación con la copia de origen. Verifica resultados privados con cuentas de prueba distintas y confirma que la cola recupera intentos interrumpidos.
+- Comprueba la descarga de un voucher restaurado. Sus bytes y el registro de correo forman parte de la copia privada de PostgreSQL. Las claves de cifrado de enlaces se gestionan por separado.
 - Guarda el respaldo anterior, los secretos y el punto de recuperación hasta validar la aplicación. Cambia las conexiones de producción después de esa validación y de la autorización de operación.
 
 ## Pruebas de integración

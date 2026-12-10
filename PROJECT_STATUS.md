@@ -6,6 +6,13 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Fase financiera 1
+
+- La confirmación de una recarga emite un voucher PDF interno con el logotipo original. El documento se guarda en la base privada, queda vinculado a una única transacción y se descarga desde **Créditos → Vouchers internos**. Incluye un aviso de que carece de validez tributaria.
+- La cola registra verificación, recuperación, recarga, devolución de créditos y generación terminada. El correo de recarga adjunta los mismos bytes del voucher. La demo permite revisar la bandeja de la cuenta, con estados, intentos y último error.
+- Los correos de cuenta, salvo la previsualización local de verificación, requieren un destinatario verificado. El adaptador para Resend se probó con respuestas simuladas. La aceptación y la entrega real quedan pendientes de una integración autorizada.
+- Se comprobaron SQLite y PostgreSQL 17 locales, la restauración del PDF y los controles de acceso. Pasaron las pruebas focalizadas de la API y el navegador. La vista previa usa datos sintéticos y el proveedor simulado. [Guía de la demo](DEPLOYMENT_GUIDE.md#probar-vouchers-y-correos-simulados) · [Informe de pruebas](TEST_REPORT.md#fase-financiera-1)
+
 ## Infraestructura preparada el 10 de diciembre de 2026
 
 | Componente | Implementación y verificación | Pendiente en infraestructura real |
@@ -44,7 +51,7 @@ El commit `5895f5f` incorpora el estudio, la API y el simulador, y `df0caf8` doc
 | --- | --- |
 | Inventario original, licencia comercial y workflow de video real | Metadatos del repositorio de Hugging Face y revisión de procedencia y licencias. La instalación de RunPod será limpia. |
 | Rendimiento y costos por segundo en A40 | Recarga y tope de gasto autorizados. Confirmar oferta, registrar calidad, arranque, inferencia, tiempos y factura. |
-| Correo y pagos externos de sandbox | Accesos de prueba y confirmación de la pasarela para el producto. |
+| Entrega real de correo y pagos externos de sandbox | Autorización para conectar un remitente de Resend y confirmación de la pasarela de prueba. |
 | Moderación comercial, retención y protección de datos | Definición de políticas, pruebas de casos dudosos, validación de resultados, revisión humana, denuncias y apelaciones. |
 | Operación de Railway, PostgreSQL y Bucket | Confirmación del Trial y de la API S3, pruebas de carga, copias y restauración conjunta en staging. |
 | Puesta en marcha comercial | Entidad peruana, revisión legal y tributaria, términos y privacidad, autorización de publicación, cobros y cambios de infraestructura. |
