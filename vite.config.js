@@ -1,16 +1,35 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 
 const bundledLicenses = {
   'inter.txt': '@fontsource-variable/inter/LICENSE',
   'space-grotesk.txt': '@fontsource-variable/space-grotesk/LICENSE',
   'font-awesome.txt': '@fortawesome/fontawesome-free/LICENSE.txt'
 };
+const visualManifestFile = normalizePath(fileURLToPath(new URL('./VISUAL_ASSETS.json', import.meta.url)));
 
 export default defineConfig({
   publicDir: false,
   plugins: [{
+    name: 'gisrcorp-visual-positions',
+    enforce: 'pre',
+    transform(source, id) {
+      if (id !== visualManifestFile) return;
+      const { galerias, geometria, explorar } = JSON.parse(source);
+      return {
+        code: JSON.stringify({
+          galerias: galerias.map(({ categoria, pista, repeticiones, posiciones }) => ({
+            categoria, pista, repeticiones,
+            posiciones: posiciones.map(({ marcador, proporcionOriginal }) => ({ marcador, proporcionOriginal }))
+          })),
+          geometria: { horizontal: { proporcionTarjeta: geometria.horizontal.proporcionTarjeta } },
+          explorar: { ordenDeclarado: explorar.ordenDeclarado }
+        }),
+        map: null
+      };
+    }
+  }, {
     name: 'gisrcorp-asset-licenses',
     apply: 'build',
     generateBundle() {

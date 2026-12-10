@@ -1,43 +1,31 @@
-import '@fortawesome/fontawesome-free/css/all.min.css'
+import '@fortawesome/fontawesome-free/css/fontawesome.min.css'
+import '@fortawesome/fontawesome-free/css/solid.min.css'
+import '@fortawesome/fontawesome-free/css/brands.min.css'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/space-grotesk'
 import './style.css'
 import { hasVerifiedNSFW } from './features/age/ageVerification.js'
-import { showAgeGateModal } from './features/age/AgeGateModal.js'
 import { initCarousels } from './features/verticalCarousels.js'
 import { transitionToNSFW, isInNSFWMode, triggerGoldHorizontalEffect } from './features/nsfwTransition.js'
 import { CATEGORY_STEP_LIMITS, calculateResolution, getPixelLimit, validateResolution } from './features/generatorResolution.js'
-import { verticalImages, horizontalImages } from './data/images.js'
+import { exploreImages } from './data/images.js'
+import { allowsDecorativeMotion, initGraphicsSettings } from './features/graphics.js'
 
 const IMAGE_DEMO_NOTICE = 'La generación todavía requiere conectar un proveedor.';
 
 
 
-// === VERTICAL CAROUSELS ===
-
-
-// === HORIZONTAL STRIP ===
-
-
-
-
-// === AGE VERIFICATION ===
-
-
-
-
-// === GLOBALS ===
-window.showNSFWContent = () => {
+window.showNSFWContent = async () => {
   if (isInNSFWMode() && hasVerifiedNSFW()) {
-    // Second click on the gold button: fade horizontal images + gold overlay on strip (both 1s simultaneous)
     triggerGoldHorizontalEffect();
-  } else {
-    showAgeGateModal(() => {
-      if (isInNSFWMode()) triggerGoldHorizontalEffect();
-      else transitionToNSFW();
-    });
+    return;
   }
-}
+  const { showAgeGateModal } = await import('./features/age/AgeGateModal.js');
+  showAgeGateModal(() => {
+    if (isInNSFWMode()) triggerGoldHorizontalEffect();
+    else transitionToNSFW();
+  });
+};
 
 // === NAVIGATION & UI ===
 
@@ -47,10 +35,9 @@ function scrollToGenerator() {
   const wasHidden = generatorSection.classList.contains('hidden');
   generatorSection.classList.remove('hidden');
   if (wasHidden) {
-    spawnGeneratorParticles();
     initModelCategories(generatorSection);
   }
-  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  const behavior = allowsDecorativeMotion() ? 'smooth' : 'instant';
   generatorSection.scrollIntoView({ block: 'start', behavior });
   generatorSection.focus({ preventScroll: true });
 }
@@ -78,8 +65,6 @@ function popOutGenerator() {
   floatingGenerator.className = 'floating-generator fixed z-[9999] glass rounded-3xl p-4 sm:p-8 w-[1100px] text-white shadow-2xl';
   floatingGenerator.setAttribute('role', 'dialog');
   floatingGenerator.setAttribute('aria-label', 'Generador flotante de imágenes');
-  floatingGenerator.style.backdropFilter = 'blur(28px)';
-  floatingGenerator.style.background = 'rgba(15, 15, 18, 0.72)';
   floatingGenerator.style.border = '1px solid rgba(255,255,255,0.12)';
 
   floatingGenerator.innerHTML = `
@@ -274,7 +259,6 @@ function toggleMinimizeFloating() {
     if (header) {
       header.style.cursor = 'move';
       // Ocultamos el contenido extra del header y mostramos solo lo esencial
-      const originalContent = header.innerHTML;
       header.innerHTML = `
         <div class="minimized-bar w-full">
           <div class="title">
@@ -301,30 +285,55 @@ function toggleMinimizeFloating() {
   }
 }
 
-function setupFloatingResize(el) {
-  const handle = el.querySelector('#float-resize-handle');
+function followPointer(event, paint, finish = () => {}) {
+  const handle = event.currentTarget;
+  const pointer = event.pointerId;
+  const { clientX: startX, clientY: startY } = event;
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  let frame = 0;
+  let x = 0;
+  let y = 0;
+
+  event.preventDefault();
+  handle.setPointerCapture(pointer);
+  handle.addEventListener('pointermove', move => {
+    if (move.pointerId !== pointer) return;
+    x = move.clientX - startX;
+    y = move.clientY - startY;
+    if (!frame) frame = requestAnimationFrame(() => {
+      frame = 0;
+      paint(x, y);
+    });
+  }, options);
+  function stop(end) {
+    if (end.pointerId !== pointer) return;
+    listeners.abort();
+    cancelAnimationFrame(frame);
+    paint(x, y);
+    finish();
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    handle.addEventListener(type, stop, options);
+  }
+}
+
+function setupFloatingResize(element) {
+  const handle = element.querySelector('#float-resize-handle');
   if (!handle) return;
-
-  let startX, startY, startW, startH;
-
-  handle.onmousedown = (e) => {
-    e.preventDefault();
-    startX = e.clientX;
-    startY = e.clientY;
-    startW = el.offsetWidth;
-    startH = el.offsetHeight;
-
-    document.onmousemove = (ev) => {
-      const newW = Math.max(620, Math.min(1400, startW + (ev.clientX - startX)));
-      const newH = Math.max(420, Math.min(900, startH + (ev.clientY - startY)));
-      el.style.width = newW + 'px';
-      el.style.height = newH + 'px';
-    };
-
-    document.onmouseup = () => {
-      document.onmousemove = null;
-      document.onmouseup = null;
-    };
+  handle.onpointerdown = event => {
+    if (event.button !== 0) return;
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const maxWidth = Math.min(1400, window.innerWidth - Math.max(0, left));
+    const maxHeight = Math.min(900, window.innerHeight - Math.max(0, top));
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+    element.style.transform = 'none';
+    element.classList.add('is-resizing');
+    followPointer(event, (x, y) => {
+      element.style.width = `${Math.min(maxWidth, Math.max(620, width + x))}px`;
+      element.style.height = `${Math.min(maxHeight, Math.max(420, height + y))}px`;
+    }, () => element.classList.remove('is-resizing'));
   };
 }
 
@@ -492,34 +501,26 @@ function initModelCategories(container) {
 }
 
 function makeDraggable(element, handle) {
-  let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
-
-  handle.onmousedown = dragMouseDown;
-
-  function dragMouseDown(e) {
-    if (e.button !== 0 || e.target.closest('button')) return;
-    e.preventDefault();
-    pos3 = e.clientX;
-    pos4 = e.clientY;
-    document.onmouseup = closeDragElement;
-    document.onmousemove = elementDrag;
-  }
-
-  function elementDrag(e) {
-    e.preventDefault();
-    pos1 = pos3 - e.clientX;
-    pos2 = pos4 - e.clientY;
-    pos3 = e.clientX;
-    pos4 = e.clientY;
-    element.style.top = (element.offsetTop - pos2) + "px";
-    element.style.left = (element.offsetLeft - pos1) + "px";
-    element.style.right = 'auto';
-  }
-
-  function closeDragElement() {
-    document.onmouseup = null;
-    document.onmousemove = null;
-  }
+  handle.onpointerdown = event => {
+    if (event.button !== 0 || event.target.closest('button')) return;
+    const rect = element.getBoundingClientRect();
+    let left = rect.left;
+    let top = rect.top;
+    const maxLeft = Math.max(0, window.innerWidth - rect.width);
+    const maxTop = Math.max(0, window.innerHeight - rect.height);
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+    element.style.transform = 'none';
+    followPointer(event, (x, y) => {
+      left = Math.max(0, Math.min(maxLeft, rect.left + x));
+      top = Math.max(0, Math.min(maxTop, rect.top + y));
+      element.style.transform = `translate(${left - rect.left}px, ${top - rect.top}px)`;
+    }, () => {
+      element.style.left = `${left}px`;
+      element.style.top = `${top}px`;
+      element.style.transform = 'none';
+    });
+  };
 }
 
 function createMinimizedButton() {
@@ -559,15 +560,13 @@ function openProfileModal() {
 // === INIT ===
 function init() {
   initCarousels()
+  initGraphicsSettings()
 
   const backBtn = document.getElementById('back-btn')
   if (backBtn) backBtn.classList.add('hidden')
 
   // Wire the free models promo box + modal interactions (reliable, no inline onclick)
   setupFreeModelsModal()
-
-  // Magia global: burbujas + figuras flotantes en todo el sitio (para revivir el fondo oscuro)
-  initGlobalMagicParticles()
 
   // Sección de encuestas interactiva (debajo del promo)
   setupEncuestas()
@@ -737,102 +736,26 @@ function initAdvancedGeneratorControls(container) {
 }
 
 // === Free Models Modal (floating WOW view) ===
+let modelsEntrance;
+document.addEventListener('gisr:graphicschange', () => {
+  if (!allowsDecorativeMotion()) modelsEntrance?.cancel();
+});
+
 function showFreeModelsModal() {
   const modal = document.getElementById('free-models-modal');
   if (!modal) return;
-  const content = modal.querySelector('.premium-modal-content');
-  const bubblesLayer = modal.querySelector('.modal-magic-bubbles');
   modal.classList.remove('hidden');
-
-  // Little entrance pop + shine for extra magic
-  if (content) {
-    content.style.transition = 'none';
-    content.style.transform = 'scale(0.96)';
-    content.style.opacity = '0';
-    // force reflow
-    void content.offsetHeight;
-    content.style.transition = 'transform 220ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms ease';
-    content.style.transform = 'scale(1)';
-    content.style.opacity = '1';
-  }
-
-  // Spawn a bunch of rising magic bubbles (the "burbujas" the user asked for)
-  if (bubblesLayer) {
-    spawnMagicBubbles(bubblesLayer, 18);
+  if (allowsDecorativeMotion()) {
+    modelsEntrance = modal.querySelector('.premium-modal-content')?.animate(
+      [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'scale(1)' }],
+      { duration: 180, easing: 'ease-out' }
+    );
   }
 }
 
 function hideFreeModelsModal() {
-  const modal = document.getElementById('free-models-modal');
-  if (!modal) return;
-  const content = modal.querySelector('.premium-modal-content');
-
-  // Clear any leftover bubbles quickly
-  const bubblesLayer = modal.querySelector('.modal-magic-bubbles');
-  if (bubblesLayer) bubblesLayer.innerHTML = '';
-
-  if (content) {
-    content.style.transition = 'transform 160ms ease, opacity 140ms ease';
-    content.style.transform = 'scale(0.97)';
-    content.style.opacity = '0';
-    setTimeout(() => {
-      modal.classList.add('hidden');
-      // reset for next open
-      content.style.transform = '';
-      content.style.opacity = '';
-      content.style.transition = '';
-    }, 140);
-  } else {
-    modal.classList.add('hidden');
-  }
-}
-
-// === Super magic bubbles (rising, floating, color shifting, disappearing) ===
-function spawnMagicBubbles(container, count = 14) {
-  container.innerHTML = ''; // clean previous
-
-  for (let i = 0; i < count; i++) {
-    const b = document.createElement('span');
-    b.className = 'magic-bubble';
-
-    const size = 3 + Math.random() * 8; // 3px - 11px
-    const left = Math.random() * 96;
-    const duration = 2.8 + Math.random() * 5.2; // 2.8s - 8s
-    const delay = Math.random() * -3.5;
-
-    // Random slight color variation: emerald, gold, soft white, teal
-    const colors = [
-      'rgba(52,211,153,0.75)',
-      'rgba(250,204,21,0.65)',
-      'rgba(163,172,172,0.55)',
-      'rgba(103,232,249,0.6)'
-    ];
-    const color = colors[Math.floor(Math.random() * colors.length)];
-
-    b.style.cssText = `
-      left: ${left}%;
-      width: ${size}px;
-      height: ${size}px;
-      animation-duration: ${duration}s;
-      animation-delay: ${delay}s;
-      background: ${color};
-      box-shadow: 0 0 ${size * 0.8}px ${color};
-      opacity: ${0.35 + Math.random() * 0.45};
-    `;
-
-    // Small horizontal drift for more natural movement
-    if (Math.random() > 0.5) {
-      b.style.setProperty('--drift', (Math.random() * 18 - 9) + 'px');
-    }
-
-    container.appendChild(b);
-
-    // Auto remove after its animation finishes (plus a buffer)
-    const totalLife = (duration + Math.abs(delay)) * 1000 + 400;
-    setTimeout(() => {
-      if (b.parentNode) b.parentNode.removeChild(b);
-    }, totalLife);
-  }
+  modelsEntrance?.cancel();
+  document.getElementById('free-models-modal')?.classList.add('hidden');
 }
 
 function useFreeModel(modelName) {
@@ -891,33 +814,6 @@ function setupFreeModelsModal() {
       if (name) useFreeModel(name);
     });
 
-    // Fun click ripple for extra movement/sazón
-    btn.addEventListener('click', (e) => {
-      const rect = btn.getBoundingClientRect();
-      const ripple = document.createElement('span');
-      ripple.className = 'ripple';
-      const size = Math.max(rect.width, rect.height) * 1.1;
-      ripple.style.width = ripple.style.height = `${size}px`;
-      ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
-      ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
-      btn.appendChild(ripple);
-      setTimeout(() => ripple.remove(), 600);
-    });
-  });
-
-  // Extra interactive movement: subtle 3D tilt on the premium cards when you move the mouse (pure fun)
-  modal.querySelectorAll('.premium-card').forEach(card => {
-    card.addEventListener('mousemove', (e) => {
-      const rect = card.getBoundingClientRect();
-      const x = ((e.clientX - rect.left) / rect.width - 0.5) * 6;   // -3 to +3 deg
-      const y = ((e.clientY - rect.top) / rect.height - 0.5) * -6;
-      card.style.transform = `perspective(600px) rotateX(${y}deg) rotateY(${x}deg)`;
-    });
-    card.addEventListener('mouseleave', () => {
-      card.style.transition = 'transform 420ms cubic-bezier(0.23,1,0.32,1)';
-      card.style.transform = '';
-      setTimeout(() => card.style.transition = '', 420);
-    });
   });
 }
 
@@ -941,7 +837,7 @@ window.useFreeModel = useFreeModel;
 // Activated from top nav magnifying glass
 // ========================================================
 
-const SEARCH_IMAGES = [...Object.values(verticalImages).flat(), ...horizontalImages.sfw];
+let searchOrder = [];
 
 let searchCurrentIndex = 0;
 let searchObserver = null;
@@ -958,12 +854,11 @@ function openExploreView() {
 
   // Show explore view (clean notebook-like page)
   exploreView.classList.remove('hidden');
+  exploreView.scrollTop = 0;
 
   // Reset and render initial batch if empty
   if (grid.children.length === 0) {
-    searchCurrentIndex = 0;
     loadInitialSearchImages();
-    setupSearchInfiniteScroll();
   }
 
   // Focus search input
@@ -1000,6 +895,8 @@ function closeExploreView() {
   // Optional: clear search input
   const input = document.getElementById('explore-search-input');
   if (input) input.value = '';
+  searchObserver?.disconnect();
+  document.getElementById('explore-grid')?.replaceChildren();
 
   // Restore clean URL (remove the #explore "page")
   if (window.location.hash === '#explore') {
@@ -1045,161 +942,83 @@ function setActiveNav(section) {
 
 function clearExploreSearch() {
   const input = document.getElementById('explore-search-input');
-  if (input) {
-    input.value = '';
-    // Re-render full feed
-    const grid = document.getElementById('explore-grid');
-    if (grid) {
-      grid.innerHTML = '';
-      searchCurrentIndex = 0;
-      loadInitialSearchImages();
-    }
-  }
+  if (input) input.value = '';
+  loadInitialSearchImages();
 }
 
 function loadInitialSearchImages() {
   const grid = document.getElementById('explore-grid');
   if (!grid) return;
-
-  grid.innerHTML = '';
-  searchCurrentIndex = 0;
-
-  // Load first 16 images (shuffled for fun)
-  const shuffled = [...SEARCH_IMAGES].sort(() => Math.random() - 0.5);
-  const initial = shuffled.slice(0, 16);
-
-  initial.forEach(src => {
-    const card = createSearchImageCard(src);
-    grid.appendChild(card);
-  });
-
-  searchCurrentIndex = 16;
+  searchOrder = [...exploreImages];
+  for (let end = searchOrder.length - 1; end > 0; end -= 1) {
+    const picked = Math.floor(Math.random() * (end + 1));
+    [searchOrder[end], searchOrder[picked]] = [searchOrder[picked], searchOrder[end]];
+  }
+  const first = searchOrder.slice(0, 16);
+  grid.replaceChildren(...first.map(createSearchImageCard));
+  searchCurrentIndex = first.length;
+  setupSearchInfiniteScroll(grid);
 }
 
-function createSearchImageCard([label, hue]) {
+function createSearchImageCard([label, hue, slot, aspectRatio]) {
   const wrapper = document.createElement('div');
   wrapper.className = 'search-image-card gallery-preview group';
+  wrapper.dataset.visualSlot = slot;
   wrapper.style.setProperty('--preview-hue', hue);
-  wrapper.style.aspectRatio = hue % 2 ? '3 / 4' : '4 / 3';
+  wrapper.style.aspectRatio = aspectRatio;
+  wrapper.setAttribute('role', 'img');
+  wrapper.setAttribute('aria-label', label);
 
-  wrapper.innerHTML = `
-    <div class="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition flex items-end p-3">
-      <div class="text-white text-xs opacity-0 group-hover:opacity-90 transition">
-        <span class="font-medium">${label}</span>
-      </div>
-    </div>
-  `;
-
-  // Optional: click to "like" or future lightbox
-  wrapper.addEventListener('click', () => {
-    // For now just a subtle feedback
-    wrapper.style.transform = 'scale(0.97)';
-    setTimeout(() => {
-      if (wrapper) wrapper.style.transform = '';
-    }, 150);
-  });
-
+  const caption = document.createElement('span');
+  caption.className = 'absolute inset-x-0 bottom-0 bg-black/50 p-3 text-xs font-medium opacity-0 group-hover:opacity-100';
+  caption.textContent = label;
+  wrapper.append(caption);
   return wrapper;
 }
 
-function loadMoreSearchImages() {
-  const grid = document.getElementById('explore-grid');
-  const loading = document.getElementById('explore-loading');
-  if (!grid) return;
-
-  if (loading) loading.classList.remove('hidden');
-
-  // Simulate network
-  setTimeout(() => {
-    const query = document.getElementById('explore-search-input')?.value.trim();
-    if (query) {
-      loading?.classList.add('hidden');
-      return;
-    }
-    const more = [];
-    for (let i = 0; i < 10; i++) {
-      const idx = (searchCurrentIndex + i) % SEARCH_IMAGES.length;
-      more.push(SEARCH_IMAGES[idx]);
-    }
-
-    more.forEach(src => {
-      const card = createSearchImageCard(src);
-      grid.appendChild(card);
-    });
-
-    searchCurrentIndex += more.length;
-
-    if (loading) loading.classList.add('hidden');
-  }, 420);
-}
-
-function setupSearchInfiniteScroll() {
-  const grid = document.getElementById('explore-grid');
-  if (!grid) return;
-
-  // Remove previous observer if any
-  if (searchObserver) searchObserver.disconnect();
-
-  // Create sentinel at bottom of grid
+function setupSearchInfiniteScroll(grid) {
+  searchObserver?.disconnect();
   let sentinel = document.getElementById('explore-sentinel');
   if (!sentinel) {
     sentinel = document.createElement('div');
     sentinel.id = 'explore-sentinel';
     sentinel.style.height = '10px';
-    grid.parentNode.appendChild(sentinel);
+    grid.after(sentinel);
   }
-
-  searchObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        loadMoreSearchImages();
-      }
-    });
-  }, {
-    root: null,
-    rootMargin: '200px',
-    threshold: 0.1
-  });
-
+  function loadRemaining() {
+    const next = searchOrder.slice(searchCurrentIndex, searchCurrentIndex + 10);
+    grid.append(...next.map(createSearchImageCard));
+    searchCurrentIndex += next.length;
+    if (searchCurrentIndex >= searchOrder.length) searchObserver?.disconnect();
+  }
+  if (!('IntersectionObserver' in window)) {
+    loadRemaining();
+    return;
+  }
+  searchObserver = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) loadRemaining();
+  }, { root: document.getElementById('explore-view'), rootMargin: '200px' });
   searchObserver.observe(sentinel);
 }
 
 function filterSearchImages(query) {
   const grid = document.getElementById('explore-grid');
   if (!grid) return;
-
-  const q = query.toLowerCase().trim();
-
-  if (!q) {
-    // Reset to full initial
-    grid.innerHTML = '';
-    searchCurrentIndex = 0;
+  const term = query.toLowerCase().trim();
+  if (!term) {
     loadInitialSearchImages();
-    setupSearchInfiniteScroll();
     return;
   }
-
   searchObserver?.disconnect();
-
-  // Filter from base list
-  const filtered = SEARCH_IMAGES.filter(([label]) =>
-    label.toLowerCase().includes(q)
-  );
-
-  grid.innerHTML = '';
-
-  if (filtered.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'col-span-full text-center py-12 text-white/50';
-    empty.textContent = 'No se encontraron imágenes para "' + query + '"';
-    grid.appendChild(empty);
+  const filtered = exploreImages.filter(([label]) => label.toLowerCase().includes(term));
+  if (filtered.length) {
+    grid.replaceChildren(...filtered.map(createSearchImageCard));
     return;
   }
-
-  filtered.forEach(src => {
-    const card = createSearchImageCard(src);
-    grid.appendChild(card);
-  });
+  const empty = document.createElement('div');
+  empty.className = 'col-span-full text-center py-12 text-white/50';
+  empty.textContent = `No se encontraron imágenes para "${query}"`;
+  grid.replaceChildren(empty);
 }
 
 // Make functions available if needed
@@ -1294,153 +1113,6 @@ function setupEncuestas() {
 // 🌿 PARTÍCULAS GLOBALES - Burbujas y figuras para toda la interfaz
 // (para que el fondo oscuro no se vea muerto)
 // ========================================================
-
-function spawnAmbientParticles(container, count = 22, variant = 'mixed') {
-  if (!container) return;
-  container.innerHTML = '';
-
-  for (let i = 0; i < count; i++) {
-    const isLarge = Math.random() > 0.72;
-    const isFigure = variant === 'mixed' ? Math.random() > 0.55 : variant === 'figures';
-
-    let el;
-
-    if (isFigure) {
-      // Figuras geométricas flotantes (diamante, triángulo, línea, círculo) con contraste verde-azul
-      el = document.createElement('div');
-      const types = ['diamond', 'triangle', 'line', 'circle'];
-      const type = types[Math.floor(Math.random() * types.length)];
-      el.className = `float-figure ${type}`;
-
-      // Mezcla de colores que contrastan: verdes brillantes vs azules oscuros
-      const colorRoll = Math.random();
-      if (colorRoll > 0.72) el.classList.add('gold');
-      else if (colorRoll > 0.48) el.classList.add('blue-contrast');
-      if (Math.random() > 0.6) el.classList.add(Math.random() > 0.5 ? 'slow' : 'fast');
-
-      const size = isLarge ? 11 + Math.random() * 7 : 5 + Math.random() * 5;
-      if (type === 'diamond' || type === 'circle') {
-        el.style.width = `${size}px`;
-        el.style.height = `${size}px`;
-      } else if (type === 'line') {
-        el.style.width = `${22 + Math.random() * 18}px`;
-      }
-
-      el.style.left = `${Math.random() * 98}%`;
-      el.style.top = `${Math.random() * 92}%`;
-      el.style.opacity = (0.12 + Math.random() * 0.18).toString();
-      el.style.animationDuration = `${32 + Math.random() * 38}s`;
-      el.style.animationDelay = `-${Math.random() * 40}s`;
-    } else {
-      // Burbujas (pequeñas y grandes) con paleta verde-azul espléndida
-      el = document.createElement('span');
-      el.className = `bubble-global ${isLarge ? 'large' : ''}`;
-
-      const size = isLarge ? 7 + Math.random() * 11 : 2.5 + Math.random() * 5;
-      el.style.width = `${size}px`;
-      el.style.height = `${size}px`;
-
-      // Colores que se difuminan: verdes normales + azules oscuros + toques aqua
-      const colors = ['#34d399', '#10b981', '#86efac', '#1e3a5f', '#0f172a', '#67e8f9'];
-      const color = colors[Math.floor(Math.random() * colors.length)];
-      el.style.background = color;
-      el.style.boxShadow = `0 0 ${size * 1.35}px ${color}`;
-
-      el.style.left = `${Math.random() * 98}%`;
-      el.style.top = `${Math.random() * 96}%`;
-      el.style.opacity = (isLarge ? 0.28 : 0.45) + Math.random() * 0.25;
-
-      const dur = isLarge ? 7.5 + Math.random() * 9 : 4.2 + Math.random() * 6.5;
-      el.style.animationDuration = `${dur}s`;
-      el.style.animationDelay = `-${Math.random() * 11}s`;
-    }
-
-    container.appendChild(el);
-
-    // Auto cleanup + respawn para movimiento constante y vida
-    const life = parseFloat(el.style.animationDuration) * 1000 + 1200;
-    setTimeout(() => {
-      if (el.parentNode === container) {
-        el.parentNode.removeChild(el);
-        // Respawn una nueva para que nunca se quede vacío
-        if (document.body.contains(container)) {
-          const newOne = spawnSingleParticle(isFigure ? 'figure' : 'bubble', isLarge);
-          if (newOne) container.appendChild(newOne);
-        }
-      }
-    }, life);
-  }
-}
-
-function spawnSingleParticle(type = 'bubble', large = false) {
-  if (type === 'figure') {
-    const el = document.createElement('div');
-    const types = ['diamond', 'triangle', 'line', 'circle'];
-    const t = types[Math.floor(Math.random() * types.length)];
-    el.className = `float-figure ${t}`;
-    const colorRoll = Math.random();
-    if (colorRoll > 0.72) el.classList.add('gold');
-    else if (colorRoll > 0.48) el.classList.add('blue-contrast');
-    const s = large ? 10 + Math.random()*6 : 4 + Math.random()*5;
-    el.style.width = el.style.height = `${s}px`;
-    el.style.left = `${Math.random()*98}%`;
-    el.style.top = `${Math.random()*94}%`;
-    el.style.opacity = (0.13 + Math.random()*0.16).toString();
-    el.style.animationDuration = `${35 + Math.random()*32}s`;
-    el.style.animationDelay = `-${Math.random()*35}s`;
-    return el;
-  } else {
-    const el = document.createElement('span');
-    el.className = `bubble-global ${large ? 'large' : ''}`;
-    const s = large ? 6.5 + Math.random()*10 : 2.2 + Math.random()*4.5;
-    el.style.width = el.style.height = `${s}px`;
-    // Paleta espléndida verde-azul oscuro para contraste y vida
-    const colors = ['#34d399', '#10b981', '#86efac', '#1e3a5f', '#0f172a', '#67e8f9'];
-    const c = colors[Math.floor(Math.random()*colors.length)];
-    el.style.background = c;
-    el.style.boxShadow = `0 0 ${s*1.35}px ${c}`;
-    el.style.left = `${Math.random()*98}%`;
-    el.style.top = `${Math.random()*96}%`;
-    el.style.opacity = (large ? 0.3 : 0.48) + Math.random()*0.22;
-    const d = large ? 7 + Math.random()*8.5 : 4 + Math.random()*5.5;
-    el.style.animationDuration = `${d}s`;
-    el.style.animationDelay = `-${Math.random()*9}s`;
-    return el;
-  }
-}
-
-// Spawn inicial en hero, franjas y ambiente global + respawn periódico
-function initGlobalMagicParticles() {
-  // Global muy sutil (todo el sitio) - más denso para vida espléndida
-  const ambient = document.getElementById('ambient-particles');
-  if (ambient) spawnAmbientParticles(ambient, 34, 'mixed');
-
-  // Hero (más denso y verde)
-  const heroP = document.getElementById('hero-particles');
-  if (heroP) spawnAmbientParticles(heroP, 24, 'mixed');
-
-  // Franjas (sobre los carruseles)
-  const franjasP = document.getElementById('franjas-particles');
-  if (franjasP) spawnAmbientParticles(franjasP, 18, 'mixed');
-
-  // Cada cierto tiempo refrescamos un poco las partículas globales (movimiento vivo constante)
-  setInterval(() => {
-    if (ambient && ambient.children.length < 12) spawnAmbientParticles(ambient, 6, 'mixed');
-  }, 42000);
-
-  setInterval(() => {
-    if (heroP && heroP.children.length < 8) spawnAmbientParticles(heroP, 5, 'mixed');
-  }, 28000);
-}
-
-// Llamar cuando el generador aparece para darle vida también
-function spawnGeneratorParticles() {
-  const genP = document.getElementById('generator-particles');
-  if (genP) {
-    genP.innerHTML = '';
-    spawnAmbientParticles(genP, 19, 'mixed'); // más denso para que el panel se sienta vivo
-  }
-}
 
 // ========================================================
 // HASH-BASED NAVIGATION for the explore view

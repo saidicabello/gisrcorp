@@ -1,12 +1,57 @@
-// Muestras abstractas creadas con CSS, sin archivos de imagen.
-export const verticalImages = {
-  paisajes: [['Paisaje · Desierto', 35], ['Paisaje · Lago', 190], ['Paisaje · Aurora', 142], ['Paisaje · Cascada', 210], ['Paisaje · Montaña', 220], ['Paisaje · Bosque', 160]],
-  anime: [['Anime · Cereza', 322], ['Anime · Nocturno', 270], ['Anime · Acuarela', 48], ['Anime · Niebla', 300], ['Anime · Biblioteca', 235], ['Anime · Azotea', 18]],
-  realismo: [['Realismo · Estudio', 42], ['Realismo · Espacio', 225], ['Realismo · Puerto', 188], ['Realismo · Lluvia', 205], ['Realismo · Luz', 75], ['Realismo · Nieve', 250]]
+import manifest from '../../VISUAL_ASSETS.json' with { type: 'json' };
+
+const abstractSamples = {
+  paisajes: [
+    ['Paisaje · Desierto', 35], ['Paisaje · Lago', 190], ['Paisaje · Aurora', 142],
+    ['Paisaje · Cascada', 210], ['Paisaje · Montaña', 220], ['Paisaje · Bosque', 160],
+  ],
+  anime: [
+    ['Anime · Cereza', 322], ['Anime · Nocturno', 270], ['Anime · Acuarela', 48],
+    ['Anime · Niebla', 300], ['Anime · Biblioteca', 235], ['Anime · Azotea', 18],
+  ],
+  realismo: [
+    ['Realismo · Estudio', 42], ['Realismo · Espacio', 225], ['Realismo · Puerto', 188],
+    ['Realismo · Lluvia', 205], ['Realismo · Luz', 75], ['Realismo · Nieve', 250],
+  ],
+  sfw: [
+    ['Abstracción · Prisma', 190], ['Abstracción · Órbita', 240], ['Abstracción · Reflejo', 150],
+    ['Abstracción · Alba', 53], ['Abstracción · Onda', 284], ['Abstracción · Horizonte', 110],
+  ],
 };
 
-export const horizontalImages = {
-  sfw: [['Abstracción · Prisma', 190], ['Abstracción · Órbita', 240], ['Abstracción · Reflejo', 150], ['Abstracción · Alba', 53], ['Abstracción · Onda', 284], ['Abstracción · Horizonte', 110]],
-  nsfw: [['Vista de demostración', 265], ['Vista de demostración', 290], ['Vista de demostración', 310], ['Vista de demostración', 330], ['Vista de demostración', 280], ['Vista de demostración', 305]],
-  powerfulNsfw: [['Vista Plus de demostración', 34], ['Vista Plus de demostración', 52], ['Vista Plus de demostración', 65], ['Vista Plus de demostración', 20], ['Vista Plus de demostración', 45], ['Vista Plus de demostración', 72]]
+const demoPalettes = {
+  nsfw: { label: 'Vista de demostración', hues: [265, 290, 310, 330, 280, 305] },
+  powerfulNsfw: { label: 'Vista Plus de demostración', hues: [34, 52, 65, 20, 45, 72] },
 };
+
+function abstractSample(category, index) {
+  const sample = abstractSamples[category]?.[index];
+  if (sample) return sample;
+  const { label, hues } = demoPalettes[category];
+  return [`${label} ${String(index + 1).padStart(2, '0')}`, hues[index % hues.length]];
+}
+
+// Only the manifest's positions and aspect ratios enter the CSS placeholder catalogue.
+const galleries = manifest.galerias.map(({ categoria, pista, repeticiones, posiciones }) => ({
+  category: categoria,
+  trackId: pista,
+  repetitions: repeticiones,
+  images: posiciones.map(({ marcador, proporcionOriginal }, index) => [
+    ...abstractSample(categoria, index), marcador, proporcionOriginal.join(' / '),
+  ]),
+}));
+
+const horizontalAspects = manifest.geometria.horizontal.proporcionTarjeta;
+export const verticalGalleries = galleries.filter(({ category }) => !Object.hasOwn(horizontalAspects, category));
+export const horizontalGalleries = Object.fromEntries(galleries
+  .filter(({ category }) => Object.hasOwn(horizontalAspects, category))
+  .map((gallery) => [
+    gallery.category, { ...gallery, cardAspectRatio: horizontalAspects[gallery.category].join(' / ') },
+  ]));
+
+export const verticalImages = Object.fromEntries(verticalGalleries.map(({ category, images }) => [category, images]));
+export const horizontalImages = Object.fromEntries(Object.values(horizontalGalleries)
+  .map(({ category, images }) => [category, images]));
+
+const bySlot = new Map(galleries.flatMap(({ images }) => images.map((image) => [image[2], image])));
+export const exploreImages = manifest.explorar.ordenDeclarado.map((slot) => bySlot.get(slot));

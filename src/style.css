@@ -10,6 +10,10 @@
     linear-gradient(143deg, #111324, #08090e 79%);
 }
 
+:root[data-graphics="low"] .gallery-preview {
+  background: linear-gradient(145deg, hsl(var(--preview-hue) 46% 30%), #10131c 82%);
+}
+
 .quality-tab.active {
   background: rgb(192 38 211 / .22);
   border-color: rgb(232 121 249 / .56);
@@ -27,156 +31,82 @@ body {
 }
 
 
+/* The shared background is static at every graphics setting. */
 .dark-mesh {
-  background:
-    radial-gradient(circle at 20% 25%, rgba(63, 63, 70, 0.6) 0%, transparent 55%),
-    radial-gradient(circle at 78% 18%, rgba(82, 82, 91, 0.5) 0%, transparent 60%),
-    radial-gradient(circle at 15% 75%, rgba(39, 39, 42, 0.7) 0%, transparent 58%),
-    radial-gradient(circle at 85% 82%, rgba(71, 85, 105, 0.38) 0%, transparent 62%),
-    radial-gradient(circle at 50% 50%, rgba(24, 24, 27, 0.45) 0%, transparent 70%),
-    radial-gradient(circle at 30% 60%, rgba(52, 211, 153, 0.07) 0%, transparent 65%),
-    radial-gradient(circle at 72% 35%, rgba(163, 163, 172, 0.06) 0%, transparent 70%),
-    #0a0a0b;
-  animation: mesh-green-breath 38s ease-in-out infinite;
-}
-
-@keyframes mesh-green-breath {
-  0%,100% { filter: hue-rotate(0deg) brightness(1); }
-  50% { filter: hue-rotate(8deg) brightness(1.03); }
-}
-
-/* =====================================================
-   NEBULOSA ESPLÉNDIDA - Difuminaciones verde-azul vivo
-   Fondo que ya NO es full negro muerto. Capas que se funden
-   entre verdes normales (#34d399, #10b981, #86efac) y
-   azules oscuros profundos (#0f172a, #1e2937, #1e3a5f, #0e1628)
-   con movimiento lento, vida y contraste.
-   ===================================================== */
-.bg-nebula {
-  background:
-    /* Capa base azul oscuro profundo */
-    radial-gradient(ellipse 85% 65% at 18% 22%, rgba(15, 23, 42, 0.92) 0%, transparent 68%),
-    radial-gradient(ellipse 72% 55% at 82% 28%, rgba(30, 41, 59, 0.88) 0%, transparent 72%),
-    radial-gradient(ellipse 65% 80% at 25% 78%, rgba(14, 22, 40, 0.85) 0%, transparent 65%),
-    /* Difuminaciones verdes que se mezclan suavemente */
-    radial-gradient(ellipse 55% 70% at 68% 65%, rgba(52, 211, 153, 0.18) 0%, transparent 60%),
-    radial-gradient(ellipse 48% 62% at 35% 42%, rgba(16, 185, 129, 0.15) 0%, transparent 55%),
-    radial-gradient(ellipse 60% 50% at 75% 15%, rgba(134, 239, 172, 0.11) 0%, transparent 58%),
-    /* Toques azules más oscuros con contraste */
-    radial-gradient(ellipse 90% 45% at 50% 88%, rgba(30, 58, 95, 0.55) 0%, transparent 70%),
-    radial-gradient(ellipse 40% 75% at 12% 55%, rgba(15, 23, 42, 0.65) 0%, transparent 62%),
-    /* Brillo verde-azul central vivo */
-    radial-gradient(ellipse 120% 90% at 48% 38%, rgba(52, 211, 153, 0.065) 10%, rgba(30, 58, 95, 0.14) 45%, transparent 75%),
-    /* Base ultra oscura pero con tinte */
-    #05070f;
-  background-size: 140% 140%, 115% 115%, 130% 130%, 95% 95%, 105% 105%, 110% 110%, 150% 120%, 80% 140%, 160% 130%, 100% 100%;
-  animation:
-    nebula-shift 72s ease-in-out infinite,
-    nebula-green-pulse 48s ease-in-out infinite,
-    nebula-blue-drift 95s linear infinite;
-  filter: saturate(1.22) contrast(1.08);
-  opacity: 0.98;
-}
-
-@keyframes nebula-shift {
-  0%,100% { background-position: 0% 0%, 100% 0%, 0% 100%, 50% 50%, 20% 80%, 80% 20%, 40% 60%, 10% 90%, 70% 30%, 0% 0%; }
-  25% { background-position: 18% 12%, 82% 22%, 25% 75%, 65% 35%, 35% 65%, 72% 15%, 55% 48%, 22% 78%, 82% 42%, 15% 8%; }
-  50% { background-position: 35% 28%, 65% 48%, 48% 52%, 28% 72%, 72% 28%, 55% 68%, 32% 35%, 68% 62%, 45% 78%, 28% 22%; }
-  75% { background-position: 12% 35%, 78% 65%, 15% 68%, 55% 22%, 18% 82%, 82% 38%, 48% 72%, 8% 48%, 62% 25%, 35% 15%; }
-}
-
-@keyframes nebula-green-pulse {
-  0%,100% { filter: saturate(1.15) contrast(1.05) hue-rotate(0deg); opacity: 0.95; }
-  40% { filter: saturate(1.35) contrast(1.12) hue-rotate(6deg); opacity: 1; }
-  70% { filter: saturate(1.22) contrast(1.08) hue-rotate(-4deg); opacity: 0.97; }
-}
-
-@keyframes nebula-blue-drift {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(-1.5%, 1.2%) scale(1.012); }
-  100% { transform: translate(0, 0) scale(1); }
-}
-
-.subtle-grid {
-  background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
-  background-size: 80px 80px;
   pointer-events: none;
+  background:
+    radial-gradient(ellipse at 21% 28%, #203438 0%, transparent 64%),
+    radial-gradient(ellipse at 84% 14%, #282640 0%, transparent 58%),
+    #12151c;
+}
+
+.subtle-grid::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background-image:
+    linear-gradient(rgb(255 255 255 / .035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / .035) 1px, transparent 1px);
+  background-size: 80px 80px;
 }
 
 .orb {
   position: fixed;
-  border-radius: 9999px;
-  filter: blur(140px);
-  opacity: 0.6;
-  transition: transform 0.4s cubic-bezier(0.23, 1.0, 0.32, 1);
+  width: min(42vw, 31rem);
+  aspect-ratio: 1;
   pointer-events: none;
-  box-shadow: 0 0 80px rgba(82, 82, 91, 0.22);
-  animation: plomo-neon-glow 38s ease-in-out infinite, orb-drift 55s ease-in-out infinite, orb-color-life 82s ease-in-out infinite;
 }
 
-/* Los orbes ahora tienen vida de color: se difuminan entre verde esmeralda y azul profundo */
-@keyframes orb-color-life {
-  0%,100% { filter: blur(140px) hue-rotate(0deg) saturate(1); }
-  30% { filter: blur(145px) hue-rotate(12deg) saturate(1.25); }
-  60% { filter: blur(132px) hue-rotate(-8deg) saturate(1.15); }
+.orb-1 {
+  top: 17%;
+  left: 5%;
+  background: radial-gradient(closest-side, rgb(36 117 106 / .18), transparent);
 }
 
-/* Orbes con vida verde-azul espléndida - difuminaciones y contraste */
-.orb-1 { width: 620px; height: 620px; background: #27272a; top: -18%; left: -12%; animation-duration: 42s; }
-.orb-2 { width: 480px; height: 480px; background: linear-gradient(135deg, #3f3f46, rgba(52,211,153,0.28)); top: 22%; right: -14%; opacity: 0.55; animation-duration: 29s; animation-delay: -12s; box-shadow: 0 0 90px rgba(52,211,153,0.18); }
-.orb-3 { width: 540px; height: 540px; background: #18181b; bottom: -22%; left: 18%; animation-duration: 51s; animation-delay: -25s; }
-.orb-4 { width: 340px; height: 340px; background: linear-gradient(45deg, #52525b, rgba(52,211,153,0.22)); top: 58%; left: 42%; opacity: 0.42; filter: blur(110px); animation-duration: 35s; animation-delay: -8s; box-shadow: 0 0 75px rgba(52,211,153,0.15); }
-.orb-5 { width: 420px; height: 420px; background: #27272a; top: 8%; left: 55%; opacity: 0.5; animation-duration: 47s; }
-.orb-6 { width: 260px; height: 260px; background: linear-gradient(225deg, #3f3f46, rgba(163,172,172,0.2)); bottom: 12%; right: 28%; opacity: 0.48; filter: blur(90px); animation-duration: 31s; animation-delay: -19s; }
-
-/* Nuevos orbes para más profundidad y difusión azul-verde */
-.orb-7 {
-  width: 720px; height: 720px;
-  background: linear-gradient(120deg, #1e2937, rgba(52,211,153,0.14), #0f172a);
-  top: 35%; right: 8%;
-  opacity: 0.38;
-  filter: blur(160px);
-  animation-duration: 68s;
-  animation-delay: -31s;
-  box-shadow: 0 0 110px rgba(30, 58, 95, 0.35), 0 0 180px rgba(52,211,153,0.12);
-}
-.orb-8 {
-  width: 380px; height: 380px;
-  background: linear-gradient(200deg, #0f172a, rgba(134,239,172,0.18), #1e3a5f);
-  bottom: 28%; left: 8%;
-  opacity: 0.44;
-  filter: blur(95px);
-  animation-duration: 39s;
-  animation-delay: -17s;
-  box-shadow: 0 0 65px rgba(52,211,153,0.22);
+.orb-2 {
+  right: 5%;
+  bottom: 0;
+  background: radial-gradient(closest-side, rgb(78 66 136 / .23), transparent);
 }
 
-@keyframes plomo-neon-glow {
-  0%, 100% { box-shadow: 0 0 70px rgba(39, 39, 42, 0.25), 0 0 120px rgba(63, 63, 70, 0.12); }
-  25% { box-shadow: 0 0 85px rgba(82, 82, 91, 0.32), 0 0 140px rgba(71, 85, 105, 0.18); }
-  50% { box-shadow: 0 0 65px rgba(71, 85, 105, 0.28), 0 0 110px rgba(82, 82, 91, 0.15); }
-  75% { box-shadow: 0 0 90px rgba(58, 58, 65, 0.30), 0 0 135px rgba(75, 85, 99, 0.20); }
+:root[data-graphics="low"] .dark-mesh {
+  background: linear-gradient(145deg, #171e24 0%, #161621 70%);
 }
 
-/* Movimiento extra de deriva lenta en los orbes (para que el fondo respire) */
-@keyframes orb-drift {
-  0%,100% { transform: translate(0, 0) scale(1); }
-  33% { transform: translate(12px, -8px) scale(1.015); }
-  66% { transform: translate(-9px, 11px) scale(0.985); }
+:root[data-graphics="low"] .subtle-grid::before,
+:root[data-graphics="low"] .orb {
+  display: none;
 }
 
+/* Match the runtime motion preference and honor it before JavaScript loads. */
+:root:is([data-motion-reduced], [data-static-carousels]) {
+  --vertical-carousel-animation: none;
+  --horizontal-carousel-animation: none;
+  --carousel-overflow: auto;
+  --carousel-pointer-events: auto;
+  --carousel-copy-display: none;
+  --carousel-loop-tail: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --vertical-carousel-animation: none;
+    --horizontal-carousel-animation: none;
+    --carousel-overflow: auto;
+    --carousel-pointer-events: auto;
+    --carousel-copy-display: none;
+    --carousel-loop-tail: 0px;
+  }
+}
 
 .glass {
-  background: rgba(255,255,255,0.045);
-  backdrop-filter: blur(20px);
+  background: rgb(25 29 38 / .90);
   border: 1px solid rgba(82, 82, 91, 0.22);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
 .logo-glass {
-  background: rgba(255,255,255,0.06);
-  backdrop-filter: blur(16px);
+  background: rgb(26 28 35 / .94);
   border: 1px solid rgba(82, 82, 91, 0.18);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
 }
@@ -193,11 +123,13 @@ body {
 .anime-image-carousel,
 .realismo-image-carousel {
   height: 520px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: var(--carousel-overflow, hidden);
   position: relative;
-  pointer-events: none;
+  pointer-events: var(--carousel-pointer-events, none);
   border-radius: 1.25rem;
-  flex-shrink: 0;
+  contain: paint;
+  scrollbar-width: thin;
 }
 
 @media (min-width: 768px) {
@@ -222,12 +154,22 @@ body {
   box-shadow: 0 0 8px rgba(103,246,255,0.65), 0 0 18px rgba(96,165,250,0.45);
 }
 
+:root[data-graphics="low"] :is(.vertical-image-carousel, .anime-image-carousel, .realismo-image-carousel, .sfw-horizontal-strip, .glass, .logo-glass, #free-promo-box) {
+  box-shadow: none;
+}
+
+:is(.vertical-image-carousel, .anime-image-carousel, .realismo-image-carousel, .sfw-horizontal-strip):focus-visible {
+  outline: 2px solid #a7f3d0;
+  outline-offset: 2px;
+}
+
 .vertical-image-track {
+  --carousel-gap: 1.5rem;
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  animation: vertical-scroll 38s linear infinite;
-  will-change: transform;
+  gap: var(--carousel-gap);
+  padding-block-end: var(--carousel-loop-tail, var(--carousel-gap));
+  animation: var(--vertical-carousel-animation, vertical-scroll) 38s linear infinite paused;
 }
 
 
@@ -259,36 +201,46 @@ body {
 }
 
 
-.neon-paisajes { animation: neon-green-shift 4.5s ease-in-out infinite; }
-.neon-anime { animation: neon-pink-shift 4.5s ease-in-out infinite; }
-.neon-realismo { animation: neon-blue-shift 4.5s ease-in-out infinite; }
-
-
 .sfw-horizontal-strip {
   background: rgba(0,0,0,0.6);
   border: 1.5px solid #ffffff;
   box-shadow: 0 0 8px rgba(255,255,255,0.65), 0 0 18px rgba(255,255,255,0.4);
   border-radius: 1rem;
   width: 100%;
-  overflow: hidden;
+  overflow-x: var(--carousel-overflow, hidden);
+  overflow-y: hidden;
+  contain: paint;
+  scrollbar-width: thin;
   box-sizing: border-box;
   height: var(--horizontal-strip-height, 190px);
-  transition: height 0.6s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+  transition: border-color .18s ease;
   padding-top: 2px;
   padding-bottom: 8px;
 }
 
 .sfw-image-track {
-  animation: horizontal-scroll 45s linear infinite;
+  --carousel-gap: 12px;
+  display: flex;
   width: max-content;
-  gap: 12px;
+  gap: var(--carousel-gap);
+  padding-inline-end: var(--carousel-loop-tail, var(--carousel-gap));
   align-items: center;
   margin-top: -3px;
+  animation: var(--horizontal-carousel-animation, horizontal-scroll) 45s linear infinite paused;
+}
+
+:is(.vertical-image-track, .sfw-image-track) > [aria-hidden="true"] {
+  display: var(--carousel-copy-display, block);
+}
+
+:root:not([data-page-hidden]):not([data-motion-reduced])
+:is(.vertical-image-track, .sfw-image-track)[data-carousel-active] {
+  animation-play-state: running;
 }
 
 .sfw-image-track > div {
   width: 304px;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: var(--carousel-card-aspect, 16 / 10);
   flex-shrink: 0;
   border-radius: 0.75rem;
   overflow: hidden;
@@ -297,7 +249,6 @@ body {
 
 .sfw-horizontal-strip.nsfw-mode .sfw-image-track > div {
   width: 320px;
-  aspect-ratio: 1 / 1;
 }
 
 .sfw-image-track img {
@@ -337,7 +288,6 @@ body {
   left: 0;
   width: 100%;
   height: 100%;
-  transition: opacity 0.4s ease;
 }
 
 .letters-sfw {
@@ -358,6 +308,10 @@ body {
   pointer-events: none;
 }
 
+.sfw-horizontal-strip.plus-mode .letters-nsfw {
+  opacity: 0;
+}
+
 .sfw-horizontal-strip.nsfw-mode {
   border-color: #c026d3;
   box-shadow: 0 0 8px rgba(192, 38, 211, 0.7), 0 0 20px rgba(124, 58, 237, 0.5);
@@ -368,27 +322,29 @@ body {
   position: absolute;
   inset: 0;
   background: linear-gradient(270deg, #6b21a8, #7c3aed, #a855f7, #c026d3, #7c3aed, #6b21a8);
-  background-size: 300% 100%;
-  animation: purple-flow 2.8s linear infinite;
-  animation-play-state: paused;
   opacity: 0;
   z-index: 5;
   pointer-events: none;
   border-radius: inherit;
-  transition: opacity 0.2s linear;
+  overflow: hidden;
 }
 
 .sfw-horizontal-strip .nsfw-gold-overlay {
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, #facc15, #fde047, #fef08c, #fde047, #facc15, #fef08c, #facc15);
-  background-size: 300% 100%;
-  animation: gold-neon-shift 2.2s linear infinite;
   opacity: 0;
   z-index: 6;
   pointer-events: none;
   border-radius: inherit;
-  transition: opacity 1s linear;
+  overflow: hidden;
+}
+
+.nsfw-overlay-cycle {
+  position: absolute;
+  inset: 0 -25%;
+  background: inherit;
+  opacity: 0;
 }
 
 .nsfw-plus-text {
@@ -396,14 +352,17 @@ body {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-size: 55px;
+  font-size: clamp(1.25rem, 4.2vw, 3.4rem);
   font-weight: 900;
-  letter-spacing: 10px;
+  letter-spacing: .12em;
   z-index: 12;
   opacity: 0;
   pointer-events: none;
   white-space: nowrap;
-  transition: color 0.8s ease, text-shadow 0.8s ease;
+}
+
+.sfw-horizontal-strip.plus-mode .nsfw-plus-text {
+  opacity: 1;
 }
 
 /* Black state (initial when it appears) */
@@ -419,7 +378,6 @@ body {
 }
 
 /* Neon gris/plomo cíclico DETRÁS del texto negro */
-
 
 
 .sfw-letter {
@@ -444,9 +402,6 @@ body {
 .letters-sfw .sfw-letter:nth-child(1) { left: var(--sfw-letters-start); }
 .letters-sfw .sfw-letter:nth-child(2) { left: calc(var(--sfw-letters-start) + var(--sfw-letters-gap)); }
 .letters-sfw .sfw-letter:nth-child(3) { left: calc(var(--sfw-letters-start) + (var(--sfw-letters-gap) * 2)); }
-
-
-
 
 
 /* NSFW letters positions (4 letters) - tuned specifically */
@@ -515,35 +470,33 @@ body {
   border-radius: 9999px;
   background: conic-gradient(from 0deg, #3f3f46 0deg, #52525b 55deg, #64748b 120deg, #475569 190deg, #6b7280 260deg, #3f3f46 360deg);
   padding: 2px;
-  animation: neon-rotate 6.5s linear infinite;
 }
 
 .premium-gold-btn {
   background: linear-gradient(90deg, #facc15, #fde047, #fef08c, #fde047, #facc15, #fef08c, #facc15);
-  background-size: 300% 100%;
   color: #111111;
   font-weight: 800;
   letter-spacing: 0.5px;
   box-shadow: 0 0 12px rgba(250,204,21,0.6), 0 0 26px rgba(253,224,71,0.35);
-  animation: gold-neon-shift 2.2s linear infinite;
 }
 
 #nsfw-toggle-btn {
   --gold-opacity: 0;
+  display: inline-grid;
+  place-items: center;
   position: relative;
+  max-width: 100%;
   z-index: 2;
-  isolation: isolate; /* create new stacking context so text stays on top */
+  isolation: isolate;
 }
 
+.nsfw-toggle-label {
+  grid-area: 1 / 1;
+}
 
-
-/* Neon black text for the gold button phase */
-#nsfw-toggle-btn.gold-neon-text {
+#nsfw-toggle-btn.is-gold {
+  --gold-opacity: 1;
   color: #0a0a0b;
-  text-shadow:
-    0 0 4px #00f0ff,
-    0 0 8px #00f0ff,
-    0 0 14px #00b8cc;
 }
 
 #nsfw-toggle-btn::before {
@@ -551,23 +504,23 @@ body {
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, #facc15, #fde047, #fef08c, #fde047, #facc15, #fef08c, #facc15);
-  background-size: 300% 100%;
-  animation: gold-neon-shift 2.2s linear infinite;
   opacity: var(--gold-opacity);
-  transition: opacity 1s linear;
   border-radius: inherit;
   z-index: -1; /* force gold behind the button text */
   pointer-events: none;
 }
 
+#nsfw-toggle-btn.is-transitioning::before {
+  transition: opacity .25s ease;
+}
+
 .animated-purple-btn {
   background: linear-gradient(270deg, #6b21a8, #7c3aed, #a855f7, #c026d3, #7c3aed, #6b21a8);
-  background-size: 300% 100%;
-  animation: purple-flow 3s linear infinite;
   border: 1px solid rgba(192, 38, 211, 0.3);
   box-shadow: 0 4px 20px rgba(192, 38, 211, 0.2);
   position: relative;
   overflow: hidden;
+  transition: transform .18s ease;
 }
 
 .animated-purple-btn:hover {
@@ -579,33 +532,18 @@ body {
   box-shadow: 0 2px 10px rgba(192, 38, 211, 0.25);
 }
 
-@keyframes purple-flow {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 150% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-@keyframes gold-neon-shift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 150% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
 /* === GENERATE BUTTON STYLES (adapts to model category) === */
 
 /* Base */
 #static-generate-btn {
   position: relative;
   overflow: hidden;
-  transition: all 0.2s ease;
   font-weight: 600;
 }
 
 /* NEUTRAL / GRATUITOS - Grayscale like main CTA but neutral */
 .generate-btn-neutral {
   background: linear-gradient(270deg, #161618, #1f1f23, #2a2a2f, #1f1f23, #161618);
-  background-size: 300% 100%;
-  animation: neutral-flow 5.5s linear infinite;
   color: white;
   border: 1px solid rgba(255,255,255,0.1);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
@@ -614,24 +552,15 @@ body {
 .generate-btn-neutral:hover {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
   border-color: rgba(255,255,255,0.2);
-  background-size: 320% 100%;
 }
 
 .generate-btn-neutral:active {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 
-@keyframes neutral-flow {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 160% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
 /* NSFW - Strong purple (current style) */
 .generate-btn-nsfw {
   background: linear-gradient(270deg, #6b21a8, #7c3aed, #a855f7, #c026d3, #7c3aed, #6b21a8);
-  background-size: 300% 100%;
-  animation: purple-flow 2.8s linear infinite;
   color: white;
   border: 1px solid rgba(192, 38, 211, 0.4);
   box-shadow: 0 4px 22px rgba(192, 38, 211, 0.35);
@@ -645,8 +574,6 @@ body {
 /* PLUS - Gold (más neon amarillo) */
 .generate-btn-plus {
   background: linear-gradient(270deg, #b45309, #d97706, #facc15, #fde047, #fef08c, #fde047, #facc15, #d97706, #b45309);
-  background-size: 320% 100%;
-  animation: gold-neon-shift 2.6s linear infinite;
   color: #fef08c;
   border: 1px solid rgba(250, 204, 21, 0.65);
   box-shadow: 0 4px 26px rgba(250, 204, 21, 0.6);
@@ -658,11 +585,6 @@ body {
   color: #fefce8;
 }
 
-
-
-
-.generator-panel { transition: all 0.7s cubic-bezier(0.23, 1.0, 0.32, 1); }
-.glass { transition: all 0.2s ease; }
 
 #generation-modal {
   min-height: 580px;
@@ -676,7 +598,7 @@ body {
   justify-content: center;
   color: #a1a1aa;
   border-radius: 9999px;
-  transition: all 0.2s ease;
+  transition: color .18s ease, background-color .18s ease;
 }
 
 .top-nav-icon:hover {
@@ -755,30 +677,6 @@ body {
   color: #ccc;
 }
 
-/* Promo box magic */
-@keyframes neon-rotate {
-  to { transform: rotate(360deg); }
-}
-
-.promo-box {
-  transition: transform 0.3s cubic-bezier(0.23, 1, 0.32, 1),
-              box-shadow 0.3s ease;
-}
-
-.promo-box:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 0 30px rgba(52, 211, 153, 0.25);
-}
-
-.promo-box .fa-fire {
-  animation: fire-flicker 1.2s infinite alternate ease-in-out;
-}
-
-@keyframes fire-flicker {
-  0% { transform: scale(1) rotate(-5deg); }
-  100% { transform: scale(1.1) rotate(5deg); }
-}
-
 /* Aspect Ratio & Format tabs */
 .aspect-tab.active,
 .format-tab.active {
@@ -811,695 +709,72 @@ body {
   box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.6);
 }
 
-/* ============================================
-   PREMIUM PAID MODELS PROMO — EXTRA MAGIA
-   Brillo, transiciones de color, sazón, shine, hover premium
-   ============================================ */
-
-/* Gradient text animation (used on promo headline) */
-@keyframes gradient-shift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 200% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-/* Shimmer sweep for badges and buttons */
-@keyframes badge-shine {
-  0% { transform: translateX(-150%) skewX(-20deg); }
-  25% { transform: translateX(250%) skewX(-20deg); }
-  100% { transform: translateX(250%) skewX(-20deg); }
-}
-
-/* Soft premium pulse + color breathe for accents */
-@keyframes premium-pulse {
-  0%, 100% { box-shadow: 0 0 12px rgba(52,211,153,0.25), 0 0 28px rgba(52,211,153,0.12); }
-  50% { box-shadow: 0 0 22px rgba(52,211,153,0.45), 0 0 48px rgba(250,204,21,0.18); }
-}
-
-/* Modal content entrance polish + border glow */
+/* Static finishes for the recovered example catalog. */
 .premium-modal-content {
-  transition: box-shadow 0.3s ease, border-color 0.3s ease;
   position: relative;
-}
-.premium-modal-content::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: 24px;
-  background: conic-gradient(from 180deg at 50% 50%, transparent, rgba(52,211,153,0.35), #facc15, transparent);
-  opacity: 0.12;
-  z-index: -1;
-  animation: neon-rotate 8s linear infinite;
-  pointer-events: none;
-}
-#free-models-modal:not(.hidden) .premium-modal-content {
-  animation: premium-pulse 4.5s ease-in-out infinite;
+  background-image: radial-gradient(ellipse at 20% 0%, rgb(52 211 153 / .07), transparent 70%);
 }
 
-/* Premium cards - stronger lift, color shift border, image zoom */
 .premium-card {
-  transition: transform 0.28s cubic-bezier(0.23, 1, 0.32, 1),
-              box-shadow 0.28s ease,
-              border-color 0.2s ease;
-  will-change: transform;
+  transition: transform .2s ease, border-color .2s ease;
 }
+
 .premium-card:hover {
-  transform: translateY(-5px) scale(1.005);
-  border-color: rgba(52,211,153,0.75);
-  box-shadow: 0 18px 45px -12px rgba(0,0,0,0.6),
-              0 0 0 1px rgba(52,211,153,0.25);
-}
-.premium-card .premium-card-img {
-  transition: background-size 650ms cubic-bezier(0.23, 1, 0.32, 1),
-              filter 300ms ease;
-  background-size: 100%;
-  background-position: center;
-}
-.premium-card:hover .premium-card-img {
-  background-size: 118%;
-  filter: saturate(1.08) contrast(1.02);
+  transform: translateY(-2px);
+  border-color: rgb(52 211 153 / .65);
 }
 
-/* GRATIS ESTA SEMANA badges with shine sweep */
-.premium-card .absolute[class*="GRATIS"] {
-  position: relative;
-  overflow: hidden;
-  box-shadow: 0 0 0 1px rgba(16,185,129,0.5);
-}
-.premium-card .absolute[class*="GRATIS"]::after {
-  content: '';
-  position: absolute;
-  top: -40%;
-  left: -100%;
-  width: 45%;
-  height: 180%;
-  background: linear-gradient(
-    115deg,
-    transparent 20%,
-    rgba(255,255,255,0.75) 50%,
-    transparent 80%
-  );
-  animation: badge-shine 2.1s linear infinite;
-  pointer-events: none;
-}
-
-/* "Usar este modelo gratis" buttons - extra shine + color pop */
 .use-model-btn {
-  position: relative;
-  overflow: hidden;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  box-shadow: 0 1px 0 rgba(0,0,0,0.15);
+  background: #6ee7b7;
+  font-weight: 750;
 }
+
 .use-model-btn:hover {
-  box-shadow: 0 4px 14px rgba(52,211,153,0.35);
-  transform: translateY(-1px);
-}
-.use-model-btn::after {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -120%;
-  width: 40%;
-  height: 200%;
-  background: linear-gradient(
-    120deg,
-    transparent,
-    rgba(255,255,255,0.65),
-    transparent
-  );
-  transition: left 0.35s;
-  pointer-events: none;
-}
-.use-model-btn:hover::after {
-  left: 220%;
+  background: #a7f3d0;
 }
 
-/* Bottom close link subtle glow on hover */
-#free-modal-close-bottom:hover {
-  text-shadow: 0 0 6px rgba(52,211,153,0.4);
-}
-
-/* Extra polish on the promo box itself (more sazón) */
-#free-promo-box .text-emerald-400 {
-  transition: color 0.3s ease;
-}
-#free-promo-box:hover .text-emerald-400 {
-  color: #86efac;
-}
-
-/* Subtle inner glow on the promo headline span */
-#free-promo-box span[style*="gradient"] {
-  transition: filter 0.3s ease;
-}
-#free-promo-box:hover span[style*="gradient"] {
-  filter: brightness(1.15) saturate(1.1);
-}
-
-/* Modal header gem icon pulse */
-#free-models-modal .fa-gem {
-  animation: premium-pulse 3.2s ease-in-out infinite;
-}
-
-/* Make sure the grid cards feel expensive */
-#free-models-modal .premium-card .p-4 {
-  background: linear-gradient(to bottom, rgba(255,255,255,0.015), transparent);
-}
-
-/* =====================================================
-   🔥 EVEN MORE MAGIA — BUBBLES, MOVEMENT, COLOR TRANSITIONS
-   (after backup, user asked for more: burbujas + movimiento + transiciones de colores)
-   ===================================================== */
-
-/* === Promo box extra life: gentle floating + breathing === */
-@keyframes promo-float {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-3.5px) rotate(0.4deg); }
-}
 #free-promo-box {
-  animation: promo-float 7.2s ease-in-out infinite;
+  isolation: isolate;
 }
 
-/* Slow color breathing on the promo box background */
-#free-promo-box {
-  transition: background 1.2s ease;
-}
 #free-promo-box:hover {
-  background: linear-gradient(to bottom right, rgba(52,211,153,0.22), rgba(250,204,21,0.09), rgba(52,211,153,0.08));
+  border-color: #86efac;
 }
 
-/* === BUBBLES (the main request) === */
-@keyframes bubble-rise {
-  0% {
-    transform: translateY(110%) scale(0.6);
-    opacity: 0.1;
-  }
-  15% {
-    opacity: var(--b-opacity, 0.55);
-  }
-  85% {
-    opacity: var(--b-opacity, 0.55);
-  }
-  100% {
-    transform: translateY(-40%) scale(1.15);
-    opacity: 0;
-  }
+/* High-tier decorations use a bounded pool managed by the home lifecycle. */
+#hero-particles {
+  display: none;
+  contain: paint;
 }
 
-.bubble {
+:root[data-graphics="high"]:not([data-page-hidden]):not([data-motion-reduced])
+#hero-particles[data-decoration-active] {
+  display: block;
+}
+
+.home-particle {
   position: absolute;
-  bottom: -10%;
+  top: var(--y, 50%);
+  left: var(--x, 50%);
+  width: .3rem;
+  height: .3rem;
   border-radius: 50%;
-  pointer-events: none;
-  animation: bubble-rise linear infinite;
-  animation-duration: 5.5s;
-  filter: blur(0.3px);
-  box-shadow: 0 0 6px currentColor;
-  will-change: transform, opacity;
+  background: #a7f3d0;
+  animation: home-particle-drift 18s ease-in-out var(--stagger, 0s) infinite alternate;
 }
 
-/* Promo-specific bubbles get a little extra wobble for life */
-.promo-bubbles .bubble {
-  animation: bubble-rise linear infinite, bubble-wobble 3.2s ease-in-out infinite;
-}
-@keyframes bubble-wobble {
-  0%,100% { transform: translateX(0); }
-  50% { transform: translateX(1.5px); }
-}
-
-/* === Dynamic magic bubbles in the modal (spawned by JS) === */
-@keyframes magic-bubble-rise {
-  0% {
-    transform: translateY(120%) translateX(0) scale(0.4);
-    opacity: 0.15;
+@media (prefers-reduced-motion: reduce) {
+  #hero-particles[data-decoration-active] .home-particle { animation: none; }
+  :is(.animated-purple-btn, .premium-card), #nsfw-toggle-btn.is-transitioning::before {
+    transition: none;
   }
-  10% {
-    opacity: var(--b-opacity, 0.65);
-  }
-  70% {
-    transform: translateY(-25%) translateX(var(--drift, 0px)) scale(1);
-  }
-  100% {
-    transform: translateY(-55%) translateX(calc(var(--drift, 0px) * 1.6)) scale(0.7);
-    opacity: 0;
-  }
+  #studio-cta:is(:hover, :active), .premium-card:hover { transform: none; }
 }
 
-.magic-bubble {
-  position: absolute;
-  bottom: -8%;
-  border-radius: 9999px;
-  pointer-events: none;
-  animation: magic-bubble-rise cubic-bezier(0.22, 0.8, 0.3, 1) forwards;
-  filter: blur(0.4px);
-  will-change: transform, opacity;
-  box-shadow: 0 0 9px currentColor, 0 0 18px currentColor;
-}
-
-/* Extra color shift on some bubbles (subtle) */
-.magic-bubble:nth-child(3n) {
-  animation: magic-bubble-rise cubic-bezier(0.22, 0.8, 0.3, 1) forwards, color-breathe 2.8s linear infinite;
-}
-
-/* === Sparkles & twinkles (tiny moving light dots) === */
-@keyframes sparkle-twinkle {
-  0%, 100% { opacity: 0.2; transform: scale(0.6); }
-  50% { opacity: 0.95; transform: scale(1.1); }
-}
-
-.sparkle {
-  position: absolute;
-  width: 2.5px;
-  height: 2.5px;
-  background: #fff;
-  border-radius: 50%;
-  pointer-events: none;
-  animation: sparkle-twinkle 1.6s ease-in-out infinite;
-  box-shadow: 0 0 4px #facc15, 0 0 9px rgba(250,204,21,0.5);
-}
-.sparkle.gold { background: #facc15; }
-.sparkle.emerald { background: #34d399; box-shadow: 0 0 4px #34d399; }
-
-/* === More color transitions everywhere === */
-@keyframes color-breathe {
-  0%,100% { filter: hue-rotate(0deg) brightness(1); }
-  50% { filter: hue-rotate(18deg) brightness(1.15); }
-}
-
-@keyframes hue-shift-slow {
-  0%,100% { filter: hue-rotate(0deg); }
-  50% { filter: hue-rotate(28deg); }
-}
-
-/* Promo headline gradient now breathes colors */
-#free-promo-box span[style*="gradient"] {
-  animation: gradient-shift 3.5s linear infinite, color-breathe 4.8s ease-in-out infinite;
-}
-
-/* The WOW text gets stronger multi-color life */
-#free-promo-box .text-emerald-300 {
-  animation: premium-pulse 2.8s ease-in-out infinite, color-breathe 3.6s linear infinite;
-}
-
-/* Modal header also gets slow color breathing on the promo line */
-#free-models-modal p.text-emerald-400 {
-  transition: color 0.4s ease;
-}
-#free-models-modal:not(.hidden) p.text-emerald-400 {
-  animation: color-breathe 5.5s ease-in-out infinite;
-}
-
-/* === Cards get more alive movement === */
-.premium-card {
-  animation: card-breathe 9s ease-in-out infinite;
-}
-.premium-card:hover {
-  animation: none;
-}
-
-/* Very subtle living breath on cards */
-@keyframes card-breathe {
-  0%,100% { transform: scale(1); }
-  50% { transform: scale(1.002); }
-}
-
-/* Image gets a moving light sweep on hover (extra premium movement) */
-.premium-card:hover .premium-card-img::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    115deg,
-    transparent 35%,
-    rgba(255,255,255,0.28) 48%,
-    transparent 62%
-  );
-  background-size: 220% 100%;
-  animation: light-sweep 1.35s cubic-bezier(0.23,1,0.32,1) forwards;
-  pointer-events: none;
-}
-
-@keyframes light-sweep {
-  from { background-position: 180% 0; }
-  to   { background-position: -80% 0; }
-}
-
-/* === Use buttons get richer moving gradient on hover === */
-.use-model-btn {
-  background: linear-gradient(90deg, #34d399, #86efac, #34d399);
-  background-size: 200% 100%;
-  transition: background-position 0.4s ease, box-shadow 0.2s;
-}
-.use-model-btn:hover {
-  background-position: 120% 0;
-  box-shadow: 0 0 0 1px rgba(52,211,153,0.6), 0 6px 18px rgba(52,211,153,0.4);
-}
-
-/* === Modal content extra magic layers === */
-.premium-modal-content::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 24px;
-  background: radial-gradient(circle at 30% 20%, rgba(52,211,153,0.06), transparent 60%);
-  pointer-events: none;
-  z-index: 1;
-  animation: hue-shift-slow 22s linear infinite;
-}
-
-/* Slow moving soft glow orbs inside modal (pure CSS) */
-.premium-modal-content::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: 24px;
-  background: conic-gradient(from 90deg at 40% 30%, transparent, rgba(52,211,153,0.22), #facc15, transparent 70%);
-  opacity: 0.09;
-  z-index: -1;
-  animation: neon-rotate 11s linear infinite, hue-shift-slow 18s linear infinite;
-}
-
-/* === Tiny extra sparkles in the promo box (more movement) === */
-#free-promo-box::after {
-  content: '';
-  position: absolute;
-  top: 18%;
-  right: 18%;
-  width: 3px;
-  height: 3px;
-  background: #facc15;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 1.5px rgba(250,204,21,0.3),
-    22px 14px 0 0 #34d399,
-    -18px 32px 0 0 rgba(163,172,172,0.4);
-  animation: sparkle-twinkle 1.8s ease-in-out infinite;
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* Make the CTA hint gently bounce to invite click */
-#free-promo-box .inline-flex {
-  animation: gentle-bob 2.8s ease-in-out infinite;
-}
-@keyframes gentle-bob {
-  0%,100% { transform: translateY(0); }
-  50% { transform: translateY(-1.5px); }
-}
-
-/* === Final touch: when modal is open the whole thing feels alive === */
-#free-models-modal:not(.hidden) .premium-modal-content {
-  animation: premium-pulse 4.2s ease-in-out infinite;
-}
-
-/* More intense color transition on gem icon + title when open */
-#free-models-modal:not(.hidden) .fa-gem {
-  animation: premium-pulse 2.4s ease-in-out infinite, color-breathe 3.1s linear infinite;
-}
-
-/* Click ripple on the "Usar este modelo gratis" buttons (extra tactile movement) */
-@keyframes btn-ripple {
-  to {
-    transform: scale(2.4);
-    opacity: 0;
-  }
-}
-.use-model-btn {
-  position: relative;
-  overflow: hidden;
-}
-.use-model-btn .ripple {
-  position: absolute;
-  border-radius: 50%;
-  background: rgba(255,255,255,0.45);
-  transform: scale(0.2);
-  animation: btn-ripple 520ms cubic-bezier(0.23,1,0.32,1) forwards;
-  pointer-events: none;
-}
-
-/* ========================================================
-   🌿 MAGIA GLOBAL PARA TODA LA INTERFAZ
-   Transiciones de colores verdes, burbujas (grandes/pequeñas),
-   movimiento de figuras, animaciones para que el fondo no se vea muerto.
-   ======================================================== */
-
-/* --- Burbujas globales (pequeñas y grandes) --- */
-@keyframes bubble-rise-global {
-  0% { transform: translateY(120%) scale(0.5); opacity: 0.1; }
-  10% { opacity: 0.65; }
-  85% { opacity: 0.55; }
-  100% { transform: translateY(-35%) scale(1.1); opacity: 0; }
-}
-
-.bubble-global {
-  position: absolute;
-  border-radius: 9999px;
-  pointer-events: none;
-  filter: blur(0.6px);
-  will-change: transform, opacity;
-  animation: bubble-rise-global linear forwards;
-  box-shadow: 0 0 10px currentColor;
-}
-
-/* Burbujas más grandes y suaves (para dar más presencia) */
-.bubble-global.large {
-  filter: blur(1px);
-  opacity: 0.38;
-  box-shadow: 0 0 22px currentColor;
-}
-
-/* --- Figuras flotantes (diamantes, triángulos, líneas) con movimiento --- */
-@keyframes figure-drift {
-  0%,100% { transform: translate(0,0) rotate(0deg); }
-  25% { transform: translate(18px, -12px) rotate(12deg); }
-  50% { transform: translate(-8px, 22px) rotate(-8deg); }
-  75% { transform: translate(11px, -18px) rotate(18deg); }
-}
-
-.float-figure {
-  position: absolute;
-  pointer-events: none;
-  opacity: 0.18;
-  animation: figure-drift 38s ease-in-out infinite;
-  will-change: transform;
-}
-
-.float-figure.diamond {
-  width: 9px;
-  height: 9px;
-  background: #34d399;
-  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
-  box-shadow: 0 0 8px #34d399;
-}
-
-.float-figure.triangle {
-  width: 0;
-  height: 0;
-  border-left: 7px solid transparent;
-  border-right: 7px solid transparent;
-  border-bottom: 12px solid #34d399;
-  filter: drop-shadow(0 0 4px #34d399);
-}
-
-.float-figure.line {
-  width: 28px;
-  height: 1px;
-  background: linear-gradient(to right, transparent, #34d399, transparent);
-  transform-origin: left center;
-}
-
-.float-figure.circle {
-  border-radius: 50%;
-  border: 1px solid rgba(52,211,153,0.5);
-  background: transparent;
-}
-
-/* Variaciones de color y velocidad */
-.float-figure.gold { background: #facc15; box-shadow: 0 0 8px #facc15; border-color: #facc15; }
-
-/* Figuras que contrastan con azules oscuros profundos (para que resalten contra el fondo verde-azul) */
-.float-figure.blue-contrast {
-  background: #1e3a5f;
-  box-shadow: 0 0 11px #1e3a5f;
-  border-color: #0f172a;
-  opacity: 0.22;
-}
-.float-figure.blue-contrast.diamond,
-.float-figure.blue-contrast.circle {
-  background: #1e3a5f;
-}
-.float-figure.blue-contrast.triangle {
-  border-bottom-color: #1e3a5f;
-}
-
-.float-figure.slow { animation-duration: 62s; }
-.float-figure.fast { animation-duration: 24s; }
-
-/* --- Transiciones de color verde en toda la interfaz --- */
-@keyframes green-glow-cycle {
-  0%,100% { box-shadow: 0 0 6px rgba(52,211,153,0.2); }
-  50% { box-shadow: 0 0 18px rgba(52,211,153,0.55), 0 0 32px rgba(52,211,153,0.25); }
-}
-
-@keyframes text-green-shift {
-  0%,100% { color: #e4e4e7; }
-  50% { color: #86efac; }
-}
-
-/* Títulos y headings con vida verde */
-h1, h2, .hero-title, #generator-section h2 {
-  transition: color 1.8s ease, text-shadow 1.8s ease;
-}
-h1:hover, h2:hover, .hero-title:hover {
-  color: #a1a1aa;
-  text-shadow: 0 0 12px rgba(52,211,153,0.25);
-}
-
-/* Botones generales con transiciones verdes */
-.animated-purple-btn,
-.glass button,
-button {
-  transition: all 0.25s cubic-bezier(0.23,1,0.32,1);
-}
-.animated-purple-btn:hover {
-  box-shadow: 0 0 0 1px rgba(52,211,153,0.4), 0 0 18px rgba(52,211,153,0.25);
-  border-color: rgba(52,211,153,0.5);
-}
-
-/* Glass elements con bordes y glows verdes animados */
-.glass {
-  transition: border-color 0.6s ease, box-shadow 0.6s ease;
-}
-.glass:hover {
-  border-color: rgba(52,211,153,0.25);
-  box-shadow: 0 0 0 1px rgba(52,211,153,0.15);
-}
-
-/* Etiquetas de carruseles (PAISAJES, ANIME, REALISMO) con movimiento verde */
-.neon-paisajes, .neon-anime, .neon-realismo {
-  transition: color 0.8s ease, text-shadow 0.8s ease;
-}
-.neon-paisajes:hover { color: #86efac; text-shadow: 0 0 12px rgba(52,211,153,0.6); }
-.neon-anime:hover { color: #86efac; text-shadow: 0 0 12px rgba(52,211,153,0.6); }
-.neon-realismo:hover { color: #86efac; text-shadow: 0 0 12px rgba(52,211,153,0.6); }
-
-/* Generator: tabs, controles y botones con acentos verdes vivos */
-.model-tab, .aspect-tab, .format-tab {
-  transition: border-color 0.3s, box-shadow 0.3s, background-color 0.3s;
-}
-.model-tab:hover:not(.active),
-.aspect-tab:hover:not(.active),
-.format-tab:hover:not(.active) {
-  border-color: rgba(52,211,153,0.4);
-  box-shadow: 0 0 0 1px rgba(52,211,153,0.15);
-}
-
-#static-generate-btn {
-  transition: all 0.3s ease;
-}
-#static-generate-btn:hover {
-  box-shadow: 0 0 0 1px rgba(52,211,153,0.5), 0 0 22px rgba(52,211,153,0.3);
-}
-
-/* Inputs y sliders del generador con glow verde al focus */
-input[type="text"], input[type="number"], textarea, select {
-  transition: border-color 0.25s, box-shadow 0.25s;
-}
-input:focus, textarea:focus, select:focus {
-  border-color: rgba(52,211,153,0.6);
-  box-shadow: 0 0 0 3px rgba(52,211,153,0.12);
-}
-
-/* --- Contenedores de partículas con algo de profundidad --- */
-#ambient-particles, #hero-particles, #franjas-particles, #generator-particles {
-  mix-blend-mode: screen;
-  opacity: 0.75;
-}
-
-/* Pequeño extra: iconos y elementos decorativos respiran verde */
-.fa-fire, .fa-gift, .fa-gem, .fa-magic, .fa-compass, .fa-pen {
-  transition: color 1.2s ease, filter 1.2s ease;
-}
-button:hover .fa-fire,
-button:hover .fa-gift {
-  color: #86efac;
-  filter: drop-shadow(0 0 3px rgba(52,211,153,0.6));
-}
-
-/* Hacer que el grid sutil del fondo también tenga un toque verde muy suave */
-.subtle-grid {
-  animation: grid-green-pulse 55s linear infinite;
-}
-@keyframes grid-green-pulse {
-  0%,100% { opacity: 0.7; }
-  50% { opacity: 1; }
-}
-
-/* =====================================================
-   MÁS MAGIA ESPLÉNDIDA - Difuminaciones y vida global
-   Transiciones de color verde <-> azul oscuro por toda la UI
-   + más movimiento y contraste
-   ===================================================== */
-
-/* El body y contenedores principales respiran con el fondo */
-body {
-  transition: background 4s ease;
-}
-
-/* Glass y elementos con bordes que cambian entre verde y azul profundo */
-.glass, .premium-modal-content, .sfw-horizontal-strip {
-  border-color: rgba(52,211,153,0.18);
-  transition: border-color 1.8s ease, box-shadow 1.8s ease;
-}
-.glass:hover, .premium-modal-content:hover {
-  border-color: rgba(30,58,95,0.35);
-  box-shadow: 0 0 0 1px rgba(30,58,95,0.22), 0 0 28px rgba(52,211,153,0.18);
-}
-
-/* Títulos y textos principales con transición de color vivo */
-.hero-title, h1, h2, .neon-paisajes, .neon-anime, .neon-realismo {
-  transition: color 2.2s ease, text-shadow 2.2s ease;
-}
-.hero-title:hover {
-  color: #a3e635;
-  text-shadow: 0 0 18px rgba(52,211,153,0.4), 0 0 32px rgba(30,58,95,0.25);
-}
-
-/* Botones y controles con glow que se difumina verde-azul */
-.animated-purple-btn, #static-generate-btn, .use-model-btn {
-  transition: box-shadow 0.6s ease, background 0.8s ease, color 0.6s ease;
-}
-.animated-purple-btn:hover, #static-generate-btn:hover {
-  box-shadow:
-    0 0 0 1px rgba(52,211,153,0.55),
-    0 0 22px rgba(52,211,153,0.35),
-    0 0 38px rgba(30,58,95,0.22);
-}
-
-/* Partículas y figuras tienen un poco más de "vida" con animación de opacidad */
-#ambient-particles .bubble-global,
-#hero-particles .bubble-global,
-#franjas-particles .bubble-global,
-#generator-particles .bubble-global {
-  animation: bubble-rise-global linear forwards, particle-life 14s ease-in-out infinite;
-}
-
-@keyframes particle-life {
-  0%,100% { opacity: 0.55; }
-  50% { opacity: 0.82; }
-}
-
-/* Las figuras también tienen ciclo de color sutil */
-.float-figure {
-  transition: background 3.5s ease, box-shadow 3.5s ease;
-}
-.float-figure.blue-contrast {
-  animation: figure-color-shift 28s ease-in-out infinite;
-}
-
-@keyframes figure-color-shift {
-  0%,100% { filter: hue-rotate(0deg) brightness(1); }
-  50% { filter: hue-rotate(22deg) brightness(1.2); }
+@keyframes home-particle-drift {
+  0% { transform: translate(-5px, 8px); opacity: .16; }
+  60% { opacity: .42; }
+  100% { transform: translate(14px, -14px); opacity: .08; }
 }
 
 /* Estilos para la sección de encuestas */
@@ -1519,30 +794,9 @@ body {
   box-shadow: 0 0 0 3px rgba(52,211,153,0.15);
 }
 
-/* Pequeño extra espléndido: el logo y nav icons tienen glow verde-azul al hover */
-.logo-glass, .top-nav-icon {
-  transition: filter 0.4s ease, box-shadow 0.4s ease;
-}
+/* Let the background stay fixed while panels and controls scroll. */
 .logo-glass:hover, .top-nav-icon:hover {
-  filter: brightness(1.15) saturate(1.3);
-  box-shadow: 0 0 12px rgba(52,211,153,0.25);
-}
-
-/* Para que las franjas y carruseles se sientan parte del fondo vivo */
-.vertical-image-carousel, .sfw-horizontal-strip {
-  transition: box-shadow 1.5s ease;
-}
-.vertical-image-carousel:hover, .sfw-horizontal-strip:hover {
-  box-shadow: 0 0 0 1px rgba(52,211,153,0.15), inset 0 0 60px rgba(30,58,95,0.12);
-}
-
-/* Último toque: el generador cuando aparece tiene un pulso inicial de vida */
-#generator-section:not(.hidden) .glass {
-  animation: generator-wake 1.8s ease-out;
-}
-@keyframes generator-wake {
-  0% { box-shadow: 0 0 0 1px rgba(52,211,153,0.6), 0 0 45px rgba(30,58,95,0.4); }
-  100% { box-shadow: 0 0 0 1px rgba(52,211,153,0.12); }
+  border-color: rgb(52 211 153 / .3);
 }
 
 /* ============================================
@@ -1553,12 +807,22 @@ body {
 .floating-generator {
   top: min(100px, 10dvh);
   max-width: calc(100vw - 1.5rem);
-  min-height: min(720px, calc(90dvh - 1rem));
+  height: min(720px, calc(90dvh - 1rem));
+  min-height: min(420px, calc(90dvh - 1rem));
   max-height: calc(90dvh - 1rem);
   transition: width 0.2s cubic-bezier(0.23,1,0.32,1),
               height 0.2s cubic-bezier(0.23,1,0.32,1);
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+.floating-generator.is-resizing {
+  transition: none;
+}
+
+.floating-generator #float-header,
+.floating-generator .resize-handle {
+  touch-action: none;
 }
 
 .floating-generator.minimized {
@@ -1624,7 +888,6 @@ body {
   overflow: hidden;
   border: 1px solid rgba(255,255,255,0.08);
   background: rgba(15,15,18,0.6);
-  backdrop-filter: blur(8px);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
