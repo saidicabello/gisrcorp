@@ -122,7 +122,7 @@ function parseEvent(body, nowSeconds) {
   return event;
 }
 
-export async function createPayments(db, { jobs, webhookSecret, clock = Date.now }) {
+export async function createPayments(db, { jobs, webhookSecret, onApproved = () => {}, clock = Date.now }) {
   if ((typeof webhookSecret !== 'string' && !Buffer.isBuffer(webhookSecret))
     || Buffer.byteLength(webhookSecret) < 32) {
     throw new TypeError('El secreto local de pagos debe tener al menos 32 bytes.');
@@ -238,11 +238,12 @@ export async function createPayments(db, { jobs, webhookSecret, clock = Date.now
     const receivedAt = now();
     if (!existingTransaction) {
       await insertTransaction.run(event.transactionId, order.id, mode, event.status, receivedAt);
+      await settleOrder.run(event.status, receivedAt, order.id);
       if (event.status === 'approved') {
         const { userId } = await selectOrderOwner.get(order.id);
         await jobs.grantCreditsInTransaction(userId, order.credits, `payment:${order.id}`, { kind: 'purchase' });
+        await onApproved(userId, order.id);
       }
-      await settleOrder.run(event.status, receivedAt, order.id);
     }
     await insertEvent.run(event.id, event.transactionId, order.id, bodyHash, receivedAt);
     return selectOrder.get(order.id);

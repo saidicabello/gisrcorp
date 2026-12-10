@@ -16,6 +16,7 @@ RUN --mount=type=bind,from=assets,source=/app,target=/bundle \
  && rm -rf /var/lib/apt/lists/* \
  && install -d -o node -g node -m 0700 /var/lib/gisrcorp \
  && cp -a /bundle/node_modules /bundle/dist /bundle/package.json /bundle/server /bundle/scripts . \
+ && install -D -m 0644 /bundle/src/restored-assets/logo-oso-gisr.jpg ./src/restored-assets/logo-oso-gisr.jpg \
  && chmod -R a+rX /app
 USER node
 EXPOSE 3000

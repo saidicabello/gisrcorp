@@ -12,6 +12,7 @@ import {
 import { createJobs } from './jobs.mjs';
 import { createPayments } from './payments.mjs';
 import { createMockProvider } from './providers/mock.mjs';
+import { createVouchers, documentId } from './vouchers.mjs';
 
 const prefix = '/api/v1';
 const jobRoute = /^\/jobs\/([\da-z-]{1,64})(?:\/(cancel|media|report))?$/i;
@@ -65,7 +66,7 @@ export async function createApp({
   const mediaDir = resolve(dataDir, 'media');
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
   const db = await openAppDatabase(dataDir, { databaseUrl });
-  let auth, jobs, payments;
+  let auth, jobs, payments, vouchers;
   try {
     auth = await createAuth(db, {
       dataDir,
@@ -76,7 +77,10 @@ export async function createApp({
     jobs = await createJobs(db, {
       provider, mediaDir, retentionMs, workerConcurrency: concurrency, mediaStorage, videoPolicy, jobTimeoutMs
     });
-    payments = await createPayments(db, { jobs, webhookSecret });
+    payments = await createPayments(db, {
+      jobs, webhookSecret, onApproved: (userId, orderId) => vouchers.issueInTransaction(userId, orderId),
+    });
+    vouchers = await createVouchers(db);
   } catch (error) {
     await db.close().catch(() => {});
     throw error;
@@ -147,6 +151,18 @@ export async function createApp({
       return send({ revoked: true });
     }
     if (apiPath === '/account' && method === 'GET') return send({ user, wallet: await jobs.wallet(requireUser()) });
+    if (apiPath === '/vouchers' && method === 'GET') return send(await vouchers.list(requireUser(), url.searchParams.get('before')));
+    if (apiPath.startsWith('/vouchers/') && ['GET', 'HEAD'].includes(method)) {
+      const userId = requireUser();
+      const id = apiPath.slice('/vouchers/'.length);
+      if (!documentId.test(id)) throw problem(404, 'voucher_not_found', 'No se encontró el voucher.');
+      const { bytes, filename } = await vouchers.pdf(userId, id);
+      res.writeHead(200, {
+        'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store',
+        'Content-Length': bytes.length, 'Content-Disposition': `attachment; filename="${filename}"`,
+      });
+      return res.end(method === 'HEAD' ? undefined : bytes);
+    }
     if (apiPath === '/privacy/requests' && method === 'POST') {
       return send({ request: await auth.requestPrivacy(requireUser(), await body()) }, 201);
     }
@@ -298,5 +314,5 @@ export async function createApp({
     }
   }
 
-  return { server, jobs, auth, payments, close };
+  return { server, jobs, auth, payments, vouchers, close };
 }
