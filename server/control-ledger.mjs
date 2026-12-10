@@ -128,10 +128,10 @@ export async function createControlLedger(db) {
     FROM control_entries e LEFT JOIN control_entries o ON o.id=e.reversal_of WHERE ${conditions}
     GROUP BY e.debit,e.credit,e.source,COALESCE(o.kind,e.kind),e.kind,e.method,e.category,e.supplier`);
   const series = grain => db.prepare(`SELECT ${periodBucket(db.dialect,'e.occurred_at',grain)} AS period,
-    d.kind AS debit_kind,c.kind AS credit_kind,e.debit,e.credit,e.kind,e.source,
+    d.kind AS debit_kind,c.kind AS credit_kind,e.debit,e.credit,e.kind,e.source,e.category,
     SUM(e.amount_minor) AS amount FROM control_entries e JOIN control_accounts d ON d.code=e.debit
     JOIN control_accounts c ON c.code=e.credit WHERE ${conditions}
-    GROUP BY period,d.kind,c.kind,e.debit,e.credit,e.kind,e.source ORDER BY period`);
+    GROUP BY period,d.kind,c.kind,e.debit,e.credit,e.kind,e.source,e.category ORDER BY period`);
   const refunds = db.prepare(`SELECT COALESCE(SUM(CASE WHEN x.reversal_of IS NOT NULL THEN -x.amount_minor ELSE x.amount_minor END),0) AS amount
     FROM control_entries x LEFT JOIN control_entries original ON original.id=x.reversal_of
     WHERE x.reference=? AND x.currency=? AND COALESCE(original.kind,x.kind) IN (?,?)`);
@@ -144,7 +144,8 @@ export async function createControlLedger(db) {
     LEFT JOIN control_entries l ON l.event_key='recharge:' || t.id
     LEFT JOIN payment_vouchers v ON v.transaction_id=t.id
     LEFT JOIN credit_ledger c ON c.user_id=o.user_id AND c.reference='payment:' || o.id AND c.available_delta=o.credits
-    WHERE o.status='approved' AND (t.id IS NULL OR l.id IS NULL OR l.kind <> 'recharge' OR l.amount_minor <> o.amount_minor
+    WHERE o.status='approved' AND o.currency=? AND COALESCE(t.recorded_at,o.created_at)>=? AND COALESCE(t.recorded_at,o.created_at)<?
+       AND (t.id IS NULL OR l.id IS NULL OR l.kind <> 'recharge' OR l.amount_minor <> o.amount_minor
        OR l.currency <> o.currency OR v.id IS NULL OR c.reference IS NULL)
     ORDER BY o.created_at DESC,o.id LIMIT 200`);
 
@@ -235,7 +236,7 @@ export async function createControlLedger(db) {
         reference:original.reference,description:textField(data.reason,240),category:original.category,supplier:original.supplier,
         method:original.method,fx:original.fx_micros ? {micros:original.fx_micros,date:original.fx_date,origin:original.fx_origin} : null,reversal:id});
     },
-    discrepancies: () => discrepancies.all(),
+    discrepancies: f => discrepancies.all(f.currency,f.start,f.end),
     entries: (f,limit,offset=0) => selectEntries().all(...binds(f),limit,offset),
     flows: f => flows.all(...binds(f)),
     series: f => series(f.group ?? 'day').all(...binds(f)),

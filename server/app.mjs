@@ -60,6 +60,7 @@ export async function createApp({
   mailProvider = createMockMailProvider(),
   mailTokenKey,
   authClock,
+  operationClock,
   runWorker = true,
   webhookSecret = process.env.DEMO_WEBHOOK_SECRET || randomBytes(32),
   logger = console
@@ -80,7 +81,7 @@ export async function createApp({
   try {
     auth = await createAuth(db, {
       dataDir,
-      now: authClock,
+      now: authClock ?? operationClock,
       onVerify: async userId => {
         if (demo) await jobs.grantCreditsInTransaction(userId, 10, 'registration', { kind: 'promotion' });
       },
@@ -90,12 +91,12 @@ export async function createApp({
     });
     access = await createControlAccess(db);
     jobs = await createJobs(db, {
-      provider, mediaDir, retentionMs, workerConcurrency: concurrency, mediaStorage, videoPolicy, jobTimeoutMs,
+      provider, mediaDir, retentionMs, now:operationClock, workerConcurrency: concurrency, mediaStorage, videoPolicy, jobTimeoutMs,
       onRefund: (...args) => mail.refund(...args),
       onCompleted: (...args) => mail.generation(...args),
     });
     payments = await createPayments(db, {
-      jobs, webhookSecret,
+      jobs, webhookSecret, clock:operationClock,
       onApproved: async (userId, orderId) => {
         await ledger.recharge(orderId);
         await mail.recharge(userId, await vouchers.issueInTransaction(userId, orderId));

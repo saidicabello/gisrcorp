@@ -8,7 +8,7 @@ const teal = rgb(0.08, 0.78, 0.68);
 const white = rgb(1, 1, 1);
 const mist = rgb(0.94, 0.97, 0.98);
 const dateFormat = new Intl.DateTimeFormat('es-PE', {
-  dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC',
+  dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Lima',
 });
 const numberFormat = new Intl.NumberFormat('es-PE');
 
@@ -52,7 +52,7 @@ export async function renderVoucher(voucher) {
 
   const fields = [
     ['Identificador', number, 453],
-    ['Fecha de confirmación', `${dateFormat.format(date)} UTC`, 412],
+    ['Fecha de confirmación', `${dateFormat.format(date)} (Lima)`, 412],
     ['Concepto', `${concept} · ${numberFormat.format(credits)} créditos`, 371],
     ['Estado', mode === 'demo' ? 'Confirmada · Demostración' : 'Confirmada', 330],
   ];

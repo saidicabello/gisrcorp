@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import { URI } from 'otpauth';
 import { unzipSync,strFromU8 } from 'fflate';
 import { createApp } from '../server/app.mjs';
-import { limaDay } from '../server/control-ledger.mjs';
+import { limaDay,reportFilters } from '../server/control-ledger.mjs';
+import { projectScenario } from '../src/control/scenario.js';
 import { backupSnapshot,restoreSnapshot } from '../scripts/snapshot.mjs';
 
 const password='Synthetic integration password for Control';
@@ -50,7 +51,7 @@ test('Control isolates roles and sessions and keeps financial operations auditab
   const owner=await admin();
   assert.equal((await control('/summary',owner)).status,403);
   await app.access.bootstrapOwner(owner.user.id);
-  const recovery = (await app.access.recoveryCodes(owner.user.id))[0];
+  const [recovery,unusedRecovery] = await app.access.recoveryCodes(owner.user.id);
   const restoredLogin = await control('/login',{body:{email:owner.email,password,recovery}});
   assert.equal(restoredLogin.status,200);
   assert.equal((await control('/login',{body:{email:owner.email,password,recovery}})).status,401);
@@ -79,6 +80,19 @@ test('Control isolates roles and sessions and keeps financial operations auditab
   const v=vouchers.vouchers[0];
   assert.equal((await control('/voucher/'+v.id,owner)).status,200);
   assert.equal((await control('/voucher/'+v.id,{cookie:customerCookie})).status,403);
+  const inline=await control('/voucher/'+v.id+'?view=inline',owner);
+  assert.match(inline.headers.get('content-disposition'),/^inline/);
+  const list=(await (await control('/clients?page=1&activity=active&verified=yes&q='+customer.user.id,owner)).json());
+  assert.deepEqual(list.rows.map(row=>row.id),[customer.user.id]);
+  assert.ok(!Object.hasOwn(list.rows[0],'email'));
+  assert.equal((await control('/clients/'+customer.user.id,{cookie:customerCookie})).status,403);
+  assert.equal((await control('/clients/'+customer.user.id,staff)).status,403);
+  assert.equal((await control('/clients/'+owner.user.id,owner)).status,404);
+  const history=await (await control('/clients/'+customer.user.id+'?tab=payments&page=1',owner)).json();
+  assert.equal(history.rows[0].id,topup.id);
+  const creditsHistory=await (await control('/clients/'+customer.user.id+'?tab=credits&page=1',owner)).json();
+  assert.ok(creditsHistory.rows.some(row=>row.available_delta===10));
+  assert.ok(!JSON.stringify(history).includes(customerEmail));
 
   const day=limaDay();
   const key={'Idempotency-Key':randomUUID()};
@@ -98,12 +112,18 @@ test('Control isolates roles and sessions and keeps financial operations auditab
   assert.deepEqual(await (await write('/imports/confirm',deposit)).json(),{duplicate:false,inserted:1});
   assert.deepEqual(await (await write('/imports/confirm',deposit)).json(),{duplicate:true,inserted:0});
   assert.equal((await (await control('/reconciliation'+query,owner)).json()).bank[0].difference,0);
+  assert.equal((await write('/journal',{...expense,source:'estimate',amountMinor:89,reference:'synthetic-estimate'},
+    {'Idempotency-Key':randomUUID()})).status,200);
   const report=await control('/export/journal'+query,owner);
-  assert.match(await report.text(),/'=Texto importado/);
+  const csvReport=await report.text();
+  assert.match(csvReport,/'=Texto importado/);
+  assert.ok(csvReport.includes('"Egresos efectivos",431'));
+  assert.ok(csvReport.includes('"Egresos estimados",89'));
   const excel=await control('/export/journal'+query+'&format=xlsx',owner);
   const xml=strFromU8(unzipSync(new Uint8Array(await excel.arrayBuffer()))['xl/worksheets/sheet1.xml']);
   assert.match(xml,/<t xml:space="preserve">=Texto importado<\/t>/);
   assert.doesNotMatch(xml,/<f>/);
+  assert.match(xml,/Egresos efectivos<\/t><\/is><\/c><c><v>431<\/v>/);
   const content=new Blob([await (await app.vouchers.pdf(customer.user.id,v.id)).bytes],{type:'application/pdf'});
   assert.equal((await control('/document/'+entry.id,{cookie:owner.cookie,body:content,options:{'X-Control-TOTP':nextFactor(owner.otp)}})).status,200);
   assert.equal((await control('/document/'+entry.id,owner)).status,200);
@@ -124,10 +144,31 @@ test('Control isolates roles and sessions and keeps financial operations auditab
   const summary=await (await control('/summary'+query,owner)).json();
   assert.equal(summary.confirmed,900);
   assert.equal(summary.expense,100);
+  assert.equal(summary.estimateExpense,89);
+  assert.deepEqual([summary.bridge.gross,summary.bridge.refunds,summary.bridge.chargebacks,summary.bridge.expected,summary.bridge.clearing],
+    [1000,100,100,800,800]);
+  assert.equal(summary.accounts.reduce((sum,row)=>sum+row.debit-row.credit,0),0);
+  const filtered=await (await control('/journal'+query+'&kind=chargeback&q='+v.transactionId,owner)).json();
+  assert.deepEqual(filtered.rows.map(r=>r.kind),['chargeback']);
+  const orders=await (await control('/payments'+query+'&page=1&status=pending',owner)).json();
+  assert.equal(orders.total,0);
+  const month=await (await control('/summary'+query+'&group=month',owner)).json();
+  assert.deepEqual(month.chart.map(r=>r.period),[day.slice(0,7)]);
+  assert.equal(month.chart[0].recharges,1000);
+  assert.deepEqual(month.bridge,summary.bridge);
   assert.equal((await (await control('/audit',owner)).json()).filter(r=>r.action==='export').length,2);
   const sessions=await (await control('/sessions',owner)).json();
   assert.equal((await write('/sessions/revoke',{id:sessions.find(r=>!r.current).id})).status,200);
 
+  const credentials=await app.auth.rotateAdministrator(owner.email,'Replacement Control integration password',app.access.rotateOwnerRecovery);
+  assert.equal((await control('/summary',owner)).status,401);
+  await assert.rejects(()=>app.auth.login({email:owner.email,password,totp:nextFactor(owner.otp)}),{code:'invalid_credentials'});
+  const newPassword='Replacement Control integration password';
+  await assert.rejects(()=>app.auth.login({email:owner.email,password:newPassword,recovery:unusedRecovery}),{code:'mfa_required'});
+  const newFactor=URI.parse(credentials.uri);
+  time+=16*60_000;
+  const fresh=await app.auth.login({email:owner.email,password:newPassword,totp:nextFactor(newFactor)});
+  assert.equal((await control('/summary',{cookie:'gis_session='+fresh.session})).status,200);
   if (!testDb) {
     await app.close();
     closed=true;
@@ -142,4 +183,15 @@ test('Control isolates roles and sessions and keeps financial operations auditab
       assert.ok((await recovered.ledger.entries({start:day+'T05:00:00.000Z',end:'2099-01-01T00:00:00.000Z',currency:'PEN',source:'',category:''},30)).some(r=>r.id===entry.id));
     } finally { await recovered.close(); }
   }
+});
+
+test('scenario is exact in cents and bounds sales to available GPU time',()=>{
+  const result=projectScenario({price:200,hourly:360,seconds:60,hours:1,fixed:100,fee:500,sales:100});
+  assert.deepEqual(result,{gpu:6,commission:10,margin:184,idle:0,result:10940,capacity:60,realizable:60,minimum:3});
+  assert.equal(projectScenario({price:1,hourly:360,seconds:60,hours:1,fixed:100,fee:0,sales:10}).minimum,null);
+});
+test('Lima cutoffs and year grouping do not depend on the host timezone',()=>{
+  const range=reportFilters(new URLSearchParams({from:'2026-12-10',to:'2026-12-10',group:'year'}));
+  assert.deepEqual([range.start,range.end,range.group],['2026-12-10T05:00:00.000Z','2026-12-11T05:00:00.000Z','year']);
+  assert.equal(limaDay(new Date('2026-12-10T04:59:59Z')),'2026-12-09');
 });

@@ -1,15 +1,16 @@
 import { appTransaction } from './database.mjs';
 import { objectBody, problem } from './errors.mjs';
 import { jsonBody, rawBody, sessionCookie, setSessionCookie } from './http.mjs';
-import { categories, reportFilters } from './control-ledger.mjs';
+import { categories, pageNumber, reportFilters } from './control-ledger.mjs';
 import { controlRoles } from './control-access.mjs';
+import { createCommercialVideoPolicy } from './commercial-video.mjs';
 import { exportControl } from './control-report.mjs';
 
 const cleanId = /^[a-f0-9-]{36}$/;
 const exportTypes={csv:'text/csv; charset=utf-8',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
-const setAttachment=(res,format,filename,bytes,contentType)=> {
+const setAttachment=(res,format,filename,bytes,contentType,inline=false)=> {
   res.writeHead(200,{'Content-Type':contentType ?? exportTypes[format],
-    'Content-Length':bytes.length,'Cache-Control':'private, no-store','Content-Disposition':`attachment; filename="${filename}.${format}"`});
+    'Content-Length':bytes.length,'Cache-Control':'private, no-store','Content-Disposition':`${inline?'inline':'attachment'}; filename="${filename}.${format}"`});
   res.end(bytes);
 };
 const safeEntry = ({actor_id,event_key,...row}) => row;
@@ -26,11 +27,16 @@ async function reportRows(dataset,f,ledger,ops) {
       income:()=>direction(r,'income')!==0,expenses:()=>direction(r,'expense')!==0,fees:()=>r.credit==='fees'||r.debit==='fees',
       refunds:()=>r.kind==='money_refund'||r.kind==='chargeback',
     }[dataset]?.() ?? true));
-    const totals=await ops.overview(f);
-    return [['Ingresos reconocidos',totals.income],['Egresos',totals.expense],['Resultado',totals.result],['Asientos incluidos',relevant.length],
+    const totals=await ops.bookTotals(f,false);
+    return [['Ingresos reconocidos',totals.income],['Egresos efectivos',totals.expense],['Egresos estimados',totals.estimateExpense],
+      ['Resultado',totals.result],['Caja neta',totals.bank],['Pasarela por liquidar',totals.bridge.clearing],['Asientos incluidos',relevant.length],
       ...grid('Asientos',fields,relevant)];
   }
-  if (dataset==='recharges') return grid('Recargas',['id','amount_minor','currency','status','created_at','transaction_id'],await ops.payments(f));
+  if (dataset==='recharges') {
+    const orders=await ops.insights.orderReport(f);
+    if (orders.length>10000) throw problem(400,'control_export','Acorta el intervalo para exportar hasta 10 000 recargas.');
+    return grid('Recargas',['id','amount_minor','currency','status','created_at','transaction_id'],orders);
+  }
   if (dataset==='credits') return grid('Créditos',['kind','count','available_delta','reserved_delta'],await ops.creditMovements(f));
   if (dataset==='reconciliation') {
     const r=await ops.recon(f);
@@ -45,7 +51,7 @@ async function reportRows(dataset,f,ledger,ops) {
   }
   if (dataset==='costs') {
     const c=await ops.costs(f);
-    return [['Mediciones pendientes',c.pending.length],...grid('Rentabilidad',['job_id','gpu','model','workflow','basis','seconds','currency','direct','allocated','total','per_second','margin'],c.rows)];
+    return [['Origen de costos',c.basis],['Mediciones pendientes',c.pending.length],...grid('Rentabilidad',['job_id','gpu','model','workflow','basis','seconds','currency','direct','allocated','total','per_second','margin'],c.rows)];
   }
   throw problem(404,'control_export','Reporte no disponible.');
 }
@@ -91,7 +97,7 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
         const result=await appTransaction(db,async()=>{
           await access.permission(await auth.current(cookie),area);
           const result=await callback();
-          await access.audit(user.id,action,resource);
+          await access.audit(user.id,action,result?.id ?? resource);
           return result;
         });
         return send(result ?? {ok:true});
@@ -103,30 +109,51 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
 
     const [section,id]=path.slice(1).split('/');
     if (method==='GET') {
-      const f=reportFilters(url.searchParams);
+      const f={...reportFilters(url.searchParams),costBasis:url.searchParams.get('basis')||'estimated'};
+      const page=pageNumber(url.searchParams);
       const datasets = {
         summary:['summary', async()=>({...await ops.overview(f),alerts:(await ops.recon(f)).payments.length})],
-        payments:['ledger',()=>ops.payments(f)],
+        payments:['ledger',()=>url.searchParams.has('page')?ops.insights.orderPage(f,page):ops.payments(f)],
+        'finance-metrics':['ledger',()=>ops.bookTotals(f)],
         reconciliation:['ledger',()=>ops.recon(f)],
         journal:['ledger',async()=> {
-          const page=Number(url.searchParams.get('page')||1);
-          if (!Number.isSafeInteger(page)||page<1||page>10000) throw problem(400,'control_page','Página inválida.');
           const rows=await ledger.entries(f,31,(page-1)*30);
           return {rows:rows.slice(0,30).map(safeEntry),next:rows.length>30?page+1:null};
         }],
         accounts:['ledger',()=>ledger.accounts()],
-        clients:['clients',()=>ops.clients()],
+        clients:['clients',()=>url.searchParams.has('page')?ops.insights.clientList(f,url.searchParams):ops.clients()],
         members:['security',()=>access.members()],
         sessions:['security',()=>auth.adminSessions(user.id,cookie)],
-        audit:['security',()=>access.events()],
+        audit:['security',()=>url.searchParams.has('page')?ops.insights.audit(f,page):access.events()],
         alerts:['security',async()=>demo ? (await mail.listDemo(user.id)).filter(row=>row.kind==='security_alert') : []],
         costs:['costs',()=>ops.costs(f)],
-        vouchers:['documents',()=>ops.vouchers(f)],
+        vouchers:['documents',()=>url.searchParams.has('page')?ops.insights.voucherPage(f,page):ops.vouchers(f)],
         tax:['tax',()=>ops.tax(f)],
-        moderation:['moderation',async()=>({pending:await db.prepare("SELECT id,status,created_at FROM generation_jobs WHERE status='in_review' ORDER BY created_at DESC LIMIT 100").all()})],
-        infrastructure:['infra',async()=>({mode:demo?'demo':'configured',database:db.dialect,gpu:'pending',hosting:'pending',storage:'pending',mail:'pending'})],
-        settings:['settings',async()=>({categories,roles:controlRoles,pricing:await db.prepare("SELECT package_id,version,credits,amount_minor,currency FROM payment_package_prices ORDER BY package_id,version DESC LIMIT 100").all()})],
+        moderation:['moderation',()=>ops.insights.moderation(f,page)],
+        infrastructure:['infra',async()=>({mode:demo?'demo':'configured',database:db.dialect,
+          services:[
+            {id:'runpod',name:'RunPod',status:'disconnected',metrics:['Pod','GPU','Utilización','VRAM','Temperatura','Potencia','RAM','CPU','Almacenamiento','Tiempo activo','Costo']},
+            {id:'railway',name:'Railway',status:'disconnected',metrics:['Frontend','Backend','CPU','Memoria','Disponibilidad','PostgreSQL','Objetos','Solicitudes','Errores','Costo']},
+            ...[['hugging-face','Hugging Face'],['comfyui','ComfyUI'],['resend','Resend'],['payments','Pasarelas'],['tax','Facturación electrónica'],['backups','Copias de seguridad']]
+              .map(([id,name])=>({id,name,status:id==='backups'?'local':'disconnected',metrics:[]})),
+          ],queue:await db.prepare("SELECT status,COUNT(*) AS count FROM generation_jobs GROUP BY status").all()})],
+        settings:['settings',async()=>{
+          const video=createCommercialVideoPolicy();
+          return {categories,roles:controlRoles,pricing:await db.prepare(`SELECT p.package_id,p.version,p.credits,p.amount_minor,p.currency
+            FROM payment_package_prices p WHERE NOT EXISTS(SELECT 1 FROM payment_package_prices n WHERE n.package_id=p.package_id AND n.version>p.version)
+            ORDER BY p.amount_minor LIMIT 100`).all(),video:{...video.config(),reference:video.quote(),maximumSeconds:30}};
+        }],
       };
+      if (section==='clients' && cleanId.test(id??'')) {
+        return read('clients',()=>ops.insights.clientDetail(id,f,url.searchParams));
+      }
+      if (section==='payments' && cleanId.test(id??'')) {
+        return read('ledger',async()=>{
+          const row=await ops.insights.orderDetail(id);
+          if (!row) throw problem(404,'control_payment','No se encontró la operación.');
+          return row;
+        });
+      }
       if (section==='export' && /^[\w-]{1,30}$/.test(id ?? '')) {
         await access.permission(user,({tax:'tax',costs:'costs'}[id] ?? 'ledger'));
         const format=url.searchParams.get('format')||'csv';
@@ -138,7 +165,7 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
         });
         return setAttachment(res,format,'gisrcorp-'+id,exportControl(format,[
           ['GISRCORP Control · Reporte interno'],['Generado UTC',new Date().toISOString()],['Período',f.from,f.to,'America/Lima'],
-          ['Moneda',f.currency],['Origen',f.source||'Todos'],['Categoría',f.category||'Todas'],[],...rows,
+          ['Moneda',f.currency],['Origen',f.source||'Todos'],['Categoría',f.category||'Todas'],['Tipo',f.kind],['Estado',f.status],['Búsqueda',f.search],[],...rows,
         ]));
       }
       if (['voucher','document'].includes(section) && cleanId.test(id ?? '')) {
@@ -146,7 +173,7 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
         const file= await (section==='voucher'?ops.voucherPdf(id):ops.documentPdf(id));
         if (!file) throw problem(404,'control_document','Documento no encontrado.');
         await access.audit(user.id,'download',id);
-        return setAttachment(res,'pdf','gisrcorp-'+id,Buffer.from(file.pdf),'application/pdf');
+        return setAttachment(res,'pdf','gisrcorp-'+id,Buffer.from(file.pdf),'application/pdf',section==='voucher' && url.searchParams.get('view')==='inline');
       }
       if (!id && Object.hasOwn(datasets,section)) return read(...datasets[section]);
     }
@@ -168,6 +195,7 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
       if (path==='/journal') return write(['recognition','money_refund','chargeback','adjustment'].includes(data.kind)?'approve':'write','entry_created','journal',data,()=>ledger.manual(user.id,data,req.headers['idempotency-key']).then(safeEntry));
       if (section==='reverse' && cleanId.test(id ?? '')) return write('approve','entry_reversed',id,data,()=>ledger.reverse(user.id,id,data).then(safeEntry));
       if (path==='/imports/confirm') return write('write','bank_imported','csv',data,()=>ops.importCsv(user.id,data));
+      if (path==='/tax/calendar') return write('approve','tax_calendar_added','calendar',data,()=>ops.insights.addCalendar(data));
       if (path==='/tax/rules') return write('approve','tax_rule','tax',data,()=>ops.taxRule(data));
       if (path==='/tax/adjustments') return write('approve','tax_adjustment','tax',data,()=>ops.taxAdjustment(data));
       if (path==='/costs') return write('costs','cost_registered','generation',data,()=>ops.cost(data));

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
-import { controlSchema, dateField, limaDay, minor, periodBucket, pageNumber, searchPattern, textField } from './control-ledger.mjs';
+import { controlSchema, dateField, limaDay, minor, textField } from './control-ledger.mjs';
+import { createControlInsights } from './control-insights.mjs';
 import { problem } from './errors.mjs';
 
 const amountLimit = 100_000_000_000;
@@ -14,6 +15,7 @@ const round = (numerator,denom) => Number((numerator + denom/2n)/denom);
 
 export async function createControlOperations(db,ledger) {
   await controlSchema(db,'006_control_operations.sql');
+  const insights=await createControlInsights(db);
   const filters = f => [f.start,f.end,f.currency];
   const payments = db.prepare(`SELECT o.id,o.amount_minor,o.currency,o.status,o.created_at,t.id AS transaction_id
     FROM payment_orders o LEFT JOIN payment_transactions t ON t.order_id=o.id
@@ -57,7 +59,7 @@ export async function createControlOperations(db,ledger) {
   const taxAdjustments = db.prepare('SELECT * FROM control_tax_adjustments WHERE currency=? AND day>=? AND day<=? ORDER BY day');
   const addTaxAdjustment = db.prepare('INSERT INTO control_tax_adjustments VALUES (?,?,?,?,?,?) ON CONFLICT(reference) DO NOTHING');
   const jobCosts = db.prepare(`SELECT c.*,j.seconds,j.aspect,j.width,j.height,j.status,j.attempt_count
-    FROM control_costs c JOIN generation_jobs j ON j.id=c.job_id WHERE c.currency=? AND j.created_at>=? AND j.created_at<?
+    FROM control_costs c JOIN generation_jobs j ON j.id=c.job_id WHERE c.currency=? AND j.created_at>=? AND j.created_at<? AND c.basis=?
     ORDER BY j.created_at DESC,j.id LIMIT 1000`);
   const pendingCosts = db.prepare(`SELECT j.id,j.seconds,j.aspect,j.status FROM generation_jobs j
     WHERE j.status IN ('completed','failed','cancelled') AND NOT EXISTS (SELECT 1 FROM control_costs c WHERE c.job_id=j.id)
@@ -93,6 +95,7 @@ export async function createControlOperations(db,ledger) {
     const cashIn=rows.reduce((sum,row)=>sum+(row.debit==='bank'?row.amount:0),0);
     const cashOut=rows.reduce((sum,row)=>sum+(row.credit==='bank'?row.amount:0),0);
     const byAccount=new Map(), periodMap=new Map(), paymentsByMethod=new Map(), expenseBySource=new Map(), incomeByCategory=new Map();
+    const expenseByCategory=new Map();
     const add=(m,key,value)=>m.set(key,(m.get(key)??0)+value);
     for (const row of rows) {
       const debit=byAccount.get(row.debit)??{debit:0,credit:0};
@@ -112,15 +115,25 @@ export async function createControlOperations(db,ledger) {
       if (row.source==='estimate') { point.estimateExpense+=operating; continue; }
       point.income+=row.amount*(Number(row.credit_kind==='income')-Number(row.debit_kind==='income'));
       point.expense+=operating;
+      if (operating) {
+        const category=row.category || 'Sin clasificar';
+        const timeline=expenseByCategory.get(category) ?? new Map();
+        add(timeline,row.period,operating);
+        expenseByCategory.set(category,timeline);
+      }
       point.bank+=row.amount*(Number(row.debit==='bank')-Number(row.credit==='bank'));
       if (row.kind==='recharge') point.recharges+=row.amount;
     }
     const distribution = map => [...map.entries()].map(([label,value])=>({label,value}))
       .filter(row=>row.value).sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
+    const expenseTrends=[...expenseByCategory].map(([label,values])=>({
+      label, data:[...periodMap.keys()].map(period=>values.get(period)??0),
+      volume:[...values.values()].reduce((sum,value)=>sum+Math.abs(value),0),
+    })).sort((a,b)=>b.volume-a.volume).slice(0,4);
     return { income,expense,estimateExpense,result:income-expense,bank,confirmed:gross-refunds,moneyPending,
       bridge:{gross,fees,refunds,chargebacks,settlements,clearing,expected,cashIn,cashOut},
       chart:[...periodMap.values()],accounts:[...byAccount].map(([code,amounts])=>({...names.get(code),...amounts})),
-      methods:distribution(paymentsByMethod),expenseDistribution:distribution(expenseBySource),incomeDistribution:distribution(incomeByCategory) };
+      methods:distribution(paymentsByMethod),expenseDistribution:distribution(expenseBySource),incomeDistribution:distribution(incomeByCategory),expenseTrends };
   }
 
   async function overview(f) {
@@ -170,6 +183,7 @@ export async function createControlOperations(db,ledger) {
     const rules = await taxRules.all();
     const entries = await taxEntries.all(f.currency,f.start,f.end,f.currency,f.start,f.end);
     let base=0,output=0,unclassified=0;
+    const monthly=new Map();
     for (const entry of entries) {
       const rule = rules.find(r=>r.effective_on<=limaDay(new Date(entry.occurred_at)));
       if (!rule) { unclassified++; continue; }
@@ -179,13 +193,23 @@ export async function createControlOperations(db,ledger) {
       const taxAmount = rule.classification==='taxable' ? round(BigInt(entry.amount_minor)*BigInt(rule.rate_bps),BigInt(rule.inclusive?10000+rule.rate_bps:10000)) : 0;
       base+=entry.sign*(entry.amount_minor-(rule.inclusive?taxAmount:0));
       output+=entry.sign*taxAmount;
+      const month=limaDay(new Date(entry.applied_at)).slice(0,7);
+      monthly.set(month,(monthly.get(month)??0)+entry.sign*taxAmount);
     }
     const adjustments=await taxAdjustments.all(f.currency,f.from,f.to);
-    return {rules,base,output,unclassified,adjustments,estimate:output+adjustments.reduce((a,x)=>a+x.adjustment_minor,0)};
+    for (const x of adjustments) {
+      const month=x.day.slice(0,7);
+      monthly.set(month,(monthly.get(month)??0)+x.adjustment_minor);
+    }
+    return {rules,base,output,unclassified,adjustments,documentedCredit:-adjustments.filter(x=>x.adjustment_minor<0).reduce((a,x)=>a+x.adjustment_minor,0),
+      estimate:output+adjustments.reduce((a,x)=>a+x.adjustment_minor,0),calendar:await insights.calendar(f),
+      monthly:[...monthly].sort(([a],[b])=>a.localeCompare(b)).map(([period,value])=>({period,value}))};
   }
 
   async function costs(f) {
-    const rows=(await jobCosts.all(f.currency,Date.parse(f.start),Date.parse(f.end))).map(r=>{
+    const basis=f.costBasis ?? 'estimated';
+    if (!['estimated','measured','invoiced'].includes(basis)) throw problem(400,'control_cost','Origen de costo inválido.');
+    const rows=(await jobCosts.all(f.currency,Date.parse(f.start),Date.parse(f.end),basis)).map(r=>{
       const active = r.preparation_ms+r.inference_ms+r.transfer_ms;
       const direct = round(BigInt(r.hourly_minor)*BigInt(active),3600000n)+r.storage_minor+r.fee_minor;
       const allocated = round(BigInt(r.hourly_minor)*BigInt(r.idle_ms),3600000n)+r.allocated_minor;
@@ -196,8 +220,8 @@ export async function createControlOperations(db,ledger) {
     const byModel = new Map();
     const totals = {successful:0,failed:0,seconds:0,direct:0,allocated:0,knownMargin:0,priced:0};
     for (const row of rows) {
-      const key = JSON.stringify([row.model,row.gpu,row.seconds,row.basis]);
-      const group = byModel.get(key) ?? {model:row.model,gpu:row.gpu,seconds:row.seconds,basis:row.basis,count:0,cost:0};
+      const key = JSON.stringify([row.model,row.gpu,row.seconds,row.width,row.height]);
+      const group = byModel.get(key) ?? {model:row.model,gpu:row.gpu,seconds:row.seconds,basis:row.basis,resolution:row.width+'×'+row.height,count:0,cost:0};
       group.cost+=row.total; group.count++;
       byModel.set(key,group);
       if (row.status==='completed') { totals.successful++; totals.seconds+=row.seconds; }
@@ -206,14 +230,17 @@ export async function createControlOperations(db,ledger) {
       if (row.margin!==null && row.status==='completed') { totals.priced++; totals.knownMargin+=row.margin; }
     }
     totals.breakEven = totals.knownMargin>0 ? Number((BigInt(totals.allocated)*BigInt(totals.priced)+BigInt(totals.knownMargin)-1n)/BigInt(totals.knownMargin)) : null;
-    return {rows,totals,groups:[...byModel.values()],pending:await pendingCosts.all()};
+    const active=rows.reduce((sum,r)=>sum+r.preparation_ms+r.inference_ms+r.transfer_ms,0);
+    const idle=rows.reduce((sum,r)=>sum+r.idle_ms,0);
+    const utilization=active+idle ? round(BigInt(active)*10000n,BigInt(active+idle)) : null;
+    return {rows,totals,utilization,basis,groups:[...byModel.values()],pending:await pendingCosts.all()};
   }
 
   return {
-    overview, bookTotals, payments: f => payments.all(...filters(f)), vouchers: f => voucherList.all(...filters(f)),
+    insights, overview, bookTotals, payments: f => payments.all(...filters(f)), vouchers: f => voucherList.all(...filters(f)),
     clients: () => clients.all(), creditMovements: f => creditRows.all(Date.parse(f.start),Date.parse(f.end)),
     async recon(f) {
-      return {payments:(await ledger.discrepancies()).filter(row=>!row.recorded_at || (row.recorded_at>=f.start && row.recorded_at<f.end && f.currency==='PEN')),
+      return {payments:await ledger.discrepancies(f),
         bank:(await bankRows.all(f.from,f.to,f.currency)).map(r=>({...r,difference:r.amount_minor-r.posted_minor}))};
     },
     previewCsv,importCsv, tax,costs,
