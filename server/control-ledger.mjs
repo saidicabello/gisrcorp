@@ -50,6 +50,29 @@ export function limaDay(now = new Date()) {
   return limaFormatter.format(now);
 }
 
+export function periodBucket(dialect, column, grain, milliseconds = false) {
+  if (dialect === 'postgres') {
+    const utc = milliseconds ? `to_timestamp(${column}/1000.0)` : `${column}::timestamptz`;
+    const local = `(${utc} AT TIME ZONE 'America/Lima')`;
+    if (grain === 'week') return `to_char(date_trunc('week',${local}),'YYYY-MM-DD')`;
+    return `to_char(${local},'${grain === 'year' ? 'YYYY' : grain === 'month' ? 'YYYY-MM' : 'YYYY-MM-DD'}')`;
+  }
+  const local = milliseconds ? `datetime(${column}/1000,'unixepoch','-5 hours')` : `datetime(${column},'-5 hours')`;
+  if (grain === 'week') return `date(${local},'-6 days','weekday 1')`;
+  return `strftime('${grain === 'year' ? '%Y' : grain === 'month' ? '%Y-%m' : '%Y-%m-%d'}',${local})`;
+}
+
+export function pageNumber(query, key = 'page') {
+  const page = Number(query.get(key) || 1);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw problem(400,'control_page','Página inválida.');
+  return page;
+}
+
+export function searchPattern(value) {
+  if (typeof value !== 'string' || value.length > 100) throw problem(400,'control_search','La búsqueda es demasiado extensa.');
+  return '%' + value.trim().toLowerCase().replace(/[!%_]/g, char => '!' + char) + '%';
+}
+
 export function reportFilters(query) {
   const today = limaDay();
   const period = query.get('period') || 'month';
@@ -62,10 +85,19 @@ export function reportFilters(query) {
   const currency = query.get('currency') || 'PEN';
   const source = query.get('source') || '';
   const category = query.get('category') || '';
+  const kind = query.get('kind') || '';
+  const search = (query.get('q') || '').trim();
+  const status = query.get('status') || '';
   if (start > end || !['PEN','USD'].includes(currency) || !['','demo','manual','import','estimate'].includes(source) || category.length > 80) {
     throw problem(400,'control_filters','Revisa los filtros del reporte.');
   }
-  return { from:start,to:end,currency,source,category,start:start+'T05:00:00.000Z',
+  if (kind && !['recharge','reversal',...Object.keys(mappings)].includes(kind)) throw problem(400,'control_filters','Tipo de asiento inválido.');
+  let group = query.get('group') || (period === 'year' ? 'month' : 'day');
+  if (!['day','week','month','year'].includes(group)) throw problem(400,'control_filters','Agrupación inválida.');
+  const days = (Date.parse(end) - Date.parse(start))/86400000;
+  if ((group === 'day' && days > 400) || (group === 'week' && days > 2100)) group = 'month';
+  if (group === 'month' && days > 12000) group = 'year';
+  return { from:start,to:end,currency,source,category,kind,search,pattern:searchPattern(search),status,group,start:start+'T05:00:00.000Z',
     end:new Date(Date.parse(end)+29*3600000).toISOString() };
 }
 
@@ -83,12 +115,23 @@ export async function createControlLedger(db) {
   const payment = db.prepare(`SELECT t.id, t.recorded_at, o.amount_minor, o.currency
     FROM payment_transactions t JOIN payment_orders o ON o.id=t.order_id
     WHERE o.id=? AND t.status='approved'`);
-  const conditions = "occurred_at >= ? AND occurred_at < ? AND currency = ? AND (?='' OR source=?) AND (?='' OR category=?)";
-  const selected = db.prepare(`SELECT * FROM control_entries WHERE ${conditions} ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?`);
-  const flows = db.prepare(`SELECT debit, credit, source, SUM(amount_minor) AS amount
-    FROM control_entries WHERE ${conditions} GROUP BY debit,credit,source`);
-  const daily = db.prepare(`SELECT occurred_at, debit, credit, amount_minor, source FROM control_entries WHERE ${conditions}
-    ORDER BY occurred_at ASC,id ASC LIMIT 20001`);
+  const conditions = `e.occurred_at >= ? AND e.occurred_at < ? AND e.currency = ? AND (?='' OR e.source=?) AND (?='' OR e.category=?)
+    AND (?='' OR e.kind=?) AND (?='' OR LOWER(e.reference || ' ' || e.description || ' ' || e.supplier || ' ' || e.id) LIKE ? ESCAPE '!')`;
+  let selected;
+  const selectEntries = () => selected ??= db.prepare(`SELECT e.*,d.label AS debit_label,c.label AS credit_label,
+    CASE WHEN EXISTS(SELECT 1 FROM control_documents x WHERE x.entry_id=e.id) THEN 1 ELSE 0 END AS has_document,
+    (SELECT r.id FROM control_entries r WHERE r.reversal_of=e.id) AS reversed_by
+    FROM control_entries e JOIN control_accounts d ON d.code=e.debit JOIN control_accounts c ON c.code=e.credit
+    WHERE ${conditions} ORDER BY e.occurred_at DESC,e.id DESC LIMIT ? OFFSET ?`);
+  const flows = db.prepare(`SELECT e.debit,e.credit,e.source,COALESCE(o.kind,e.kind) AS original_kind,
+    e.kind,e.method,e.category,e.supplier, SUM(e.amount_minor) AS amount
+    FROM control_entries e LEFT JOIN control_entries o ON o.id=e.reversal_of WHERE ${conditions}
+    GROUP BY e.debit,e.credit,e.source,COALESCE(o.kind,e.kind),e.kind,e.method,e.category,e.supplier`);
+  const series = grain => db.prepare(`SELECT ${periodBucket(db.dialect,'e.occurred_at',grain)} AS period,
+    d.kind AS debit_kind,c.kind AS credit_kind,e.debit,e.credit,e.kind,e.source,
+    SUM(e.amount_minor) AS amount FROM control_entries e JOIN control_accounts d ON d.code=e.debit
+    JOIN control_accounts c ON c.code=e.credit WHERE ${conditions}
+    GROUP BY period,d.kind,c.kind,e.debit,e.credit,e.kind,e.source ORDER BY period`);
   const refunds = db.prepare(`SELECT COALESCE(SUM(CASE WHEN x.reversal_of IS NOT NULL THEN -x.amount_minor ELSE x.amount_minor END),0) AS amount
     FROM control_entries x LEFT JOIN control_entries original ON original.id=x.reversal_of
     WHERE x.reference=? AND x.currency=? AND COALESCE(original.kind,x.kind) IN (?,?)`);
@@ -143,7 +186,7 @@ export async function createControlLedger(db) {
       supplier:textField(data.supplier ?? '',120,true),method:textField(data.method ?? '',80,true) };
   }
 
-  const binds = f => [f.start,f.end,f.currency,f.source,f.source,f.category,f.category];
+  const binds = f => [f.start,f.end,f.currency,f.source,f.source,f.category,f.category,f.kind ?? '',f.kind ?? '',f.search ?? '',f.pattern ?? '%'];
   return {
     accounts: () => listAccounts.all(),
     async addAccount(data) {
@@ -193,8 +236,8 @@ export async function createControlLedger(db) {
         method:original.method,fx:original.fx_micros ? {micros:original.fx_micros,date:original.fx_date,origin:original.fx_origin} : null,reversal:id});
     },
     discrepancies: () => discrepancies.all(),
-    entries: (f,limit,offset=0) => selected.all(...binds(f),limit,offset),
+    entries: (f,limit,offset=0) => selectEntries().all(...binds(f),limit,offset),
     flows: f => flows.all(...binds(f)),
-    daily: f => daily.all(...binds(f)),
+    series: f => series(f.group ?? 'day').all(...binds(f)),
   };
 }

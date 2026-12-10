@@ -1,11 +1,12 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
+import { randomBytes } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { createApp } from '../server/app.mjs';
 
 const [operation,identity,path,...extra]=process.argv.slice(2);
-if (!['bootstrap','recovery'].includes(operation) || !identity || !path || extra.length || !process.stdin.isTTY) {
-  throw new Error('Usa una terminal interactiva: node scripts/control-admin.mjs bootstrap CORREO ARCHIVO_PRIVADO o recovery ID ARCHIVO_PRIVADO.');
+if (!['bootstrap','recovery','rotate'].includes(operation) || !identity || !path || extra.length || !process.stdin.isTTY) {
+  throw new Error('Usa una terminal interactiva: node scripts/control-admin.mjs bootstrap CORREO ARCHIVO_PRIVADO o recovery ID ARCHIVO_PRIVADO o rotate CORREO ARCHIVO_PRIVADO.');
 }
 const file=await open(path,'wx',0o600);
 const prompt=createInterface({input:process.stdin,output:new Writable({write(_data,_encoding,done){done();}}),terminal:true});
@@ -26,6 +27,12 @@ try {
         const codes=await app.access.recoveryCodes(account.user.id);
         await file.writeFile(['GISRCORP Control',identity,account.user.id,'Secreto TOTP: '+secret,'Códigos de recuperación:',...codes,''].join('\n'));
       } finally { await app.auth.logout(account.session); }
+    } else if (operation==='rotate') {
+      const password=randomBytes(24).toString('base64url');
+      const {uri,codes}=await app.auth.rotateAdministrator(identity,password,app.access.rotateOwnerRecovery);
+      await file.writeFile(['GISRCORP Control',identity,password,'Clave Base32: '+new URL(uri).searchParams.get('secret'),
+        'SHA-1 · 6 cifras · 30 segundos','Códigos de recuperación:',...codes,''].join('\n'));
+      await file.sync();
     } else {
       const codes=await app.access.recoveryCodes(identity);
       await file.writeFile(codes.join('\n')+'\n');

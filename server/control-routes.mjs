@@ -89,7 +89,7 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,secure,demo}) {
         await access.permission(user,area);
         await auth.stepUp(user.id,data.totp);
         const result=await appTransaction(db,async()=>{
-          await access.permission(user,area);
+          await access.permission(await auth.current(cookie),area);
           const result=await callback();
           await access.audit(user.id,action,resource);
           return result;

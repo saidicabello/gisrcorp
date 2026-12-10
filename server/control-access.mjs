@@ -31,6 +31,14 @@ export async function createControlAccess(db) {
   const addCode = db.prepare('INSERT INTO control_recovery VALUES (?,?)');
   const revokeCodes = db.prepare('DELETE FROM control_recovery WHERE user_id=?');
 
+  async function replaceRecovery(id) {
+    await revokeCodes.run(id);
+    const codes = Array.from({length:8}, () => randomBytes(16).toString('hex'));
+    for (const code of codes) await addCode.run(recoveryDigest(id,code),id);
+    await audit(id,'recovery_rotated',id);
+    return codes;
+  }
+
   return {
     audit,
     async failedLogin(email, notify) {
@@ -72,12 +80,16 @@ export async function createControlAccess(db) {
     },
     recoveryCodes: id => appTransaction(db, async () => {
       if (!await find.get(id)) throw problem(403,'control_roles','La cuenta requiere un rol administrativo.');
-      await revokeCodes.run(id);
-      const codes = Array.from({length:8}, () => randomBytes(16).toString('hex'));
-      for (const code of codes) await addCode.run(recoveryDigest(id,code),id);
-      await audit(id,'recovery_rotated',id);
-      return codes;
+      return replaceRecovery(id);
     }),
+    async rotateOwnerRecovery(id) {
+      if (!db.isTransaction || (await find.get(id))?.role !== 'owner') {
+        throw problem(403,'control_roles','La rotación requiere al propietario y una transacción.');
+      }
+      const codes = await replaceRecovery(id);
+      await audit(id,'credentials_rotated',id);
+      return codes;
+    },
     members: () => members.all(),
     events: () => db.prepare('SELECT * FROM control_audit ORDER BY occurred_at DESC,id DESC LIMIT 100').all(),
     consumeRecovery: async (id,code) => typeof code === 'string' && /^[a-f0-9]{32}$/.test(code) &&

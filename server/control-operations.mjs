@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
-import { controlSchema, dateField, limaDay, minor, textField } from './control-ledger.mjs';
+import { controlSchema, dateField, limaDay, minor, periodBucket, pageNumber, searchPattern, textField } from './control-ledger.mjs';
 import { problem } from './errors.mjs';
 
 const amountLimit = 100_000_000_000;
@@ -65,29 +65,73 @@ export async function createControlOperations(db,ledger) {
   const addCost = db.prepare('INSERT INTO control_costs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO NOTHING');
   const job = db.prepare("SELECT id FROM generation_jobs WHERE id=? AND status IN ('completed','failed','cancelled')");
 
-  async function overview(f) {
+  const completionTotals = db.prepare(`SELECT status,COUNT(*) AS count FROM generation_jobs
+    WHERE created_at>=? AND created_at<? GROUP BY status`);
+  const outstanding = db.prepare("SELECT COUNT(*) AS count FROM privacy_requests");
+  const activeCustomers = db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN u.verified_at IS NOT NULL THEN 1 ELSE 0 END) AS verified,
+    SUM(CASE WHEN u.created_at>=? AND u.created_at<? THEN 1 ELSE 0 END) AS new,
+    SUM(CASE WHEN EXISTS(SELECT 1 FROM generation_jobs j WHERE j.user_id=u.id AND j.created_at>=? AND j.created_at<?)
+      OR EXISTS(SELECT 1 FROM payment_orders p WHERE p.user_id=u.id AND p.status='approved' AND p.created_at>=? AND p.created_at<?)
+      THEN 1 ELSE 0 END) AS active FROM users u WHERE u.role='customer'`);
+
+  async function bookTotals(f, chart = true) {
     const grouped = await ledger.flows(f);
-    const rows = f.source ? grouped : grouped.filter(row=>row.source!=='estimate');
-    const names = new Map((await ledger.accounts()).map(row => [row.code,row.kind]));
-    const net = (predicate) => rows.reduce((total,row) => total + row.amount*(Number(predicate(row.debit))-Number(predicate(row.credit))),0);
-    const income = -net(code => names.get(code)==='income');
-    const expense = net(code => names.get(code)==='expense');
-    const moneyPending = -net(code => code==='credits');
-    const bank = net(code => code==='bank');
-    const confirmed = rows.filter(row => row.debit==='clearing' && row.credit==='credits').reduce((a,row)=>a+row.amount,0)
-      - rows.filter(row => row.credit==='clearing' && row.debit==='credits').reduce((a,row)=>a+row.amount,0);
-    const byDay = new Map();
-    const values = await ledger.daily(f);
-    for (const row of values.slice(0,20000)) {
-      if (!f.source && row.source==='estimate') continue;
-      const day = limaDay(new Date(row.occurred_at));
-      if (!byDay.has(day)) byDay.set(day,{day,income:0,expense:0});
-      const current = byDay.get(day);
-      current.income += row.amount_minor*(Number(names.get(row.credit)==='income')-Number(names.get(row.debit)==='income'));
-      current.expense += row.amount_minor*(Number(names.get(row.debit)==='expense')-Number(names.get(row.credit)==='expense'));
+    const rows = grouped.filter(row=>row.source!=='estimate');
+    const accounts = await ledger.accounts();
+    const names = new Map(accounts.map(row=>[row.code,row]));
+    const net = (from,predicate) => from.reduce((total,row)=>total+row.amount*(Number(predicate(row.debit))-Number(predicate(row.credit))),0);
+    const ofKind = (from,kind) => from.reduce((sum,row)=>sum+(row.original_kind===kind?row.amount*(row.kind==='reversal'?-1:1):0),0);
+    const income=-net(rows,code=>names.get(code)?.kind==='income');
+    const expense=net(rows,code=>names.get(code)?.kind==='expense');
+    const estimateExpense=net(grouped.filter(row=>row.source==='estimate'),code=>names.get(code)?.kind==='expense');
+    const moneyPending=-net(rows,code=>code==='credits');
+    const bank=net(rows,code=>code==='bank');
+    const gross=ofKind(rows,'recharge'),fees=ofKind(rows,'fee'),refunds=ofKind(rows,'money_refund');
+    const chargebacks=ofKind(rows,'chargeback'),settlements=ofKind(rows,'settlement');
+    const clearing=net(rows,code=>code==='clearing');
+    const expected=gross-fees-refunds-chargebacks;
+    const cashIn=rows.reduce((sum,row)=>sum+(row.debit==='bank'?row.amount:0),0);
+    const cashOut=rows.reduce((sum,row)=>sum+(row.credit==='bank'?row.amount:0),0);
+    const byAccount=new Map(), periodMap=new Map(), paymentsByMethod=new Map(), expenseBySource=new Map(), incomeByCategory=new Map();
+    const add=(m,key,value)=>m.set(key,(m.get(key)??0)+value);
+    for (const row of rows) {
+      const debit=byAccount.get(row.debit)??{debit:0,credit:0};
+      const credit=byAccount.get(row.credit)??{debit:0,credit:0};
+      debit.debit+=row.amount; credit.credit+=row.amount;
+      byAccount.set(row.debit,debit); byAccount.set(row.credit,credit);
+      if (row.kind==='recharge') add(paymentsByMethod,row.method||'Sin método',row.amount);
+      if (names.get(row.debit)?.kind==='expense') add(expenseBySource,row.supplier||row.category||'Sin clasificar',row.amount);
+      if (names.get(row.credit)?.kind==='expense') add(expenseBySource,row.supplier||row.category||'Sin clasificar',-row.amount);
+      if (names.get(row.credit)?.kind==='income') add(incomeByCategory,row.category||'Sin clasificar',row.amount);
+      if (names.get(row.debit)?.kind==='income') add(incomeByCategory,row.category||'Sin clasificar',-row.amount);
     }
-    return {income,expense,result:income-expense,bank,confirmed,moneyPending,chart:[...byDay.values()],
-      chartTruncated:values.length>20000,credits:await creditTotals.get(),orders:await paymentTotals.all(...filters(f))};
+    if (chart) for (const row of await ledger.series(f)) {
+      const point=periodMap.get(row.period)??{period:row.period,day:row.period,income:0,expense:0,estimateExpense:0,bank:0,recharges:0};
+      periodMap.set(row.period,point);
+      const operating=row.amount*(Number(row.debit_kind==='expense')-Number(row.credit_kind==='expense'));
+      if (row.source==='estimate') { point.estimateExpense+=operating; continue; }
+      point.income+=row.amount*(Number(row.credit_kind==='income')-Number(row.debit_kind==='income'));
+      point.expense+=operating;
+      point.bank+=row.amount*(Number(row.debit==='bank')-Number(row.credit==='bank'));
+      if (row.kind==='recharge') point.recharges+=row.amount;
+    }
+    const distribution = map => [...map.entries()].map(([label,value])=>({label,value}))
+      .filter(row=>row.value).sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
+    return { income,expense,estimateExpense,result:income-expense,bank,confirmed:gross-refunds,moneyPending,
+      bridge:{gross,fees,refunds,chargebacks,settlements,clearing,expected,cashIn,cashOut},
+      chart:[...periodMap.values()],accounts:[...byAccount].map(([code,amounts])=>({...names.get(code),...amounts})),
+      methods:distribution(paymentsByMethod),expenseDistribution:distribution(expenseBySource),incomeDistribution:distribution(incomeByCategory) };
+  }
+
+  async function overview(f) {
+    const from=Date.parse(f.start),to=Date.parse(f.end);
+    const [books,credits,orders,generations,customers,requests]=await Promise.all([
+      bookTotals(f),creditTotals.get(),paymentTotals.all(...filters(f)),completionTotals.all(from,to),
+      activeCustomers.get(from,to,from,to,f.start,f.end),outstanding.get(),
+    ]);
+    const length=to-from;
+    const previous=await bookTotals({...f,start:new Date(from-length).toISOString(),end:f.start},false);
+    return {...books,previous,credits,orders,generations,customers,requests:requests.count,group:f.group};
   }
 
   function previewCsv(text,currency) {
@@ -166,7 +210,7 @@ export async function createControlOperations(db,ledger) {
   }
 
   return {
-    overview, payments: f => payments.all(...filters(f)), vouchers: f => voucherList.all(...filters(f)),
+    overview, bookTotals, payments: f => payments.all(...filters(f)), vouchers: f => voucherList.all(...filters(f)),
     clients: () => clients.all(), creditMovements: f => creditRows.all(Date.parse(f.start),Date.parse(f.end)),
     async recon(f) {
       return {payments:(await ledger.discrepancies()).filter(row=>!row.recorded_at || (row.recorded_at>=f.start && row.recorded_at<f.end && f.currency==='PEN')),

@@ -380,6 +380,30 @@ export async function createAuth(db, {
     return authenticator(email, secret).toString();
   }
 
+  async function rotateAdministrator(email, password, rotateRecovery) {
+    email = normalizeEmail(email);
+    const passwordHash = await hashPassword(password);
+    const secret = new Secret({ size: 20 });
+    const account = await userByEmail.get(email);
+    if (!account) throw problem(404, 'administrator_not_found', 'No se encontró la cuenta administrativa.');
+    return appTransaction(db, async () => {
+      const user = await lockUser.get(account.id);
+      if (!user || user.role !== 'administrator' || user.verified_at === null) {
+        throw problem(403, 'forbidden', 'La cuenta requiere acceso administrativo verificado.');
+      }
+      const codes = await rotateRecovery(user.id);
+      await db.prepare('UPDATE users SET password_hash=?, mfa_secret=?, mfa_last_step=NULL WHERE id=?')
+        .run(passwordHash, mfaPrefix + mfaVault().seal(user.id, secret.base32), user.id);
+      await db.prepare('DELETE FROM user_sessions WHERE user_id=?').run(user.id);
+      await db.prepare('DELETE FROM auth_tokens WHERE user_id=?').run(user.id);
+      await onTokenClosed(user.id, 'reset');
+      await onTokenClosed(user.id, 'verify');
+      await audit(user.id, 'administrative_credentials_rotated');
+      discardResetMail(user.id);
+      return { uri: authenticator(email, secret).toString(), codes };
+    });
+  }
+
   async function requestPrivacy(id, input) {
     const { action } = objectBody(input);
     if (!['access', 'delete', 'correct'].includes(action)) {
@@ -398,7 +422,7 @@ export async function createAuth(db, {
 
   return {
     register, verify, resendVerification, login, current, logout, revokeSessions, requestReset, reset, createAdministrator,
-    requestPrivacy, outstandingPrivacy, audit, limit, prune, stepUp, adminSessions, revokeAdminSessions
+    requestPrivacy, outstandingPrivacy, audit, limit, prune, stepUp, adminSessions, revokeAdminSessions, rotateAdministrator
   };
 }
 
