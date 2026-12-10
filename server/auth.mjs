@@ -58,7 +58,9 @@ function publicUser(user) {
   return { id: user.id, email: user.email, role: user.role, verified: user.verified_at !== null };
 }
 
-export async function createAuth(db, { dataDir, onVerify = () => {}, now = Date.now }) {
+export async function createAuth(db, {
+  dataDir, onVerify = () => {}, onTokenIssued = () => {}, onTokenClosed = () => {}, now = Date.now,
+}) {
   if (db.dialect === 'sqlite') await db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -140,6 +142,7 @@ export async function createAuth(db, { dataDir, onVerify = () => {}, now = Date.
       const expired = await db.prepare('DELETE FROM auth_tokens WHERE expires_at <= ? RETURNING user_id, purpose').all(time);
       for (const record of expired) {
         if (record.purpose === 'reset') discardResetMail(record.user_id);
+        await onTokenClosed(record.user_id, record.purpose);
       }
     });
   }
@@ -150,10 +153,12 @@ export async function createAuth(db, { dataDir, onVerify = () => {}, now = Date.
 
   async function issueToken(userId, purpose) {
     const token = randomBytes(32).toString('base64url');
+    const expiresAt = now() + TOKEN_MS;
     await db.prepare(`
       INSERT INTO auth_tokens VALUES (?, ?, ?, ?)
       ON CONFLICT(user_id, purpose) DO UPDATE SET digest = excluded.digest, expires_at = excluded.expires_at
-    `).run(digest(token), userId, purpose, now() + TOKEN_MS);
+    `).run(digest(token), userId, purpose, expiresAt);
+    await onTokenIssued(userId, purpose, token, expiresAt);
     return token;
   }
 
@@ -167,6 +172,7 @@ export async function createAuth(db, { dataDir, onVerify = () => {}, now = Date.
       DELETE FROM auth_tokens WHERE digest = ? AND purpose = ? AND expires_at > ? RETURNING user_id
     `).get(hash, purpose, now());
     if (!record) throw problem(400, 'invalid_token', 'El enlace es inválido o ha vencido.');
+    await onTokenClosed(user.id, purpose);
     return user;
   }
 

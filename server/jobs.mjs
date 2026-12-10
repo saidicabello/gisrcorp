@@ -42,6 +42,8 @@ export async function createJobs(db, {
   provider,
   mediaDir,
   mediaStorage,
+  onRefund = () => {},
+  onCompleted = () => {},
   videoPolicy = defaultVideoPolicy,
   leaseMs = 15_000,
   jobTimeoutMs = 120_000,
@@ -129,14 +131,15 @@ export async function createJobs(db, {
     return { available: balance.available, reserved: balance.reserved };
   }
 
-  function settle(job, kind) {
-    return recordBalance(job.user_id, {
+  async function settle(job, kind) {
+    await recordBalance(job.user_id, {
       kind,
       jobId: job.id,
       reference: `job:${job.id}:${kind}`,
       availableDelta: kind === 'refund' ? job.credits : 0,
       reservedDelta: -job.credits,
     });
+    if (kind === 'refund') await onRefund(job.user_id, job.id, job.credits);
   }
 
   async function grantCreditsInTransaction(userId, credits, reference, { kind = 'promotion' } = {}) {
@@ -282,7 +285,7 @@ export async function createJobs(db, {
   const schedulePurge = db.prepare('UPDATE generation_attempts SET purge_after = ? WHERE id = ?');
 
   const worker = createJobWorker(db, {
-    provider, providerMode, mediaStorage, privateDir, transaction: transact, settle, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
+    provider, providerMode, mediaStorage, privateDir, transaction: transact, settle, onCompleted, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
     maxAttempts, workerConcurrency, retentionMs, now,
   });
 

@@ -10,6 +10,8 @@ import {
   sessionCookie, setSecurityHeaders, setSessionCookie
 } from './http.mjs';
 import { createJobs } from './jobs.mjs';
+import { createTransactionalMail } from './mail.mjs';
+import { createMockMailProvider } from './mail-provider.mjs';
 import { createPayments } from './payments.mjs';
 import { createMockProvider } from './providers/mock.mjs';
 import { createVouchers, documentId } from './vouchers.mjs';
@@ -51,6 +53,8 @@ export async function createApp({
   mediaStorage,
   videoPolicy,
   jobTimeoutMs,
+  mailProvider = createMockMailProvider(),
+  mailTokenKey,
   runWorker = true,
   webhookSecret = process.env.DEMO_WEBHOOK_SECRET || randomBytes(32),
   logger = console
@@ -62,25 +66,32 @@ export async function createApp({
   dataDir = privateDirectory(dataDir, staticRoot);
   const retentionMs = integerSetting('MEDIA_RETENTION_DAYS', retentionDays, 30, 365) * 86_400_000;
   const demo = providerMode === 'mock';
+  if (demo && mailProvider.mode !== 'mock') throw new Error('La demostración requiere correo simulado.');
   const concurrency = integerSetting('VIDEO_WORKERS', workerConcurrency, 1, demo ? 4 : 2);
   const mediaDir = resolve(dataDir, 'media');
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
   const db = await openAppDatabase(dataDir, { databaseUrl });
-  let auth, jobs, payments, vouchers;
+  let auth, jobs, payments, vouchers, mail;
   try {
     auth = await createAuth(db, {
       dataDir,
       onVerify: async userId => {
         if (demo) await jobs.grantCreditsInTransaction(userId, 10, 'registration', { kind: 'promotion' });
-      }
+      },
+      onTokenIssued: (...args) => mail.issuedAuthToken(...args),
+      onTokenClosed: (...args) => mail.closeAuthToken(...args),
     });
     jobs = await createJobs(db, {
-      provider, mediaDir, retentionMs, workerConcurrency: concurrency, mediaStorage, videoPolicy, jobTimeoutMs
+      provider, mediaDir, retentionMs, workerConcurrency: concurrency, mediaStorage, videoPolicy, jobTimeoutMs,
+      onRefund: (...args) => mail.refund(...args),
+      onCompleted: (...args) => mail.generation(...args),
     });
     payments = await createPayments(db, {
-      jobs, webhookSecret, onApproved: (userId, orderId) => vouchers.issueInTransaction(userId, orderId),
+      jobs, webhookSecret,
+      onApproved: async (userId, orderId) => mail.recharge(userId, await vouchers.issueInTransaction(userId, orderId)),
     });
     vouchers = await createVouchers(db);
+    mail = await createTransactionalMail(db, { dataDir, tokenKey: mailTokenKey, provider: mailProvider, vouchers, origin: appOrigin });
   } catch (error) {
     await db.close().catch(() => {});
     throw error;
@@ -162,6 +173,13 @@ export async function createApp({
         'Content-Length': bytes.length, 'Content-Disposition': `attachment; filename="${filename}"`,
       });
       return res.end(method === 'HEAD' ? undefined : bytes);
+    }
+    if (demo && method === 'GET' && (apiPath === '/mail/demo' || apiPath.startsWith('/mail/demo/'))) {
+      const userId = requireUser();
+      if (apiPath === '/mail/demo') return send({ mail: await mail.listDemo(userId) });
+      const id = apiPath.slice('/mail/demo/'.length);
+      if (documentId.test(id)) return send(await mail.preview(userId, id));
+      throw problem(404, 'mail_not_found', 'No se encontró el correo de demostración.');
     }
     if (apiPath === '/privacy/requests' && method === 'POST') {
       return send({ request: await auth.requestPrivacy(requireUser(), await body()) }, 201);
@@ -280,6 +298,7 @@ export async function createApp({
   });
 
   let workerLoop;
+  let mailLoop;
   let pruning;
   let maintenance;
   let running;
@@ -290,9 +309,12 @@ export async function createApp({
         .catch(error => logger.error('GISRCORP worker error:', error.code || error.name))
         .finally(() => { running = null; });
     }, 500);
+    mailLoop = setInterval(() => {
+      void mail.tick().catch(error => logger.error('GISRCORP mail error:', error.code || error.name));
+    }, 1000);
     pruning = setInterval(() => {
       if (maintenance) return;
-      maintenance = auth.prune()
+      maintenance = Promise.all([auth.prune(), mail.prune()])
         .catch(error => logger.error('GISRCORP maintenance error:', error.code || error.name))
         .finally(() => { maintenance = null; });
     }, 60_000);
@@ -300,6 +322,7 @@ export async function createApp({
 
   async function close() {
     clearInterval(workerLoop);
+    clearInterval(mailLoop);
     clearInterval(pruning);
     try {
       if (server.listening) await new Promise((accept, reject) => server.close(error => error ? reject(error) : accept()));
@@ -308,11 +331,15 @@ export async function createApp({
         await jobs.close();
         await running;
       } finally {
-        await maintenance;
-        await db.close();
+        try {
+          await maintenance;
+          await mail.close();
+        } finally {
+          await db.close();
+        }
       }
     }
   }
 
-  return { server, jobs, auth, payments, vouchers, close };
+  return { server, jobs, auth, payments, vouchers, mail, close };
 }

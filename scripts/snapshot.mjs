@@ -142,7 +142,13 @@ function inspectDatabase(path, invalidateSessions = false) {
     `).get().total;
     if (count !== paths.length) throw new Error('La base contiene resultados activos sin un intento válido.');
     if (invalidateSessions) {
-      transaction(db, () => db.exec("DELETE FROM user_sessions; DELETE FROM auth_tokens WHERE purpose = 'reset';"));
+      transaction(db, () => {
+        db.exec("DELETE FROM user_sessions; DELETE FROM auth_tokens WHERE purpose = 'reset';");
+        if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'transactional_mail'").get()) {
+          db.exec(`UPDATE transactional_mail SET token_box = NULL, lease_id = NULL, lease_until = NULL,
+            status = CASE WHEN status IN ('queued', 'sending') THEN 'expired' ELSE status END WHERE token_box IS NOT NULL`);
+        }
+      });
     }
     return paths;
   } finally {

@@ -48,6 +48,7 @@ test('backup restores SQLite and real sample media while leaving ephemeral files
   let completed;
   let pending;
   let mediaPath;
+  let expectedVoucher;
   try {
     const verified = await addCustomer(app);
     userId = verified.user.id;
@@ -60,6 +61,10 @@ test('backup restores SQLite and real sample media while leaving ephemeral files
     assert.equal(pending.status, 'queued');
     await app.auth.requestReset({ email: 'backup-user@example.test' });
     assert.equal((await readdir(join(source, 'outbox'))).length, 1);
+    const topup = await app.payments.create(userId, { packageId: 'pen-10' }, 'backup-demo-topup');
+    await app.payments.completeDemo(userId, topup.id);
+    const [voucher] = (await app.vouchers.list(userId)).vouchers;
+    expectedVoucher = await app.vouchers.pdf(userId, voucher.id);
     await mkdir(join(source, 'media', 'attempt-transient'));
     await writeFile(join(source, 'media', 'attempt-transient', 'preview.tmp'), 'Ephemeral');
   } finally {
@@ -80,6 +85,7 @@ test('backup restores SQLite and real sample media while leaving ephemeral files
   try {
     assert.equal(restoredDb.prepare('SELECT count(*) AS count FROM user_sessions').get().count, 0);
     assert.equal(restoredDb.prepare("SELECT count(*) AS count FROM auth_tokens WHERE purpose = 'reset'").get().count, 0);
+    assert.equal(restoredDb.prepare('SELECT count(*) AS count FROM transactional_mail WHERE token_box IS NOT NULL').get().count, 0);
   } finally {
     restoredDb.close();
   }
@@ -89,8 +95,10 @@ test('backup restores SQLite and real sample media while leaving ephemeral files
     assert.equal((await reopened.jobs.get(userId, completed.id)).status, 'completed');
     assert.equal((await reopened.jobs.get(userId, pending.id)).status, 'queued');
     assert.deepEqual(await readFile(await reopened.jobs.media(userId, completed.id)), sampleVideo);
+    const [voucher] = (await reopened.vouchers.list(userId)).vouchers;
+    assert.deepEqual(await reopened.vouchers.pdf(userId, voucher.id), expectedVoucher);
     const wallet = await reopened.jobs.wallet(userId);
-    assert.deepEqual([wallet.available, wallet.reserved, wallet.consumed], [0, 5, 5]);
+    assert.deepEqual([wallet.available, wallet.reserved, wallet.consumed], [10, 5, 5]);
   } finally {
     await reopened.close();
   }

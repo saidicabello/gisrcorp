@@ -22,7 +22,7 @@ function validateMedia(path) {
 }
 
 export function createJobWorker(db, {
-  provider, providerMode, mediaStorage, privateDir, transaction, settle, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
+  provider, providerMode, mediaStorage, privateDir, transaction, settle, onCompleted, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
   maxAttempts, workerConcurrency, retentionMs, now,
 }) {
   const controllers = new Set();
@@ -145,6 +145,7 @@ export function createJobWorker(db, {
         await recordUpload.run(sha256, retryAt, attemptId);
       }
       await settle(job, 'capture');
+      await onCompleted(job.user_id, job.id);
       return true;
     });
   }
