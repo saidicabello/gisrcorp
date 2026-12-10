@@ -13,10 +13,11 @@ export function loadHorizontalImages(mode = 'sfw') {
 
   const allImages = [...imageList, ...imageList];
 
-  allImages.forEach(([label, hue]) => {
+  allImages.forEach(([label, hue, slot]) => {
     const div = document.createElement('div');
     div.className = 'rounded-xl overflow-hidden flex-shrink-0 border border-white/10';
     div.classList.add('gallery-preview');
+    div.dataset.visualSlot = slot;
     div.style.setProperty('--preview-hue', hue);
     div.setAttribute('role', 'img');
     div.setAttribute('aria-label', label);

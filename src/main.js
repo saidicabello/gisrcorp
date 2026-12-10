@@ -1132,11 +1132,12 @@ function loadInitialSearchImages() {
   searchCurrentIndex = 16;
 }
 
-function createSearchImageCard([label, hue]) {
+function createSearchImageCard([label, hue, slot, aspectRatio]) {
   const wrapper = document.createElement('div');
   wrapper.className = 'search-image-card gallery-preview group';
   wrapper.style.setProperty('--preview-hue', hue);
-  wrapper.style.aspectRatio = hue % 2 ? '3 / 4' : '4 / 3';
+  wrapper.dataset.visualSlot = slot;
+  wrapper.style.aspectRatio = aspectRatio;
 
   wrapper.innerHTML = `
     <div class="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition flex items-end p-3">

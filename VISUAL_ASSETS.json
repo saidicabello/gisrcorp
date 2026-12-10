@@ -1,0 +1,759 @@
+{
+  "version": 1,
+  "alcance": "Estructura visual para la rama de recuperación.",
+  "evidenciaDeDerechos": "El código y los metadatos locales no acreditan derechos de publicación.",
+  "recursosGraficosAprobados": [],
+  "galerias": [
+    {
+      "categoria": "paisajes",
+      "pista": "paisajes-track",
+      "repeticiones": 2,
+      "posiciones": [
+        {
+          "posicion": 1,
+          "marcador": "paisaje-01",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 2,
+          "marcador": "paisaje-02",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 3,
+          "marcador": "paisaje-03",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 4,
+          "marcador": "paisaje-04",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 5,
+          "marcador": "paisaje-05",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 6,
+          "marcador": "paisaje-06",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        }
+      ]
+    },
+    {
+      "categoria": "anime",
+      "pista": "anime-track",
+      "repeticiones": 2,
+      "posiciones": [
+        {
+          "posicion": 1,
+          "marcador": "anime-01",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 2,
+          "marcador": "anime-02",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 3,
+          "marcador": "anime-03",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 4,
+          "marcador": "anime-04",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 5,
+          "marcador": "anime-05",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 6,
+          "marcador": "anime-06",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        }
+      ]
+    },
+    {
+      "categoria": "realismo",
+      "pista": "realismo-track",
+      "repeticiones": 2,
+      "posiciones": [
+        {
+          "posicion": 1,
+          "marcador": "realismo-01",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 2,
+          "marcador": "realismo-02",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 3,
+          "marcador": "realismo-03",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 4,
+          "marcador": "realismo-04",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 5,
+          "marcador": "realismo-05",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 6,
+          "marcador": "realismo-06",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        }
+      ]
+    },
+    {
+      "categoria": "sfw",
+      "pista": "sfw-horizontal-track",
+      "repeticiones": 2,
+      "posiciones": [
+        {
+          "posicion": 1,
+          "marcador": "sfw-01",
+          "proporcionOriginal": [
+            11,
+            6
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 2,
+          "marcador": "sfw-02",
+          "proporcionOriginal": [
+            11,
+            6
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 3,
+          "marcador": "sfw-03",
+          "proporcionOriginal": [
+            11,
+            6
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 4,
+          "marcador": "sfw-04",
+          "proporcionOriginal": [
+            11,
+            6
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 5,
+          "marcador": "sfw-05",
+          "proporcionOriginal": [
+            11,
+            6
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 6,
+          "marcador": "sfw-06",
+          "proporcionOriginal": [
+            11,
+            6
+          ],
+          "recursoPublicable": null
+        }
+      ]
+    },
+    {
+      "categoria": "nsfw",
+      "pista": "sfw-horizontal-track",
+      "repeticiones": 2,
+      "posiciones": [
+        {
+          "posicion": 1,
+          "marcador": "restringida-01",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 2,
+          "marcador": "restringida-02",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 3,
+          "marcador": "restringida-03",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 4,
+          "marcador": "restringida-04",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 5,
+          "marcador": "restringida-05",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 6,
+          "marcador": "restringida-06",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 7,
+          "marcador": "restringida-07",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 8,
+          "marcador": "restringida-08",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 9,
+          "marcador": "restringida-09",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 10,
+          "marcador": "restringida-10",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 11,
+          "marcador": "restringida-11",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 12,
+          "marcador": "restringida-12",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 13,
+          "marcador": "restringida-13",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 14,
+          "marcador": "restringida-14",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 15,
+          "marcador": "restringida-15",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        }
+      ]
+    },
+    {
+      "categoria": "powerfulNsfw",
+      "pista": "sfw-horizontal-track",
+      "repeticiones": 2,
+      "posiciones": [
+        {
+          "posicion": 1,
+          "marcador": "restringida-plus-01",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 2,
+          "marcador": "restringida-plus-02",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 3,
+          "marcador": "restringida-plus-03",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 4,
+          "marcador": "restringida-plus-04",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 5,
+          "marcador": "restringida-plus-05",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 6,
+          "marcador": "restringida-plus-06",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 7,
+          "marcador": "restringida-plus-07",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 8,
+          "marcador": "restringida-plus-08",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 9,
+          "marcador": "restringida-plus-09",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 10,
+          "marcador": "restringida-plus-10",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 11,
+          "marcador": "restringida-plus-11",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        },
+        {
+          "posicion": 12,
+          "marcador": "restringida-plus-12",
+          "proporcionOriginal": [
+            1,
+            1
+          ],
+          "recursoPublicable": null
+        }
+      ]
+    }
+  ],
+  "geometria": {
+    "region": {
+      "traslacionPx": [
+        0,
+        -2400
+      ],
+      "escala": 1,
+      "origen": "top left",
+      "referencias": [
+        "src/style.css:294-315",
+        "src/style.css:461-469"
+      ]
+    },
+    "verticales": {
+      "eje": "Y",
+      "direccion": "hacia arriba",
+      "duracionMs": 38000,
+      "ritmo": "linear",
+      "desplazamientoPorcentual": [
+        0,
+        -50
+      ],
+      "bucle": true,
+      "separacionRem": 1.5,
+      "anchoCarruselPx": 250,
+      "alturaContenedorPx": 620,
+      "anchoMaximoContenedorPx": 1080,
+      "margenIzquierdoDesde768Px": -97,
+      "posicionIzquierdaPx": {
+        "paisajes": 228,
+        "anime": 528,
+        "realismo": 828
+      },
+      "altoVisorPx": {
+        "antesDe768": 520,
+        "desde768": 584
+      },
+      "altoTarjetaCssPx": {
+        "antesDe768": 240,
+        "desde768": 270
+      },
+      "altoTarjetaEfectivoPx": 270,
+      "razonAlturaEfectiva": "El renderizador fija 270px en línea en todos los tamaños.",
+      "proporcionTarjetaNominal": [
+        25,
+        27
+      ],
+      "ajusteImagenOriginal": "cover",
+      "referencias": [
+        "index.html:300-324",
+        "src/style.css:177-237",
+        "src/style.css:484-496",
+        "src/features/verticalCarousels.js:4-29"
+      ]
+    },
+    "horizontal": {
+      "eje": "X",
+      "direccion": "hacia la izquierda",
+      "duracionMs": 45000,
+      "ritmo": "linear",
+      "desplazamientoPorcentual": [
+        0,
+        -50
+      ],
+      "bucle": true,
+      "separacionPx": 12,
+      "margenIzquierdoPx": 133,
+      "bordeDerechoDeReferenciaPx": 983,
+      "anchoNominalPx": 850,
+      "altoVisorPx": {
+        "sfw": 190,
+        "nsfw": 304,
+        "powerfulNsfw": 304
+      },
+      "anchoTarjetaPx": {
+        "sfw": 304,
+        "nsfw": 320,
+        "powerfulNsfw": 320
+      },
+      "proporcionTarjeta": {
+        "sfw": [
+          16,
+          10
+        ],
+        "nsfw": [
+          1,
+          1
+        ],
+        "powerfulNsfw": [
+          1,
+          1
+        ]
+      },
+      "ajusteImagenOriginal": "cover",
+      "desfaseVerticalPistaPx": -3,
+      "transicionAlturaMs": 600,
+      "transicionBordeYSombraMs": 400,
+      "letras": {
+        "anclajeVerticalPorcentual": 50,
+        "fuentePx": 60,
+        "sfwPosicionIzquierdaPx": [
+          150,
+          400,
+          650
+        ],
+        "nsfwPosicionIzquierdaPx": [
+          150,
+          310,
+          470,
+          630
+        ]
+      },
+      "referencias": [
+        "index.html:264-296",
+        "src/style.css:252-325",
+        "src/style.css:428-459",
+        "src/style.css:498-501",
+        "src/features/horizontalStrip.js:3-34"
+      ]
+    }
+  },
+  "transiciones": [
+    {
+      "desde": "sfw",
+      "hasta": "nsfw",
+      "inicio": "Tras confirmación local de mayoría de edad",
+      "fases": [
+        {
+          "enMs": 1500,
+          "evento": "Aparece la capa morada y se desvanecen las letras SFW",
+          "capaMs": 1000,
+          "letrasMs": 1200
+        },
+        {
+          "enMs": 2500,
+          "evento": "Comienza el ciclo morado y se preparan las letras nuevas",
+          "periodoCicloMs": 2800
+        },
+        {
+          "enMs": 4000,
+          "evento": "Aparecen las letras NSFW",
+          "duracionMs": 1000
+        },
+        {
+          "enMs": 5500,
+          "evento": "Se sustituye la pista, el visor pasa a 304px y se desvanece la capa morada",
+          "capaMs": 1000
+        },
+        {
+          "enMs": 6500,
+          "evento": "Empieza a desaparecer el texto del botón",
+          "duracionMs": 1000
+        },
+        {
+          "enMs": 7500,
+          "evento": "Aparece el texto del botón para Plus",
+          "duracionMs": 1000
+        }
+      ],
+      "referencias": [
+        "src/main.js:24-30",
+        "src/features/nsfwTransition.js:13-137",
+        "src/style.css:370-381"
+      ]
+    },
+    {
+      "desde": "nsfw",
+      "hasta": "powerfulNsfw",
+      "inicio": "Acción del botón de la franja en modo NSFW",
+      "fases": [
+        {
+          "enMs": 0,
+          "evento": "La pista pierde opacidad y aparece la capa dorada",
+          "duracionMs": 1000,
+          "periodoCapaMs": 2200
+        },
+        {
+          "enMs": 1000,
+          "evento": "Se desvanecen las letras NSFW",
+          "duracionMs": 1000
+        },
+        {
+          "enMs": 2000,
+          "evento": "Aparece texto NSFW Plus negro",
+          "duracionMs": 1000,
+          "esperaAdicionalMs": 1000
+        },
+        {
+          "enMs": 4000,
+          "evento": "Texto blanco neón, cambio de pista y fundido cruzado",
+          "duracionMs": 2000
+        }
+      ],
+      "referencias": [
+        "src/features/nsfwTransition.js:149-232",
+        "src/style.css:384-395"
+      ]
+    }
+  ],
+  "explorar": {
+    "pista": "explore-grid",
+    "primerLote": 16,
+    "lotesSiguientes": 10,
+    "ordenInicial": "aleatorio",
+    "referencias": [
+      "index.html:509-538",
+      "src/main.js:1012-1023",
+      "src/main.js:1139-1205"
+    ],
+    "ordenDeclarado": [
+      "paisaje-01",
+      "paisaje-02",
+      "paisaje-03",
+      "paisaje-04",
+      "paisaje-05",
+      "paisaje-06",
+      "anime-01",
+      "anime-02",
+      "anime-03",
+      "anime-04",
+      "anime-05",
+      "anime-06",
+      "realismo-01",
+      "realismo-02",
+      "realismo-03",
+      "realismo-04",
+      "realismo-05",
+      "realismo-06",
+      "sfw-01",
+      "sfw-02",
+      "sfw-03",
+      "sfw-04",
+      "sfw-05",
+      "sfw-06"
+    ]
+  },
+  "logotipo": {
+    "marcador": "marca-01",
+    "medidasNominalesPx": [
+      36,
+      36
+    ],
+    "escalaImagenOriginal": 1.25,
+    "ajusteImagenOriginal": "cover",
+    "marco": "circular",
+    "referencias": [
+      "index.html:39-45"
+    ],
+    "recursoPublicable": null
+  }
+}

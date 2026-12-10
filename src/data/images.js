@@ -1,12 +1,69 @@
-// Muestras abstractas creadas con CSS, sin archivos de imagen.
+// Las posiciones coinciden con VISUAL_ASSETS.json. El inventario de originales se conserva localmente.
 export const verticalImages = {
-  paisajes: [['Paisaje · Desierto', 35], ['Paisaje · Lago', 190], ['Paisaje · Aurora', 142], ['Paisaje · Cascada', 210], ['Paisaje · Montaña', 220], ['Paisaje · Bosque', 160]],
-  anime: [['Anime · Cereza', 322], ['Anime · Nocturno', 270], ['Anime · Acuarela', 48], ['Anime · Niebla', 300], ['Anime · Biblioteca', 235], ['Anime · Azotea', 18]],
-  realismo: [['Realismo · Estudio', 42], ['Realismo · Espacio', 225], ['Realismo · Puerto', 188], ['Realismo · Lluvia', 205], ['Realismo · Luz', 75], ['Realismo · Nieve', 250]]
+  paisajes: [
+    ["Paisaje · Desierto", 35, "paisaje-01", "1 / 1"],
+    ["Paisaje · Lago", 190, "paisaje-02", "1 / 1"],
+    ["Paisaje · Aurora", 142, "paisaje-03", "1 / 1"],
+    ["Paisaje · Cascada", 210, "paisaje-04", "1 / 1"],
+    ["Paisaje · Montaña", 220, "paisaje-05", "1 / 1"],
+    ["Paisaje · Bosque", 160, "paisaje-06", "1 / 1"],
+  ],
+  anime: [
+    ["Anime · Cereza", 322, "anime-01", "1 / 1"],
+    ["Anime · Nocturno", 270, "anime-02", "1 / 1"],
+    ["Anime · Acuarela", 48, "anime-03", "1 / 1"],
+    ["Anime · Niebla", 300, "anime-04", "1 / 1"],
+    ["Anime · Biblioteca", 235, "anime-05", "1 / 1"],
+    ["Anime · Azotea", 18, "anime-06", "1 / 1"],
+  ],
+  realismo: [
+    ["Realismo · Estudio", 42, "realismo-01", "1 / 1"],
+    ["Realismo · Espacio", 225, "realismo-02", "1 / 1"],
+    ["Realismo · Puerto", 188, "realismo-03", "1 / 1"],
+    ["Realismo · Lluvia", 205, "realismo-04", "1 / 1"],
+    ["Realismo · Luz", 75, "realismo-05", "1 / 1"],
+    ["Realismo · Nieve", 250, "realismo-06", "1 / 1"],
+  ],
 };
 
 export const horizontalImages = {
-  sfw: [['Abstracción · Prisma', 190], ['Abstracción · Órbita', 240], ['Abstracción · Reflejo', 150], ['Abstracción · Alba', 53], ['Abstracción · Onda', 284], ['Abstracción · Horizonte', 110]],
-  nsfw: [['Vista de demostración', 265], ['Vista de demostración', 290], ['Vista de demostración', 310], ['Vista de demostración', 330], ['Vista de demostración', 280], ['Vista de demostración', 305]],
-  powerfulNsfw: [['Vista Plus de demostración', 34], ['Vista Plus de demostración', 52], ['Vista Plus de demostración', 65], ['Vista Plus de demostración', 20], ['Vista Plus de demostración', 45], ['Vista Plus de demostración', 72]]
+  sfw: [
+    ["Abstracción · Prisma", 190, "sfw-01", "11 / 6"],
+    ["Abstracción · Órbita", 240, "sfw-02", "11 / 6"],
+    ["Abstracción · Reflejo", 150, "sfw-03", "11 / 6"],
+    ["Abstracción · Alba", 53, "sfw-04", "11 / 6"],
+    ["Abstracción · Onda", 284, "sfw-05", "11 / 6"],
+    ["Abstracción · Horizonte", 110, "sfw-06", "11 / 6"],
+  ],
+  nsfw: [
+    ["Vista de demostración 01", 265, "restringida-01", "1 / 1"],
+    ["Vista de demostración 02", 290, "restringida-02", "1 / 1"],
+    ["Vista de demostración 03", 310, "restringida-03", "1 / 1"],
+    ["Vista de demostración 04", 330, "restringida-04", "1 / 1"],
+    ["Vista de demostración 05", 280, "restringida-05", "1 / 1"],
+    ["Vista de demostración 06", 305, "restringida-06", "1 / 1"],
+    ["Vista de demostración 07", 265, "restringida-07", "1 / 1"],
+    ["Vista de demostración 08", 290, "restringida-08", "1 / 1"],
+    ["Vista de demostración 09", 310, "restringida-09", "1 / 1"],
+    ["Vista de demostración 10", 330, "restringida-10", "1 / 1"],
+    ["Vista de demostración 11", 280, "restringida-11", "1 / 1"],
+    ["Vista de demostración 12", 305, "restringida-12", "1 / 1"],
+    ["Vista de demostración 13", 265, "restringida-13", "1 / 1"],
+    ["Vista de demostración 14", 290, "restringida-14", "1 / 1"],
+    ["Vista de demostración 15", 310, "restringida-15", "1 / 1"],
+  ],
+  powerfulNsfw: [
+    ["Vista Plus de demostración 01", 34, "restringida-plus-01", "1 / 1"],
+    ["Vista Plus de demostración 02", 52, "restringida-plus-02", "1 / 1"],
+    ["Vista Plus de demostración 03", 65, "restringida-plus-03", "1 / 1"],
+    ["Vista Plus de demostración 04", 20, "restringida-plus-04", "1 / 1"],
+    ["Vista Plus de demostración 05", 45, "restringida-plus-05", "1 / 1"],
+    ["Vista Plus de demostración 06", 72, "restringida-plus-06", "1 / 1"],
+    ["Vista Plus de demostración 07", 34, "restringida-plus-07", "1 / 1"],
+    ["Vista Plus de demostración 08", 52, "restringida-plus-08", "1 / 1"],
+    ["Vista Plus de demostración 09", 65, "restringida-plus-09", "1 / 1"],
+    ["Vista Plus de demostración 10", 20, "restringida-plus-10", "1 / 1"],
+    ["Vista Plus de demostración 11", 45, "restringida-plus-11", "1 / 1"],
+    ["Vista Plus de demostración 12", 72, "restringida-plus-12", "1 / 1"],
+  ],
 };

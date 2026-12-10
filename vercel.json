@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "recovery/legacy-project": false
+      "recovery/legacy-project": false,
+      "recovery/visual-assets": false
     }
   }
 }
