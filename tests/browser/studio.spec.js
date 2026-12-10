@@ -107,3 +107,32 @@ test('a verified customer can generate, play and manage a private demo video and
   expect(browserErrors).toEqual([]);
   expect(remoteRequests).toEqual([]);
 });
+
+test('the recovered image controls and floating dialog stay usable on desktop and mobile', async ({ page }) => {
+  const notice = 'La generación todavía requiere conectar un proveedor.';
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.locator('.vertical-carousel')).toHaveCount(3);
+    await page.locator('#start-generate-btn').click();
+    const settings = page.locator('#generator-section');
+    await expect(settings).toBeVisible();
+    await settings.locator('[data-ratio="16:9"]').click();
+    await expect(settings.locator('#static-width')).toHaveValue('425');
+    await expect(settings.locator('#static-height')).toHaveValue('239');
+    await settings.locator('#static-generate-btn').click();
+    await expect(settings.getByText(notice)).toBeVisible();
+
+    await settings.getByRole('button', { name: 'Sacar a flotante' }).click();
+    const floating = page.locator('.floating-generator');
+    await expect(floating).toBeVisible();
+    const bounds = await floating.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await floating.getByRole('button', { name: 'Generar Imagen' }).click();
+    await expect(floating.getByRole('status')).toHaveText(notice);
+    await floating.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(floating).toHaveCount(0);
+  }
+});

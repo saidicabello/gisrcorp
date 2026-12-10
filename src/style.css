@@ -1551,9 +1551,14 @@ body {
    ============================================ */
 
 .floating-generator {
+  top: min(100px, 10dvh);
+  max-width: calc(100vw - 1.5rem);
+  min-height: min(720px, calc(90dvh - 1rem));
+  max-height: calc(90dvh - 1rem);
   transition: width 0.2s cubic-bezier(0.23,1,0.32,1),
               height 0.2s cubic-bezier(0.23,1,0.32,1);
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .floating-generator.minimized {
@@ -1561,6 +1566,11 @@ body {
   min-height: 46px !important;
   padding-top: 8px !important;
   padding-bottom: 8px !important;
+  overflow: hidden;
+}
+
+@media (pointer: coarse) {
+  .floating-generator .resize-handle { display: none; }
 }
 
 .resize-handle {

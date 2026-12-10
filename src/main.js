@@ -9,6 +9,8 @@ import { transitionToNSFW, isInNSFWMode, triggerGoldHorizontalEffect } from './f
 import { CATEGORY_STEP_LIMITS, calculateResolution, getPixelLimit, validateResolution } from './features/generatorResolution.js'
 import { verticalImages, horizontalImages } from './data/images.js'
 
+const IMAGE_DEMO_NOTICE = 'La generación todavía requiere conectar un proveedor.';
+
 
 
 // === VERTICAL CAROUSELS ===
@@ -73,11 +75,12 @@ function popOutGenerator() {
   }
 
   floatingGenerator = document.createElement('div');
-  floatingGenerator.className = 'floating-generator fixed z-[9999] glass rounded-3xl p-8 w-[1100px] text-white shadow-2xl';
+  floatingGenerator.className = 'floating-generator fixed z-[9999] glass rounded-3xl p-4 sm:p-8 w-[1100px] text-white shadow-2xl';
+  floatingGenerator.setAttribute('role', 'dialog');
+  floatingGenerator.setAttribute('aria-label', 'Generador flotante de imágenes');
   floatingGenerator.style.backdropFilter = 'blur(28px)';
   floatingGenerator.style.background = 'rgba(15, 15, 18, 0.72)';
   floatingGenerator.style.border = '1px solid rgba(255,255,255,0.12)';
-  floatingGenerator.style.minHeight = '720px';
 
   floatingGenerator.innerHTML = `
     <div class="flex justify-between items-center mb-4 cursor-move" id="float-header">
@@ -86,8 +89,8 @@ function popOutGenerator() {
         <div class="text-white/60 text-sm -mt-0.5">Vista previa del generador.</div>
       </div>
       <div class="flex gap-x-2 text-sm">
-        <button id="minimize-float" class="px-3 py-1 hover:text-white/70" title="Minimizar (sin cerrar)">−</button>
-        <button id="close-float" class="px-3 py-1 hover:text-white/70" title="Cerrar">×</button>
+        <button id="minimize-float" type="button" class="px-3 py-1 hover:text-white/70" aria-label="Minimizar" title="Minimizar la ventana">−</button>
+        <button id="close-float" type="button" class="px-3 py-1 hover:text-white/70" aria-label="Cerrar" title="Cerrar">×</button>
       </div>
     </div>
 
@@ -164,9 +167,10 @@ function popOutGenerator() {
 
     </div>
 
-    <button class="mt-6 w-full py-4 rounded-2xl text-lg font-semibold animated-purple-btn tracking-[0.5px]">
+    <button id="float-generate" type="button" class="mt-6 w-full py-4 rounded-2xl text-lg font-semibold animated-purple-btn tracking-[0.5px]">
       Generar Imagen
     </button>
+    <p id="float-generate-status" class="mt-2 text-sm text-white/75" role="status" hidden></p>
 
     <!-- Resize handle -->
     <div class="resize-handle" id="float-resize-handle"></div>
@@ -175,7 +179,6 @@ function popOutGenerator() {
   document.body.appendChild(floatingGenerator);
 
   // Posición inicial (fixed, se puede mover libremente por toda la pantalla)
-  floatingGenerator.style.top = '100px';
   floatingGenerator.style.left = '50%';
   floatingGenerator.style.transform = 'translateX(-50%)';
   floatingGenerator.style.right = 'auto';
@@ -187,6 +190,11 @@ function popOutGenerator() {
   // Wire sliders
   wireRangeAndNumber(floatingGenerator, '#float-steps', '#float-steps-num', 1, 150);
   wireRangeAndNumber(floatingGenerator, '#float-cfg', '#float-cfg-num', 1, 20);
+  floatingGenerator.querySelector('#float-generate').onclick = () => {
+    const status = floatingGenerator.querySelector('#float-generate-status');
+    status.textContent = IMAGE_DEMO_NOTICE;
+    status.hidden = false;
+  };
 
   // Close
   floatingGenerator.querySelector('#close-float').onclick = () => {
@@ -274,8 +282,8 @@ function toggleMinimizeFloating() {
             <span>Generador flotante</span>
           </div>
           <div class="controls">
-            <button id="restore-float" title="Restaurar tamaño">⤢</button>
-            <button id="close-min-float" title="Cerrar">×</button>
+            <button id="restore-float" type="button" aria-label="Restaurar tamaño" title="Restaurar tamaño">⤢</button>
+            <button id="close-min-float" type="button" aria-label="Cerrar" title="Cerrar">×</button>
           </div>
         </div>
       `;
@@ -489,6 +497,7 @@ function makeDraggable(element, handle) {
   handle.onmousedown = dragMouseDown;
 
   function dragMouseDown(e) {
+    if (e.button !== 0 || e.target.closest('button')) return;
     e.preventDefault();
     pos3 = e.clientX;
     pos4 = e.clientY;
@@ -619,7 +628,7 @@ function initAdvancedGeneratorControls(container) {
   function showResolutionStatus(onGenerate = false) {
     const error = validateResolution(widthInput.valueAsNumber, heightInput.valueAsNumber,
       getPixelLimit(selectedQuality(), selectedCategory()));
-    warning.textContent = error || (onGenerate ? 'La generación todavía requiere conectar un proveedor.' : '');
+    warning.textContent = error || (onGenerate ? IMAGE_DEMO_NOTICE : '');
     warning.classList.toggle('hidden', !warning.textContent);
   }
 
