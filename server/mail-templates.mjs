@@ -7,6 +7,7 @@ const subjects = {
   refund: 'Devolución de créditos',
   generation: 'Tu video está listo',
   billing_demo: 'Comprobante de prueba disponible',
+  billing_obligation: 'Recordatorio interno de Billing',
   security_alert: 'Aviso de seguridad de GISRCORP Control',
 };
 
@@ -38,6 +39,11 @@ export function mailContent(kind, context, token) {
       message = 'Tu comprobante de prueba está disponible en el historial privado del Estudio.';
       detail = 'Documento de prueba sin validez tributaria.';
       action = { label: 'Ver comprobantes', path: '/studio/#wallet' };
+      break;
+    case 'billing_obligation':
+      message = 'Hay una obligación próxima en el calendario interno de Billing.';
+      detail = 'Aviso simulado. Verifica el vencimiento con la fuente oficial.';
+      action = {label:'Abrir calendario tributario',path:'/control/#tax'};
       break;
     case 'refund':
       message = `Volvieron ${credits} créditos a tu saldo disponible por una generación que no se completó.`;

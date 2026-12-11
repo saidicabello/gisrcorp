@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { appTransaction } from './database.mjs';
 import { dateField, limaDay, minor } from './control-ledger.mjs';
 import { billingText } from './billing-config.mjs';
 import { isInteger, rmtScenario, scenarioRule } from './billing-tax.mjs';
@@ -113,12 +114,28 @@ export function createBillingReports(db,billing,ops,clock=Date.now) {
       COALESCE(SUM(d.tax_minor*${sign}),0) AS vat
       ${documentSql} AND d.state='simulated_accepted' GROUP BY period ORDER BY period`).all(...reportBind(f));
   }
+  const statusCounts=f=>db.prepare(`SELECT d.state,COUNT(*) AS count ${documentSql} GROUP BY d.state`).all(...reportBind(f));
+  async function upcomingAlerts(notify) {
+    const day=limaDay(now()), end=limaDay(new Date(now().getTime()+7*86400000));
+    const rows=await db.prepare(`SELECT o.id,o.actor_id,o.ruc_digit,o.issuer_id FROM billing_obligations o
+      JOIN billing_issuers i ON i.id=o.issuer_id
+      WHERE i.purpose='demo' AND i.closed_at IS NULL AND o.done_at IS NULL AND o.due_on>=? AND o.due_on<=?
+        AND NOT EXISTS(SELECT 1 FROM transactional_mail m WHERE m.event_key='billing-obligation:' || o.id)
+      ORDER BY o.due_on,o.id LIMIT 50`).all(day,end);
+    for (const row of rows) {
+      const fiscal=row.ruc_digit&&await billing.config.readProfile(row.issuer_id);
+      if (!row.ruc_digit||fiscal?.ruc.endsWith(row.ruc_digit)) await appTransaction(db,()=>notify(row.actor_id,row.id));
+    }
+  }
   async function report(f) {
     const exercise=Number(f.to.slice(0,4));
     const annualStart=exercise+'-01-01', prior=String(exercise-1);
 
-    const [count,periods,lastPeriods,expenseRows,moves,uit,calendar,book,rule]=await Promise.all([
-      db.prepare(`SELECT d.state,COUNT(*) AS count ${documentSql} GROUP BY d.state`).all(...reportBind(f)),
+    const fiscal=f.issuerId?await billing.config.readProfile(f.issuerId):null;
+    const digit=fiscal?.ruc.slice(-1)??'';
+    const periodKey=f.to.slice(0,7);
+    const [count,periods,lastPeriods,expenseRows,moves,uit,calendar,book,rule,monthDocuments]=await Promise.all([
+      statusCounts(f),
       months({...f,state:''}),
       months({...f,from:prior+'-01-01',to:prior+f.to.slice(4),state:''}),
       db.prepare(`SELECT ${month('day')} AS period,category,SUM(amount_minor) AS amount,
@@ -130,16 +147,16 @@ export function createBillingReports(db,billing,ops,clock=Date.now) {
         WHERE issuer_id=? AND day>=? AND day<=? GROUP BY period,kind`).all(f.issuerId,annualStart,f.to),
       db.prepare('SELECT exercise,amount_minor,source FROM billing_uit WHERE exercise=? AND effective_from<=? AND effective_to>=?').get(exercise,f.to,f.to),
       db.prepare(`SELECT id,exercise,ruc_digit,label,due_on,source,done_at FROM billing_obligations WHERE issuer_id=?
-        AND exercise=? ORDER BY CASE WHEN due_on IS NULL THEN 1 ELSE 0 END,due_on,id LIMIT 100`).all(f.issuerId,exercise),
-      ops.bookTotals(f,false),billing.config.rule(f.issuerId,f.to)
+        AND exercise=? AND (ruc_digit IS NULL OR ruc_digit=? OR ?='') ORDER BY CASE WHEN due_on IS NULL THEN 1 ELSE 0 END,due_on,id LIMIT 100`)
+        .all(f.issuerId,exercise,digit,digit),
+      ops.bookTotals(f,false),billing.config.rule(f.issuerId,f.to),months({...f,from:periodKey+'-01',state:''})
     ]);
     // Fiscal net income and adjustments are recorded separately from credit top-ups and book revenue.
     const movementRows=f.currency==='PEN'?moves:[];
     const sum=(rows,key)=>rows.reduce((value,row)=>value+row[key],0);
     const movement=(kind,period)=>sum(movementRows.filter(r=>r.kind===kind&&(!period||r.period===period)),'amount');
-    const periodKey=f.to.slice(0,7);
     const monthlyExpense=expenseRows.filter(r=>r.period===periodKey);
-    const monthlyVat=periods.find(r=>r.period===periodKey)?.vat??0;
+    const monthlyVat=monthDocuments.find(r=>r.period===periodKey)?.vat??0;
     const vatCredit=sum(monthlyExpense,'credit');
     const assessedVat=Math.max(0,monthlyVat-vatCredit-movement('vat_opening_credit',periodKey)-movement('vat_paid',periodKey));
     const scenario=f.currency==='PEN'&&rule&&uit?rmtScenario({uit:uit.amount_minor,monthlyRevenue:movement('net_income',periodKey),
@@ -179,6 +196,6 @@ export function createBillingReports(db,billing,ops,clock=Date.now) {
       ...convert('Movimientos por cuenta',['code','label','kind','debit','credit'],book.accounts)];
     throw problem(404,'billing_export','Reporte interno no disponible.');
   }
-  return {filters,documents,expenses,expense,movement,obligation,done,report,exportRows,
+  return {filters,documents,expenses,expense,movement,obligation,done,report,exportRows,statusCounts,upcomingAlerts,
     calculate:(input,rule)=>rmtScenario(input,rule??scenarioRule)};
 }

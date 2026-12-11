@@ -201,6 +201,13 @@
             <div id="voucher-list"></div>
             <button type="button" id="voucher-more" class="button button-secondary button-small finance-more" data-action="more-vouchers" data-i18n="olderVouchers" hidden>Ver anteriores</button>
           </section>
+          <section id="wallet-billing" class="panel list-panel wallet-section" aria-labelledby="billing-title" hidden>
+            <div class="panel-heading compact finance-heading">
+              <div><h2 id="billing-title" data-i18n="billingDocs">Comprobantes de prueba</h2><p data-i18n="billingLegend">Documentos de prueba sin validez tributaria.</p></div>
+              <button type="button" class="button button-secondary button-small" data-action="billing-refresh" data-i18n="billingRefresh">Actualizar comprobantes</button>
+            </div>
+            <div id="billing-list"></div>
+          </section>
           <section id="wallet-mail" class="panel list-panel wallet-section" aria-labelledby="mail-title" hidden>
             <div class="panel-heading compact finance-heading">
               <div><h2 id="mail-title" data-i18n="demoMail">Correos de demostración</h2><p data-i18n="demoMailIntro">Bandeja privada de mensajes simulados para tu cuenta.</p></div>
@@ -330,10 +337,31 @@
     <form id="checkout-form">
       <div class="field" id="checkout-method-field"><label for="checkout-method" data-i18n="checkoutMethod">Método simulado</label><select name="method" id="checkout-method" required></select></div>
       <div class="field"><label for="checkout-scenario" data-i18n="checkoutScenario">Resultado simulado</label><select name="outcome" id="checkout-scenario" required></select></div>
+      <fieldset id="checkout-billing" hidden>
+        <legend data-i18n="billingCheckout">Comprobante de prueba</legend>
+        <div class="field"><label for="billing-kind" data-i18n="billingType">Tipo de comprobante</label><select id="billing-kind"></select></div>
+        <div class="field" id="billing-saved-field" hidden><label for="billing-profile" data-i18n="billingProfile">Perfil guardado</label><select id="billing-profile"></select></div>
+        <div id="billing-buyer-fields" hidden>
+          <div class="field"><label for="billing-name" data-i18n="billingName">Nombre fiscal</label><input id="billing-name" maxlength="150" autocomplete="off"></div>
+          <div class="field"><label for="billing-ruc" data-i18n="billingRuc">RUC de prueba</label><input id="billing-ruc" inputmode="numeric" maxlength="11" autocomplete="off"></div>
+          <label class="billing-save"><input type="checkbox" id="billing-save"><span data-i18n="billingSave">Guardar perfil para la próxima compra</span></label>
+        </div>
+      </fieldset>
       <p class="notice" id="checkout-status" role="status" hidden></p>
       <div class="dialog-actions">
         <button class="button button-secondary" type="button" id="checkout-close" data-i18n="back">Volver</button>
         <button class="button button-primary" type="submit" id="checkout-submit" data-i18n="checkoutPay">Confirmar simulación</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="billing-correction-dialog" aria-labelledby="billing-correction-title">
+    <div class="dialog-heading"><h2 id="billing-correction-title" data-i18n="billingCorrection">Solicitar corrección</h2></div>
+    <form id="billing-correction-form">
+      <div class="field"><label for="billing-correction-reason" data-i18n="billingCorrectionReason">Motivo de la corrección</label><textarea id="billing-correction-reason" maxlength="240" required></textarea></div>
+      <p id="billing-correction-status" class="notice" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="billing-correction-close" class="button button-secondary" data-i18n="back">Volver</button>
+        <button type="submit" class="button button-primary" data-i18n="billingCorrection">Solicitar corrección</button>
       </div>
     </form>
   </dialog>

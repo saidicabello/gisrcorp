@@ -79,5 +79,5 @@ export function rmtScenario(input,rule=scenarioRule) {
     incomeBalance:incomeBalance===null?null:safe(incomeBalance),vatDue:safe(vatDue),vatCredit:safe(max(0n,-vat)),
     operationalReserve:safe(g('operationalReserve')),taxReserve:reserve===null?null:safe(reserve),
     availableCash:reserve===null?null:safe(g('cash')-g('operationalReserve')-reserve),
-    afterTax:annualTax===null?null:safe(annualNet-g('expenses')-annualTax)};
+    afterTax:annualTax===null?null:safe(annualNet-max(g('expenses'),g('deductible')+g('nonDeductible'))-annualTax)};
 }

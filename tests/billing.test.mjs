@@ -177,6 +177,11 @@ test('private Billing connects purchases, queue retries, series, adjustments and
   assert.equal((await write('expenses',{issuerId:first.id,day:'2026-11-28',amountMinor:2500,currency:'PEN',category:'Railway',basis:'paid',
     scope:'business',treatment:'deductible',origin:'foreign',fiscalCreditMinor:450})).status,409);
   await ok('obligations',{issuerId:first.id,exercise:2026,label:'Revisar declaración anual'});
+  await ok('obligations',{issuerId:first.id,exercise:2026,label:'Recordatorio de prueba',dueOn:'2026-12-02',source:'Fecha ilustrativa'});
+  const calendarNotice=()=>app.billingReports.upcomingAlerts(app.mail.billingObligation);
+  await calendarNotice();
+  await calendarNotice();
+  assert.equal((await app.mail.listDemo(session.user.id)).filter(row=>row.kind==='billing_obligation').length,1);
   const qs='?from=2026-11-01&to=2026-11-30&issuer='+first.id;
   const report=await read('/control/billing-tax'+qs,{cookie:owner});
   assert.equal(report.uit.amount_minor,520000);
@@ -199,7 +204,11 @@ test('private Billing connects purchases, queue retries, series, adjustments and
   shouldReject=true;
   await app.billing.tick();
   shouldReject=false;
-  await app.billing.tick();
+  const concurrent=await openAppDatabase(dataDir,{databaseUrl:dbUrl});
+  try {
+    const independent=await createBilling(concurrent,{dataDir,demo:true,clock:()=>now,adapter});
+    await Promise.all([app.billing.tick(),independent.tick()]);
+  } finally { await concurrent.close(); }
   const migrated=[...await app.billing.list(ana.id),...await app.billing.list(beto.id)].filter(row=>row.issuer_id===second.id);
   assert.deepEqual(migrated.map(row=>row.sequence_no).sort(),[1,2]);
   assert.ok(migrated.some(row=>row.state==='simulated_rejected'));

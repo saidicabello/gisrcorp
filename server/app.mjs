@@ -404,7 +404,7 @@ export async function createApp({
     }, 1000);
     pruning = setInterval(() => {
       if (maintenance) return;
-      maintenance = Promise.all([auth.prune(), mail.prune()])
+      maintenance = Promise.all([auth.prune(), mail.prune(), demo?billingReports.upcomingAlerts(mail.billingObligation):null])
         .catch(error => logger.error('GISRCORP maintenance error:', error.code || error.name))
         .finally(() => { maintenance = null; });
     }, 60_000);
@@ -432,5 +432,5 @@ export async function createApp({
     }
   }
 
-  return { server, jobs, auth, payments, vouchers, mail, ledger, access, billing, close };
+  return { server, jobs, auth, payments, vouchers, mail, ledger, access, billing, billingReports, close };
 }

@@ -10,7 +10,8 @@ const leaseMs = 45_000;
 const retryWindowMs = 20 * 60 * 60 * 1000;
 const authKind = { verify: 'verification', reset: 'password_reset' };
 
-const templateKind = row => row.event_key.startsWith('billing-demo:') ? 'billing_demo' : row.kind;
+const templateKind = row => row.event_key.startsWith('billing-demo:') ? 'billing_demo'
+  : row.event_key.startsWith('billing-obligation:') ? 'billing_obligation' : row.kind;
 
 function summary(row) {
   return {
@@ -195,6 +196,7 @@ export async function createTransactionalMail(db, { dataDir, tokenKey, provider,
       voucherId: voucher.id, number: voucher.number, amountMinor: voucher.amountMinor, currency: voucher.currency, credits: voucher.credits,
     }),
     billing: (userId, id) => provider.mode === 'mock' && enqueue(userId, 'billing-demo:'+id,'recharge'),
+    billingObligation: (userId,id) => provider.mode==='mock' && enqueue(userId,'billing-obligation:'+id,'security_alert'),
     refund: (userId, jobId, credits) => enqueue(userId, `refund:${jobId}`, 'refund', { credits }),
     securityAlert: (id, window) => enqueue(id, 'security:'+id+':'+window, 'security_alert'),
     generation: (userId, jobId) => enqueue(userId, `generation:${jobId}`, 'generation'),

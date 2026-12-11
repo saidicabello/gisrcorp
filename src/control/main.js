@@ -469,6 +469,246 @@ async function paymentDashboard() {
   ].filter(Boolean);
 }
 
+const billKind={receipt:'Boleta',invoice:'Factura',credit_note:'Nota de crédito',debit_note:'Nota de débito'};
+const billLabel={...billKind,current:'Perfil actual',planned:'Empresa prevista',demo:'Emisor ficticio',production_candidate:'Candidato a producción',
+  natural_no_business:'Persona natural sin negocio',natural_business:'Persona natural con negocio',legal:'Persona jurídica',eirl:'E.I.R.L.',sac:'S.A.C.',other:'Otra',
+  none:'Sin régimen empresarial',rmt:'RMT',general:'Régimen general',habido:'Habido',active:'Activo',pending:'Pendiente',unverified:'Sin verificar',verified:'Declarado en ficha',
+  see_contribuyente:'SEE del contribuyente',pse:'PSE',ose:'OSE',facturador:'Facturador SUNAT',demo_test:'Simulador',
+  simulated_accepted:'Aceptado en simulación',simulated_rejected:'Rechazado en simulación',prepared:'Preparado',technical_error:'Error técnico',
+  requires_review:'Requiere revisión',taxable:'Gravada',exempt:'Exonerada',unaffected:'Inafecta',export_review:'Exportación por validar',
+  payment:'Al cobro, supuesto de prueba',service_review:'Prestación por validar',manual_review:'Revisión manual',
+  included:'IGV incluido',excluded:'IGV excluido',paid:'Pagado',accrued:'Devengado',estimated:'Estimado',business:'Empresarial',personal:'Personal',
+  local:'Local',foreign:'Extranjero',deductible:'Deducible preliminar',non_deductible:'No deducible',asset:'Activo',unclassified:'Sin clasificar',
+  net_income:'Ingreso neto tributario',advance_paid:'Pago a cuenta realizado',vat_paid:'IGV pagado',vat_opening_credit:'Saldo inicial de IGV',
+  rmt_adjustment:'Ajuste de renta',loss_validated:'Pérdida sustentada',cash_operating_reserve:'Provisión de gastos',
+  mock_accepted:'Respuesta de prueba favorable',mock_rejected:'Respuesta de prueba rechazada',technical_failure:'Fallo técnico',policy_review:'Criterio pendiente',
+  retry_exhausted:'Reintentos agotados',manual_retry:'Reintento autorizado',
+  billing_profile_version:'Versión de perfil fiscal',billing_issuer_closed:'Cierre de perfil fiscal',billing_series:'Serie registrada',
+  billing_rule:'Regla de Billing versionada',billing_uit:'UIT registrada',billing_expense:'Gasto clasificado',billing_movement:'Referencia tributaria registrada',
+  billing_obligation:'Obligación registrada',billing_obligation_closed:'Obligación revisada',billing_note:'Nota de prueba registrada',
+  billing_review:'Corrección revisada',billing_retry:'Reintento de Billing',billing_export:'Informe de Billing exportado',
+};
+Object.assign(statusNames,billLabel);
+const fiscalFields=[
+  ['ruc','RUC'],['entityType','Tipo de contribuyente',['natural_no_business','natural_business','legal','eirl','sac','other']],
+  ['fiscalName','Nombre fiscal'],['tradeName','Nombre comercial'],['address','Domicilio'],['ubigeo','Ubigeo'],['country','País ISO'],
+  ['activity','Actividad principal / CIIU por validar'],['secondary','Actividades secundarias'],['regime','Régimen',['pending','none','rmt','general','other']],
+  ['startsOn','Inicio efectivo','date'],['regimeOn','Acogimiento efectivo','date'],['condition','Condición',['pending','habido','other']],
+  ['status','Estado',['pending','active','other']],['representative','Representante legal'],
+  ['fiscalEmail','Correo fiscal','email'],['businessEmail','Correo comercial','email'],['electronic','Emisión electrónica',['pending','unverified','verified']],
+  ['system','Sistema seleccionado',['pending','see_contribuyente','pse','ose','facturador','other']],
+  ['currencies','Monedas separadas por coma'],['information','Información complementaria'],
+];
+const billScope=()=>({issuer:state.billingIssuer||'',status:''});
+const billQuery=(path,extra={})=>query(path,{...billScope(),...extra});
+function billingExports(entries) {
+  const row=node('details',null,'report-menu');
+  const body=node('div',null,'report-links');
+  row.append(node('summary','Exportar informes internos'),body);
+  for (const [name,id] of entries) {
+    body.append(actions(node('span',name),...['csv','xlsx'].map(format=>{
+      const item=link(format.toUpperCase(),'/api/v1/control'+billQuery('/billing-export/'+id,{format}));
+      item.setAttribute('aria-label',name+' '+format.toUpperCase());
+      return item;
+    })));
+  }
+  return row;
+}
+function billProfile(profile={}) {
+  const fields=fiscalFields.map(([key,label,format],i)=>{
+    const value=key==='currencies'?(profile[key]??['PEN']).join(','):profile[key]??(key==='country'?'PE':undefined);
+    return field(key,label,Array.isArray(format)?'select':format??'text',
+      {value,optional:i>3&&!Array.isArray(format)&&key!=='country',choices:Array.isArray(format)?format:undefined});
+  });
+  if (!profile.id) fields.unshift(field('purpose','Finalidad','select',{choices:['current','planned','demo','production_candidate'],value:'demo'}));
+  operation(profile.id?'Guardar nueva versión del perfil':'Crear perfil fiscal',fields,
+    data=>api('/billing-config',{...data,id:profile.id,purpose:profile.purpose??data.purpose,
+      currencies:data.currencies.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean)}));
+}
+function billSeries(profile) {
+  operation('Configurar serie independiente',[field('kind','Tipo','select',{choices:Object.keys(billKind)}),
+    field('establishment','Establecimiento','text',{value:'DEMO'}),field('series','Serie')],d=>api('/billing-series',{...d,issuerId:profile.id}));
+}
+const ruleValues={igvBps:['IGV en puntos básicos',1600],ipmBps:['IPM en puntos básicos',200],monthlyBps:['Pago mensual inferior en puntos básicos',100],
+  higherMonthlyBps:['Pago mensual superior en puntos básicos',150],highCoefficientBps:['Coeficiente verificado en puntos básicos',''],
+  monthlyUit:['Umbral mensual en UIT',300],annualUit:['Límite anual en UIT',1700],firstUit:['Primer tramo anual en UIT',15],
+  lowerBps:['Tasa primer tramo en puntos básicos',1000],upperBps:['Tasa excedente en puntos básicos',2950],alertBps:['Umbral de alerta en puntos básicos',8500]};
+function billRule(profile) {
+  operation('Registrar regla preliminar',[{...dateField,name:'effectiveOn',value:day()},field('source','Fuente o supuesto documentado'),
+    field('basis','Momento de emisión','select',{choices:['payment','service_review','manual_review']}),
+    field('priceMode','Precio','select',{choices:['included','excluded']}),
+    field('classification','Clasificación','select',{choices:['taxable','exempt','unaffected','export_review']}),
+    ...Object.entries(ruleValues).map(([k,[label,value]])=>({...number(k,label,value),optional:k==='highCoefficientBps'}))],d=>{
+      const numeric=Object.fromEntries(Object.keys(ruleValues).map(k=>[k,d[k]===''?null:Number(d[k])]));
+      return api('/billing-rule',{...d,...numeric,issuerId:profile.id});
+    });
+}
+function billUit() {
+  operation('Registrar UIT por ejercicio',[number('exercise','Ejercicio',day().slice(0,4)),number('amountMinor','Valor en céntimos'),
+    field('source','Fuente normativa o supuesto de demo'),field('effectiveFrom','Desde','date',{optional:true}),
+    field('effectiveTo','Hasta','date',{optional:true})],d=>api('/billing-uit',{...d,exercise:Number(d.exercise),
+      amountMinor:Number(d.amountMinor),effectiveFrom:d.effectiveFrom||undefined,effectiveTo:d.effectiveTo||undefined}));
+}
+function billConfig(data) {
+  const tableSeries=table([['Emisor',r=>identifier(r.issuer_id)],['Tipo',r=>billKind[r.kind]],['Serie','series'],['Establecimiento','establishment'],
+    ['Entorno','environment'],['Último correlativo','last_number']],data.series);
+  return panel('Configuración fiscal privada',notice('Perfiles independientes · Los registros de demostración usan datos ficticios.'),
+    actions(button('Crear perfil fiscal',()=>billProfile()),button('Registrar UIT',billUit)),
+    ...data.profiles.map(profile=>fold(billLabel[profile.purpose]+' · '+profile.tradeName+(profile.closedAt?' · Cerrado':''),
+      metrics([['Versión',profile.version],['Tipo',billLabel[profile.entityType]],['Régimen',billLabel[profile.regime]],['Inicio',profile.startsOn??'Pendiente']]),
+      actions(!profile.closedAt?button('Editar perfil',()=>billProfile(profile)):null,
+        !profile.closedAt&&['demo','production_candidate'].includes(profile.purpose)?button('Configurar serie',()=>billSeries(profile)):null,
+        !profile.closedAt?button('Versionar regla',()=>billRule(profile)):null,
+        !profile.closedAt?button('Cerrar emisor',()=>operation('Cerrar emisor para nuevas operaciones',[],
+          d=>api('/billing-close/'+profile.id,d))):null,
+        button('Ver versiones',async()=>{
+          try {
+            const history=await api('/billing-config/'+profile.id);
+            showRecord('Historial del emisor',history.versions.map(row=>['Versión '+row.version,
+              [row.fiscalName,row.ruc,row.address,billLabel[row.regime],row.startsOn,billLabel[row.electronic]].filter(Boolean).join(' · ')]));
+          } catch (error) { message('status',error.message,true); }
+        })))),
+    fold('Series y correlativos',tableSeries),
+    fold('UIT por ejercicio',table([['Ejercicio','exercise'],['UIT',r=>money(r.amount_minor,'PEN')],['Fuente','source']],data.catalog)),
+    fold('Reglas fiscales preliminares',table([['Vigencia','effective_on'],['Momento',r=>billLabel[r.basis]],['IGV conjunto',r=>decimal((r.igvBps+r.ipmBps)/100)+' %'],['Fuente','source']],data.rules)),
+    fold('Activación de producción',notice('Producción deshabilitada. Requisitos sin validar.'),
+      table([['Comprobación','label'],['Estado','value']],Object.entries(data.activation.checklist).map(([key,value])=>({
+        label:({profile:'Ficha completa',taxpayerVerified:'Estado y condición',activityVerified:'Actividad económica',regimeVerified:'Régimen',
+          startDate:'Inicio efectivo',electronicAuthorized:'Habilitación electrónica',accountingPolicyVerified:'Política contable',
+          providerVerified:'Sistema o proveedor',certificateVerified:'Certificado',credentialsVerified:'Credenciales',seriesVerified:'Series',
+          storageVerified:'Persistencia',backupVerified:'Copias',adminMfa:'MFA administrativo',integrationVerified:'Integración',
+          ownerAuthorization:'Autorización expresa'})[key],value:value?'Preparado':'Pendiente',
+      })))));
+}
+function billingNotes(row,requestId='',amount=row.amount_minor) {
+  const key=crypto.randomUUID();
+  operation('Registrar nota de prueba',[field('kind','Tipo','select',{choices:['credit_note','debit_note']}),
+    number('amountMinor','Importe en céntimos',amount),field('reason','Motivo','textarea')],
+    d=>api('/billing-note/'+row.id,{...d,amountMinor:Number(d.amountMinor),requestId},{'Idempotency-Key':key}));
+}
+async function billingOpen(row) {
+  try {
+    const r=await api('/billing-document/'+row.id);
+    const base='/api/v1/control/billing-document/'+row.id;
+    const files=['simulated_accepted','simulated_rejected'].includes(row.state);
+    const previews=files?link('Vista PDF',base+'/pdf?view=inline'):null;
+    if (previews) {previews.target='_blank';previews.rel='noopener';}
+    const canNote=r.state==='simulated_accepted'&&['receipt','invoice'].includes(row.kind)&&allow('approve');
+    showRecord(billKind[r.kind]+' de prueba',[
+      ['Estado',named(r.state)],['Identificador',identifier(r.id)],['Orden',identifier(r.order_id)],['Fecha en Lima',r.document_day],
+      ['Serie y correlativo',r.sequence_no?r.series+'-'+String(r.sequence_no).padStart(8,'0'):'Pendiente'],
+      ['Base',money(r.base_minor,r.currency)],['Impuesto',money(r.tax_minor,r.currency)],['Total',money(r.amount_minor,r.currency)],
+      ['Resultado',named(r.result)],['Historial',r.events.map(e=>[named(e.state),date(e.created_at)].join(' · ')).join(' / ')],
+      ...r.requests.map(request=>['Solicitud',actions(node('span',request.reason??(request.state==='pending'?'Pendiente':'Revisada')),
+        canNote&&request.state==='pending'?button('Evaluar nota',()=>billingNotes(row,request.id,request.amount_minor??row.amount_minor)):null,
+        allow('approve')&&request.state==='pending'?button('Cerrar revisión',()=>operation('Cerrar revisión tributaria',[],
+          v=>api('/billing-correction-close/'+request.id,v))):null)]),
+    ],actions(previews,files?link('Descargar PDF',base+'/pdf'):null,files?link('XML de prueba',base+'/xml'):null,
+      canNote?button('Registrar nota',()=>billingNotes(row)):null,allow('approve')&&r.state==='technical_error'
+        ?button('Reintentar',()=>operation('Reintentar emisión de prueba',[],v=>api('/billing-retry/'+row.id,v))):null));
+  } catch(error) { message('status',error.message,true); }
+}
+function billIssuerPicker(profiles,defaultId,onChange) {
+  const picker=node('label','Emisor fiscal');
+  const select=node('select');
+  for (const item of profiles) {
+    const option=node('option',billLabel[item.purpose]+' · '+item.id.slice(0,8)+(item.closedAt?' · Cerrado':''));
+    option.value=item.id; select.append(option);
+  }
+  select.value=defaultId;
+  select.addEventListener('change',()=>onChange(select.value));
+  picker.append(select); return picker;
+}
+async function billDocuments() {
+  const [list,context]=await Promise.all([api(billQuery('/billing-documents',{page:state.page})),api('/billing-context')]);
+  return panel('Comprobantes fiscales de prueba',notice('DOCUMENTO DE PRUEBA — SIN VALIDEZ TRIBUTARIA.'),
+    context.profiles.length?billIssuerPicker(context.profiles,state.billingIssuer||context.profiles.find(p=>p.purpose==='demo'&&!p.closedAt)?.id,
+      id=>{state.billingIssuer=id;setPage(1);}):null,
+    billingExports([['Ventas','sales']]),
+    fold('Boletas, facturas y notas',table([['Fecha','document_day'],['Tipo',r=>billKind[r.kind]],['Estado',r=>named(r.state)],
+      ['Importe',r=>money(r.amount_minor,r.currency)],['Asiento',r=>identifier(r.journal_id)],['Detalle',r=>button('Ver comprobante',()=>void billingOpen(r))]],
+    list.rows),{open:true}),showPage(state.page,list.next));
+}
+const billInputNames={monthlyRevenue:'Ingreso neto del mes',taxableSales:'Ventas gravadas',annualNetIncome:'Ingreso neto anual',
+  expenses:'Gastos empresariales',deductible:'Gasto deducible',nonDeductible:'Gasto no deducible',documentedCredit:'Crédito fiscal sustentado',
+  paidIncome:'Pagos a cuenta acumulados',uit:'UIT del ejercicio',adjustments:'Ajustes de renta',loss:'Pérdida sustentada',cash:'Caja',
+  operationalReserve:'Provisión operativa'};
+function billCalculator(report) {
+  const form=node('form',null,'payments-filters');
+  for (const [name,label] of Object.entries(billInputNames)) {
+    const container=node('label',label+' (céntimos)'), value=node('input');
+    value.type='number';value.step='1';if (name!=='adjustments') value.min='0';value.name=name;
+    value.value=({uit:report.uit?.amount_minor,annualNetIncome:report.annualNet,deductible:report.deductible,cash:Math.max(0,report.cash)})[name]||0;
+    container.append(value);form.append(container);
+  }
+  const included=node('label','Importes con IGV'), toggle=node('input');toggle.type='checkbox';toggle.checked=true;included.append(toggle);
+  const submit=node('button','Calcular escenario');submit.type='submit';form.append(included,submit);
+  const output=node('div');output.setAttribute('aria-live','polite');
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();submit.disabled=true;
+    try {
+      const numbers=Object.fromEntries(Object.entries(data(form)).map(([key,v])=>[key,Number(v)]));
+      const r=await api('/billing-calculate',{...numbers,issuerId:report.issuerId,day:report.exercise+'-12-31',includesTax:toggle.checked});
+      output.replaceChildren(metrics([['Base',money(r.sales.base,'PEN')],['IGV',money(r.vatDue,'PEN')],['Pago a cuenta',money(r.monthlyTax,'PEN')],
+        ['Renta neta preliminar',money(r.incomeBase,'PEN')],['Impuesto anual',money(r.annualTax,'PEN')],['Pagos acumulados',money(r.paidIncome,'PEN')],
+        ['Saldo por regularizar',money(r.incomeBalance,'PEN')],['Resultado después de impuesto',money(r.afterTax,'PEN')],['Caja estimada después de reserva',money(r.availableCash,'PEN')]]));
+    } catch(error) {output.replaceChildren(notice(error.message));} finally {submit.disabled=false;}
+  });
+  return panel('Calculadora de escenarios RMT',notice('Supuestos preliminares · Importes en céntimos de PEN.'),form,output);
+}
+function billActions(r) {
+  const numeric=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,Number(obj[k])]));
+  const dated={...dateField,name:'day',value:day()};
+  const action=(label,fields,path,nums=[])=>button(label,()=>operation(label,fields,d=>api('/billing-'+path,
+    {...d,...numeric(d,nums),issuerId:r.issuerId})));
+  return actions(
+    action('Clasificar gasto',[dated,unit,field('category','Categoría','select',{choices:r.expenseCategories}),
+      field('basis','Estado','select',{choices:['paid','accrued','estimated']}),field('scope','Ámbito','select',{choices:['business','personal']}),
+      field('origin','Origen','select',{choices:['local','foreign']}),field('treatment','Tratamiento','select',{choices:['unclassified','deductible','non_deductible','asset']}),
+      number('amountMinor','Importe en céntimos'),number('fiscalCreditMinor','Crédito fiscal en céntimos'),field('entryId','ID de asiento','text',{optional:true}),
+      field('evidenceId','ID de justificante privado','text',{optional:true}),field('note','Nota','textarea',{optional:true})],
+      'expenses',['amountMinor','fiscalCreditMinor']),
+    action('Registrar referencia tributaria',[dated,field('kind','Tipo','select',{choices:r.taxMovementKinds}),
+      number('amountMinor','Importe en céntimos'),field('reference','Referencia interna')],'movements',['amountMinor']),
+    action('Registrar obligación',[number('exercise','Ejercicio',r.exercise),field('digit','Último dígito del RUC','text',{optional:true}),
+      field('label','Obligación'),field('dueOn','Vencimiento','date',{optional:true}),field('source','Fuente oficial o nota de prueba','text',{optional:true})],
+      'obligations',['exercise']));
+}
+async function billingTaxView() {
+  const [r,expenses,context]=await Promise.all([api(billQuery('/billing-tax')),api(billQuery('/billing-expenses',{page:state.page})),api('/billing-context')]);
+  const q=r.scenario;
+  const sidebar=context.profiles.length?billIssuerPicker(context.profiles,r.issuerId,id=>{state.billingIssuer=id;setPage(1);}):null;
+  return [notice('Billing · Cálculos preliminares y documentos de prueba. El régimen y las fechas oficiales requieren validación.'),sidebar,
+    metrics([['Ventas gravadas',money(r.total.taxed)],['Ventas exoneradas',money(r.total.exempt)],['Ventas inafectas',money(r.total.unaffected)],
+      ['IGV de ventas',money(r.total.vat)],['Crédito fiscal del mes',money(r.vatCredit)],['IGV mensual preliminar',money(r.assessedVat)],
+      ['Ingresos netos tributarios',money(r.annualNet,'PEN')],['Gastos deducibles preliminares',money(r.deductible)],
+      ['Renta neta imponible',money(q?.incomeBase,'PEN')],['Pago a cuenta preliminar',money(q?.monthlyTax,'PEN')],
+      ['Impuesto anual estimado',money(q?.annualTax,'PEN')],['Saldo por regularizar',money(q?.incomeBalance,'PEN')]]),
+    r.issuerId?split(chart('Ventas e IGV por mes',r.periods.map(x=>x.period),[
+      {name:'Ventas gravadas',data:r.periods.map(x=>x.taxed)},{name:'IGV de ventas',data:r.periods.map(x=>x.vat)},
+      {name:'IGV pagado',data:r.periods.map(x=>x.vAtPaid)},{name:'Gastos',data:r.periods.map(x=>x.expense)}],{type:'line',format:money}),
+      distribution('Gasto deducible por categoría',r.byCategory,money),true):null,
+    r.issuerId?chart('Ventas gravadas por ejercicio',[
+      ...r.lastPeriods.map(x=>x.period),...r.periods.map(x=>x.period)],
+      [{name:'Volumen por mes',data:[...r.lastPeriods,...r.periods].map(x=>x.taxed)}],{type:'bar',format:money}):null,
+    panel('Reserva tributaria informativa',
+      metrics([['Caja registrada',money(r.cash)],['Pasarelas por liquidar',money(r.clearing)],['Movimiento neto de obligaciones por créditos',money(r.outstandingCredits)],
+        ['Reserva estimada',money(r.reserve)],['Disponibilidad estimada',money(r.available)],['Límite anual RMT',money(q?.annualLimit,'PEN')],
+        ['Uso del límite',q?.annualLimit?decimal(r.annualNet/q.annualLimit*100)+' %':'Pendiente']]),
+      ...(q?.nearLimit?[notice('El ingreso registrado se aproxima al límite del régimen.')]:[])),
+    panel('Obligaciones y registro interno',r.issuerId&&allow('approve')?billActions(r):null,
+      billingExports([['Ventas','sales'],['Compras','purchases'],['Tributación','tax'],['Balance','balances']]),
+      fold('Calendario tributario',table([['Obligación','label'],['Vencimiento',x=>x.due_on??'Pendiente de verificación'],['RUC','ruc_digit'],
+        ['Fuente','source'],['Estado',x=>x.done_at?'Cerrada':x.due_on&&x.due_on<=day()?'Revisar ahora':'Pendiente'],
+        ['Acción',x=>!x.done_at&&allow('approve')?button('Marcar revisada',()=>operation('Cerrar obligación interna',[],
+          d=>api('/billing-obligation-close/'+x.id,d))):null]],r.obligations),{open:true}),
+      fold('Compras y gastos',table([['Fecha','day'],['Categoría','category'],['Estado',x=>billLabel[x.basis]],['Origen',x=>billLabel[x.origin]],
+        ['Tratamiento',x=>billLabel[x.treatment]],['Importe',x=>money(x.amount_minor,x.currency)],
+        ['Justificante',x=>x.evidence_id?link('PDF','/api/v1/control/document/'+x.evidence_id+'?view=inline'):null]],expenses.rows),showPage(state.page,expenses.next))),
+    billCalculator(r),
+  ].filter(Boolean);
+}
+
 const clientColumns={
   payments:[['Fecha',r=>date(r.created_at)],['Orden',r=>identifier(r.id)],['Estado',r=>status(r.status)],['Importe',r=>money(r.amount_minor,r.currency)],['Créditos','credits']],
   credits:[['Fecha',r=>date(r.created_at)],['Movimiento',r=>named(r.kind)],['Disponibles ±','available_delta'],['Reserva ±','reserved_delta'],
@@ -479,7 +719,8 @@ const clientColumns={
 };
 async function customerCard() {
   const {id,tab}=state.customer;
-  const c=await api(query('/clients/'+id,{page:state.page,tab}));
+  const [c,fiscal]=await Promise.all([api(query('/clients/'+id,{page:state.page,tab})),
+    allow('documents')?api('/billing-customer/'+id):null]);
   const setTab=value=>{state.customer={id,tab:value};setPage(1);};
   const tabs=actions(...Object.entries({payments:'Recargas',credits:'Créditos',jobs:'Generaciones',requests:'Solicitudes'}).map(([key,label])=>{
     const item=button(label,()=>setTab(key));
@@ -492,7 +733,9 @@ async function customerCard() {
       ['Créditos disponibles',integer(c.account.available)],['Créditos reservados',integer(c.account.reserved)]])),
     split(chart('Movimientos de saldo disponible',creditFlows.map(r=>r.label),[{name:'Créditos',data:creditFlows.map(r=>r.value)}],{type:'bar',format:integer}),
       distribution('Saldo actual', [{label:'Disponible',value:c.account.available},{label:'Reservado',value:c.account.reserved}])),
-    panel('Historial del cliente',tabs,table(clientColumns[tab],c.rows),showPage(c.page,c.page<c.pages,c.pages))];
+    panel('Historial del cliente',tabs,table(clientColumns[tab],c.rows),showPage(c.page,c.page<c.pages,c.pages)),
+    ...(fiscal?.length?[panel('Comprobantes de prueba del cliente',fold('Consultar comprobantes',table([
+      ['Fecha','document_day'],['Tipo',r=>billKind[r.kind]],['Estado',r=>named(r.state)],['Detalle',r=>button('Ver comprobante',()=>void billingOpen(r))]],fiscal)))]:[])];
 }
 
 function scenario() {
@@ -528,7 +771,7 @@ function scenario() {
 
 const views = {
   async summary() {
-    const [s,tax]=await Promise.all([api(query('/summary')),allow('tax')?api(query('/tax')):null]);
+    const [s,tax,bill]=await Promise.all([api(query('/summary')),allow('tax')?api(query('/tax')):null,api(billQuery('/billing-status'))]);
     const active=s.customers.active||0;
     const credits=s.credits.available+s.credits.reserved;
     return [
@@ -549,6 +792,10 @@ const views = {
       split(distribution('Gastos por proveedor',s.expenseDistribution,money),
         distribution('Distribución de créditos',[{label:'Disponibles',value:s.credits.available},{label:'Reservados',value:s.credits.reserved}]),true),
       ...(s.alerts?[notice(integer(s.alerts)+' recargas con diferencias. Consulta Finanzas.')]:[]),
+      ...(bill.length?[panel('Documentos de Billing',metrics([['Confirmados en simulación',integer(countBy(bill,'state','simulated_accepted'))],
+        ['En cola o revisión',integer(['pending','prepared','requires_review'].reduce((n,k)=>n+countBy(bill,'state',k),0))],
+        ['Rechazados o con error',integer(countBy(bill,'state','simulated_rejected')+countBy(bill,'state','technical_error'))]]),
+        allow('documents')?link('Consultar comprobantes','#vouchers'):null)]:[]),
     ];
   },
   async finance() {
@@ -566,7 +813,7 @@ const views = {
       split(chart('Recargas por período',s.chart.map(x=>x.period),[{name:'Cobro bruto',data:s.chart.map(x=>x.recharges)}],{type:'bar',format:money}),
         distribution('Conciliación bancaria',[{label:'Coinciden',value:matched},{label:'Diferencia',value:r.bank.length-matched}]),true),
       ...(b.clearing!==0?[notice('El saldo de pasarela requiere conciliación. El flujo de caja se calcula con los movimientos en banco.')]:[]),
-      panel('Recargas y pagos',reportMenu([['Recargas','recharges'],['Diferencias','reconciliation']]),
+      panel('Recargas y pagos',allow('tax')?link('Ver reserva tributaria','#tax'):null,reportMenu([['Recargas','recharges'],['Diferencias','reconciliation']]),
         fold('Consultar operaciones',table(orderColumns,p.rows),showPage(p.page,p.page<p.pages,p.pages)),
         fold('Diferencias de recarga',table([['Orden',r=>identifier(r.id)],['Importe',r=>money(r.amount_minor)],['Diferencia',r=>named(r.issue)]],r.payments))),
       panel('Liquidaciones bancarias',allow('write')?actions(button('Importar CSV',csvImport)):null,
@@ -587,7 +834,7 @@ const views = {
       chart('Cargos y abonos por cuenta',s.accounts.map(r=>r.label),[{name:'Debe',data:s.accounts.map(r=>r.debit)},
         {name:'Haber',data:s.accounts.map(r=>r.credit)}],{type:'bar',format:money}),
       chart('Evolución del gasto por categoría',s.chart.map(row=>row.period),s.expenseTrends.map(row=>({name:row.label,data:row.data})),{format:money}),
-      panel('Libro de movimientos',
+      panel('Libro de movimientos',billingExports([['Balance interno','balances']]),
         allow('write')?actions(button('Registrar asiento',manual)):null,
         reportMenu([['Asientos','journal'],['Ingresos','income'],['Gastos','expenses'],['Comisiones','fees'],['Reembolsos','refunds'],['Créditos','credits']]),
         fold('Consultar asientos',table(journalColumns,book.rows),showPage(state.page,book.next),{open:true})),
@@ -611,9 +858,10 @@ const views = {
     ];
   },
   async vouchers() {
+    const fiscal=await billDocuments();
     const v=await api(paging('/vouchers'));
     const amount=v.groups.reduce((sum,row)=>sum+row.amount,0);
-    return [
+    return [fiscal,
       metrics([['Vouchers emitidos',integer(v.count),null,'receipt'],['Importe acumulado',money(amount)],['Pendientes de emisión',integer(v.missing)],
         ['Errores de correo',integer(countBy(v.groups,'status','failed')),null,'envelope']]),
       split(chart('Evolución de emisión',v.series.map(r=>r.period),[{name:'Vouchers',data:v.series.map(r=>r.count)}],{type:'bar',format:integer}),
@@ -622,13 +870,13 @@ const views = {
         table([['Identificador',r=>identifier('GISR-'+r.id.toUpperCase())],['Fecha en Lima',r=>date(r.recorded_at)],
           ['Importe',r=>money(r.amount_minor,r.currency)],['Correo',r=>status(r.mail_status)],['Último error',r=>r.last_error?named(r.last_error):'—'],
           ['Archivos',r=>voucherActions(r.id)]],v.rows),showPage(v.page,v.page<v.pages,v.pages)),
-      panel('Comprobantes electrónicos',actions(...['Boletas','Facturas','Notas de crédito'].map(label=>pill(label+' · Pendiente','warn')))),
     ];
   },
   async tax() {
+    const taxes=await billingTaxView();
     const [t,s]=await Promise.all([api(query('/tax')),api(query('/summary'))]);
     const calendar=()=>operation('Añadir recordatorio interno',[dateField,field('title','Recordatorio'),field('note','Nota','textarea',{optional:true})],v=>api('/tax/calendar',v));
-    return [
+    return [...taxes,
       metrics([['Base imponible preliminar',money(t.base)],['Impuesto de ventas estimado',money(t.output)],['Crédito fiscal documentado',money(t.documentedCredit)],
         ['Estimación neta',money(t.estimate)],['Sin clasificación',integer(t.unclassified)]]),
       notice('Estimación preliminar. El contador debe validar el criterio, las tasas y los vencimientos.'),
@@ -702,17 +950,17 @@ const views = {
       ['Trabajos en cola',integer(countBy(items.queue,'status','queued'))],
       ['Procesando',integer(countBy(items.queue,'status','processing')+countBy(items.queue,'status','validating'))],
       ['Fallos registrados',integer(countBy(items.queue,'status','failed'))]]),
-      panel('Servicios e infraestructura',cards)];
+      panel('Servicios e infraestructura',cards,notice('Billing funciona en simulación. Emisión externa, firma y respuesta tributaria están pendientes de integración.'))];
   },
   async settings() {
-    const s=await api('/settings');
+    const [s,billing]=await Promise.all([api('/settings'),api('/billing-config')]);
     const cards=node('div',null,'package-grid');
     for (const record of s.pricing) {
       const item=node('article',null,'package');
       item.append(node('h2',money(record.amount_minor,record.currency)),node('p',integer(record.credits)+' créditos · versión '+record.version));
       cards.append(item);
     }
-    return [metrics([['Referencia de video HD',money(s.video.reference.amountMinor,s.video.reference.currency)],['Duración inicial',s.video.reference.seconds+' s'],
+    return [billConfig(billing),metrics([['Referencia de video HD',money(s.video.reference.amountMinor,s.video.reference.currency)],['Duración inicial',s.video.reference.seconds+' s'],
       ['Máximo configurable',s.video.maximumSeconds+' s'],['Monedas','PEN y USD']]),
       panel('Formatos de generación',actions(...s.video.aspects.map(key=>pill(key+' · '+s.video.dimensions[key].join('×'))))),
       panel('Paquetes de créditos vigentes en la demo',cards),
@@ -757,6 +1005,7 @@ function route() {
   state.customer=null;
   state.paymentMode=false;
   state.paymentFilters={};
+  state.billingIssuer='';
   $('record').close();
   $('title').textContent=sections[state.view][0];
   $('filters').hidden=['infrastructure','settings'].includes(state.view);

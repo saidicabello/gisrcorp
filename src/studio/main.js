@@ -3,7 +3,7 @@ import { localize, translate } from './i18n.js';
 import {
   $, apiBase, credits, jobPath, paintIcon, price,
   renderAdmin, renderAdminTools, renderFinance, renderJobs, renderMailMessage, renderPayments, renderPreview, renderWallet,
-  checkoutMethods, checkoutSummary,
+  checkoutMethods, checkoutSummary, renderBilling,
 } from './view.js';
 
 const authDialog = $('#auth-dialog');
@@ -196,6 +196,7 @@ function render() {
   renderPreview(selected, settings.aspect, state.language, providerMode());
   renderWallet(state.account?.wallet, signedIn, state.language, providerMode());
   renderPayments(state.packages, state.payments, signedIn && demoMode(), state.language);
+  renderBilling(signedIn?state.billingDocs:[],signedIn&&state.billingOptions?.enabled,state.language);
   renderFinance(state.voucherPage, state.mail, { signedIn, previewMail: signedIn && allowsDemoAuth(), language: state.language });
   renderAdmin(isAdmin() ? state.overview : null, isAdmin() && !state.adminError, state.language, providerMode());
   renderAdminTools(isAdmin() ? state.moderation : null, isAdmin() && demoMode() ? state.adminPackages : null, state.language);
@@ -243,6 +244,10 @@ function setAccount(account) {
     state.payments = undefined;
     state.packages = undefined;
     state.paymentMethods = undefined;
+    state.billingOptions=undefined;
+    state.billingDocs=undefined;
+    state.billingProfiles=undefined;
+    $('#billing-correction-dialog').close();
     state.checkout = null;
     $('#checkout-dialog').close();
     $('#payment-refund-dialog').close();
@@ -327,18 +332,20 @@ async function loadWallet() {
   const scope = state.scope;
   const version = ++walletVersion;
   const requests = [api('/vouchers')];
-  if (demoMode()) requests.push(api('/packages'), api('/payments'));
-  if (allowsDemoAuth()) requests.push(api('/mail/demo'));
-  const [vouchers, packages, payments, mail] = await Promise.allSettled(requests);
+  requests.push(demoMode()?api('/packages'):null,demoMode()?api('/payments'):null,allowsDemoAuth()?api('/mail/demo'):null,
+    demoMode()?api('/billing/options'):null,api('/billing/documents'));
+  const [vouchers, packages, payments, mail, billingOptions, billingDocs] = await Promise.allSettled(requests);
   if (scope !== state.scope || version !== walletVersion) return;
   if (vouchers.status === 'fulfilled') state.voucherPage = vouchers.value;
-  if (packages?.status === 'fulfilled') {
+  if (packages?.status === 'fulfilled' && packages.value) {
     state.packages = packages.value.packages;
     state.paymentMethods = packages.value.methods;
   }
-  if (payments?.status === 'fulfilled') state.payments = payments.value.payments;
-  if (mail?.status === 'fulfilled') state.mail = mail.value.mail;
-  const error = [vouchers, packages, payments, mail].find(result => result?.status === 'rejected');
+  if (payments?.status === 'fulfilled' && payments.value) state.payments = payments.value.payments;
+  if (mail?.status === 'fulfilled' && mail.value) state.mail = mail.value.mail;
+  if (billingOptions.status==='fulfilled') state.billingOptions=billingOptions.value;
+  if (billingDocs.status==='fulfilled') state.billingDocs=billingDocs.value;
+  const error = [vouchers, packages, payments, mail,billingOptions,billingDocs].find(result => result?.status === 'rejected');
   if (error) showError(error.reason);
   render();
 }
@@ -757,6 +764,14 @@ async function handleAction(event) {
         notice('#payment-refund-error');
         dialog.showModal();
       }
+    } else if (action==='billing-refresh') {
+      await loadWallet();
+    } else if (action==='billing-correction') {
+      const dialog=$('#billing-correction-dialog');
+      dialog.dataset.id=id;
+      $('#billing-correction-form').reset();
+      $('#billing-correction-status').hidden=true;
+      dialog.showModal();
     } else if (action === 'more-vouchers') {
       await loadOlderVouchers();
     } else if (action === 'refresh-mail') {
@@ -784,9 +799,72 @@ function checkoutOptions(select,items) {
     return option;
   }));
 }
+function checkoutBuyerFields() {
+  const fieldset=$('#checkout-billing'), invoice=$('#billing-kind').value==='invoice';
+  const profiles=(state.billingProfiles??[]).filter(profile=>profile.kind==='invoice');
+  $('#billing-saved-field').hidden=fieldset.hidden||!invoice||!profiles.length;
+  if (!invoice || !profiles.some(p=>p.id===$('#billing-profile').value)) $('#billing-profile').value='';
+  const newDetails=!fieldset.hidden&&invoice&&!$('#billing-profile').value;
+  $('#billing-buyer-fields').hidden=!newDetails;
+  for (const id of ['#billing-name','#billing-ruc']) $(id).required=newDetails;
+}
+async function checkoutProfiles(checkout) {
+  try {
+    const profiles=await api('/billing/profiles');
+    if (state.checkout!==checkout||state.scope!==checkout.scope) return;
+    state.billingProfiles=profiles;
+    const current=$('#billing-profile').value;
+    checkoutOptions($('#billing-profile'),[['',t('billingNewProfile')],...profiles.filter(p=>p.kind==='invoice').map(p=>[p.id,p.name])]);
+    if (profiles.some(p=>p.id===current)) $('#billing-profile').value=current;
+    checkoutBuyerFields();
+  } catch (error) {
+    if (state.checkout===checkout&&state.scope===checkout.scope) showError(error,'#checkout-status');
+  }
+}
+async function billingSelection(checkout) {
+  const kind=$('#billing-kind').value;
+  if ($('#checkout-billing').hidden||!kind) return undefined;
+  if (kind==='receipt') return {kind};
+  const profileId=$('#billing-profile').value;
+  if (profileId) return {kind,profileId};
+  const input={kind,name:$('#billing-name').value.trim(),document:$('#billing-ruc').value.trim()};
+  if (!$('#billing-save').checked) return input;
+  if (checkout.saved?.source===JSON.stringify(input)) return checkout.saved.value;
+  const saved=await api('/billing/profiles',{method:'POST',body:input});
+  const selection={kind,profileId:saved.id};
+  checkout.saved={source:JSON.stringify(input),value:selection};
+  return selection;
+}
+async function submitBillingCorrection(event) {
+  event.preventDefault();
+  const dialog=$('#billing-correction-dialog');
+  const action=event.submitter;
+  action.disabled=true;
+  try {
+    const reason=$('#billing-correction-reason').value.trim();
+    if (dialog.dataset.reason!==reason||!dialog.dataset.key) {
+      dialog.dataset.key=crypto.randomUUID();
+      dialog.dataset.reason=reason;
+    }
+    await api('/billing/documents/'+dialog.dataset.id+'/correction',{method:'POST',key:dialog.dataset.key,body:{reason}});
+    delete dialog.dataset.key;
+    dialog.close(); announce('billingCorrectionSent');
+    await loadWallet();
+  } catch (error) { showError(error,'#billing-correction-status'); }
+  finally { action.disabled=false; }
+}
 function openCheckout(item, existing=false) {
   if (!item || (!existing && !state.paymentMethods?.length)) return;
   state.checkout={item,existing,scope:state.scope};
+  const options=state.billingOptions;
+  $('#checkout-billing').hidden=existing||!options?.enabled;
+  $('#billing-name').value='';
+  $('#billing-ruc').value='';
+  $('#billing-save').checked=false;
+  checkoutOptions($('#billing-kind'),[['',t('billingNone')],...(options?.types??[]).map(type=>[type,t('billing'+type)])]);
+  checkoutOptions($('#billing-profile'),[['',t('billingNewProfile')]]);
+  checkoutBuyerFields();
+  if (!$('#checkout-billing').hidden) void checkoutProfiles(state.checkout);
   $('#checkout-total').textContent=checkoutSummary(item,state.language);
   $('#checkout-method-field').hidden=existing;
   $('#checkout-method').disabled=existing;
@@ -811,7 +889,7 @@ async function submitCheckout(event) {
     const outcome=$('#checkout-scenario').value;
     if (!checkout.existing) {
       const {payment}=await requestOnce('/payments',`package:${checkout.item.id}`,{
-        packageId:checkout.item.id,method:$('#checkout-method').value,
+        packageId:checkout.item.id,method:$('#checkout-method').value,billing:await billingSelection(checkout),
       });
       checkout.item=payment;
       checkout.existing=true;
@@ -955,6 +1033,9 @@ async function submitReport(event) {
 
 function bindEvents() {
   $('#checkout-form').addEventListener('submit',submitCheckout);
+  for (const id of ['#billing-kind','#billing-profile']) $(id).addEventListener('change',checkoutBuyerFields);
+  $('#billing-correction-form').addEventListener('submit',submitBillingCorrection);
+  $('#billing-correction-close').addEventListener('click',()=>$('#billing-correction-dialog').close());
   $('#checkout-close').addEventListener('click',()=>$('#checkout-dialog').close());
   $('#checkout-dialog').addEventListener('cancel',event=>{
     if ($('#checkout-submit').disabled) event.preventDefault();

@@ -27,6 +27,8 @@ export async function billingControl({path,req,res,params,billing,reports,read,w
     }
     if (section==='billing-context') return read('tax',async()=>({profiles:(await billing.config.config(false)).profiles}));
     const filtered=()=>reports.filters(reportFilters(params),params);
+    if (section==='billing-status') return read('summary',async()=>reports.statusCounts(await filtered()));
+    if (section==='billing-customer'&&uuidPattern.test(id??'')) return read('documents',()=>billing.list(id));
     if (section==='billing-tax') return read('tax',async()=>reports.report(await filtered()));
     if (section==='billing-documents') return read('documents',async()=>reports.documents(await filtered(),pageNumber(params)));
     if (section==='billing-expenses') return read('tax',async()=>reports.expenses(await filtered(),pageNumber(params)));

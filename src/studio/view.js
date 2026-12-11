@@ -238,6 +238,34 @@ export function renderPayments(packages, payments, signedIn, language) {
   }, language);
 }
 
+export function renderBilling(docs,enabled,language) {
+  const t=key=>translate(language,key);
+  $('#wallet-billing').hidden=!enabled&&!docs?.length;
+  fillSection('#billing-list',docs,()=>{
+    if (!docs?.length) return blank(t('billingEmpty'));
+    const list=element('ul','job-list');
+    for (const row of docs) {
+      const item=element('li','job-row');
+      const label=element('div','job-main');
+      label.append(element('strong','',t('billing'+row.kind)),
+        element('p','job-meta',[row.sequence_no?row.series+'-'+String(row.sequence_no).padStart(8,'0'):null,
+          row.document_day,price(row.amount_minor,row.currency,language)].filter(Boolean).join(' · ')),
+        element('span','status-chip',t('billing'+row.state)));
+      const controls=element('div','job-actions');
+      if (['simulated_accepted','simulated_rejected'].includes(row.state)) {
+        const path=apiBase+'/billing/documents/'+encodeURIComponent(row.id);
+        const file=(name,url)=>{const a=element('a','button button-secondary button-small',t(name));a.href=url;return a;};
+        const preview=file('billingPreview',path+'/pdf?view=inline');
+        preview.target='_blank'; preview.rel='noopener';
+        controls.append(preview,file('downloadVoucher',path+'/pdf'),file('billingXml',path+'/xml'));
+      }
+      if (!row.requests) controls.append(action(t('billingCorrection'),'billing-correction',row.id));
+      item.append(label,controls);list.append(item);
+    }
+    return list;
+  },language);
+}
+
 function voucherDownload(id, language) {
   const link = element('a', 'button button-secondary button-small', translate(language, 'downloadVoucher'));
   link.href = `${apiBase}/vouchers/${encodeURIComponent(id)}`;
