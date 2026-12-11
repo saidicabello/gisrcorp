@@ -12,7 +12,7 @@ const bounded = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const text = (value, n) => typeof value === 'string' && value.trim().length > 2 && value.trim().length <= n;
 const date = day => /^\d{4}-\d{2}-\d{2}$/.test(day ?? '') && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0,10) === day;
 
-export function createPaymentFinance(db,{ledger,jobs,demo,clock=Date.now,refundDays}) {
+export function createPaymentFinance(db,{ledger,jobs,demo,clock=Date.now,refundDays,onRefund=()=>{}}) {
   const now = () => new Date(clock()).toISOString();
   const enabled = () => {
     if (!demo) throw problem(403,'demo_payments_disabled','Las operaciones de pagos están limitadas al simulador.');
@@ -106,7 +106,9 @@ export function createPaymentFinance(db,{ledger,jobs,demo,clock=Date.now,refundD
       currency:order.currency,date:limaDay(new Date(now())),amountMinor:amount,reference:order.transaction_id,
       method:paymentMethods[order.method],supplier:order.adapter,description:reason.trim()},'payments:'+id,{demo:true});
     if (remove) await jobs.reversePurchaseInTransaction(order.user_id,remove,id);
-    return complete('approved',remove,row.id);
+    const done=await complete('approved',remove,row.id);
+    await onRefund(done);
+    return done;
   }
 
   async function addFeeRule(actor,data) {

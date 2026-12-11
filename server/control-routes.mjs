@@ -1,3 +1,4 @@
+import { billingControl } from './billing-routes.mjs';
 import { paymentExportFields } from './payment-finance.mjs';
 import { appTransaction } from './database.mjs';
 import { objectBody, problem } from './errors.mjs';
@@ -57,7 +58,7 @@ async function reportRows(dataset,f,ledger,ops) {
   throw problem(404,'control_export','Reporte no disponible.');
 }
 
-export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,secure,demo}) {
+export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure,demo}) {
   return async ({req,res,url,apiPath,ip,user,send}) => {
     const path=apiPath.slice('/control'.length);
     const method=req.method;
@@ -108,6 +109,8 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,sec
       }
     }
 
+    if (path.startsWith('/billing-')) return billingControl({path,req,res,params:url.searchParams,billing,reports:billingReports,
+      read,write,input,access,user,send});
     const [section,id]=path.slice(1).split('/');
     if (method==='GET') {
       const f={...reportFilters(url.searchParams),costBasis:url.searchParams.get('basis')||'estimated'};

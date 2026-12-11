@@ -1,3 +1,6 @@
+import { createBilling } from './billing.mjs';
+import { createBillingReports } from './billing-reports.mjs';
+import { billingFile } from './billing-routes.mjs';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -23,6 +26,7 @@ import { createVouchers, documentId } from './vouchers.mjs';
 
 const prefix = '/api/v1';
 const jobRoute = /^\/jobs\/([\da-z-]{1,64})(?:\/(cancel|media|report))?$/i;
+const billingDocumentRoute = /^\/billing\/documents\/([a-f0-9-]{36})\/(pdf|xml|correction)$/;
 const paymentRoute = /^\/payments\/([\da-z-]{1,64})(?:\/(session|simulate|refresh|refund-request))?$/i;
 const packageRoute = /^\/admin\/packages\/([\da-z-]{1,64})$/i;
 const moderationRoute = /^\/admin\/moderation\/(jobs|reports)\/([\da-z-]{1,64})$/i;
@@ -60,6 +64,8 @@ export async function createApp({
   jobTimeoutMs,
   mailProvider = createMockMailProvider(),
   mailTokenKey,
+  billingDataKey=process.env.BILLING_DATA_KEY,
+  billingAdapter,
   paymentRefundDays = process.env.DEMO_REFUND_DAYS,
   authClock,
   operationClock,
@@ -79,7 +85,7 @@ export async function createApp({
   const mediaDir = resolve(dataDir, 'media');
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
   const db = await openAppDatabase(dataDir, { databaseUrl });
-  let auth, jobs, payments, vouchers, mail, ledger, access, ops, paymentFinance;
+  let auth, jobs, payments, vouchers, mail, ledger, access, ops, paymentFinance, billing, billingReports;
   try {
     auth = await createAuth(db, {
       dataDir,
@@ -99,17 +105,22 @@ export async function createApp({
     });
     payments = await createPayments(db, {
       jobs, webhookSecret, clock:operationClock,
+      onOrder:(...args)=>billing.orderChoice(...args),
       onApproved: async (userId, orderId) => {
         await ledger.recharge(orderId);
         await access.audit(userId,'payment_confirmed',orderId);
         await mail.recharge(userId, await vouchers.issueInTransaction(userId, orderId));
+        await billing.paymentConfirmed(orderId);
       },
     });
     vouchers = await createVouchers(db);
     ledger = await createControlLedger(db);
     mail = await createTransactionalMail(db, { dataDir, tokenKey: mailTokenKey, provider: mailProvider, vouchers, origin: appOrigin });
     ops = await createControlOperations(db,ledger);
-    paymentFinance = createPaymentFinance(db,{ledger,jobs,demo,clock:operationClock,
+    billing=await createBilling(db,{dataDir,key:billingDataKey,demo,clock:operationClock,adapter:billingAdapter,
+      notify:(...args)=>mail.billing(...args)});
+    billingReports=createBillingReports(db,billing,ops,operationClock);
+    paymentFinance = createPaymentFinance(db,{ledger,jobs,demo,clock:operationClock,onRefund:billing.refundApproved,
       refundDays:integerSetting('DEMO_REFUND_DAYS',paymentRefundDays,30,365)});
   } catch (error) {
     await db.close().catch(() => {});
@@ -117,7 +128,7 @@ export async function createApp({
   }
   const useSecureCookie = appOrigin?.startsWith('https://') ?? false;
 
-  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,secure:useSecureCookie,demo});
+  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure:useSecureCookie,demo});
 
   async function handleApi(req, res, url) {
     const apiPath = url.pathname.slice(prefix.length);
@@ -209,6 +220,27 @@ export async function createApp({
 
     if (apiPath === '/quote' && method === 'POST') return send(jobs.quote(objectBody(await body())));
     if (apiPath === '/config' && method === 'GET') return send(jobs.config());
+    if (apiPath==='/billing/options'&&method==='GET') return send(await billing.checkout());
+    if (apiPath==='/billing/profiles'&&method==='GET') return send(await billing.buyers(requireUser()));
+    if (apiPath==='/billing/profiles'&&method==='POST') {
+      const userId=requireUser();
+      await auth.limit('billing-profile',userId,20);
+      return send(await billing.saveBuyer(userId,objectBody(await body())),201);
+    }
+    if (apiPath==='/billing/documents'&&method==='GET') return send(await billing.list(requireUser()));
+    const fiscalDocument=billingDocumentRoute.exec(apiPath);
+    if (fiscalDocument) {
+      const userId=requireUser();
+      const [,id,ext]=fiscalDocument;
+      if (['GET','HEAD'].includes(method)&&ext!=='correction') return billingFile(res,await billing.file(id,ext,userId),ext,
+        {inline:url.searchParams.get('view')==='inline',head:method==='HEAD'});
+      if (method==='POST'&&ext==='correction') {
+        await auth.limit('billing-correction',userId,20);
+        const data=objectBody(await body());
+        return send(await appTransaction(db,()=>billing.correction(userId,id,data,key)),201);
+      }
+    }
+
     if (apiPath === '/packages' && method === 'GET') return send(demo ? {packages:await payments.packages(),methods:payments.methods()} : {packages:[]});
     if (!demo && method !== 'GET' && (apiPath === '/payments' || apiPath.startsWith('/payments/'))) {
       throw problem(403, 'demo_payments_disabled', 'Los pagos simulados están deshabilitados para video real.');
@@ -368,6 +400,7 @@ export async function createApp({
     }, 500);
     mailLoop = setInterval(() => {
       void mail.tick().catch(error => logger.error('GISRCORP mail error:', error.code || error.name));
+      if (demo) void billing.tick().catch(error => logger.error('GISRCORP billing error:', error.code || error.name));
     }, 1000);
     pruning = setInterval(() => {
       if (maintenance) return;
@@ -391,6 +424,7 @@ export async function createApp({
         try {
           await maintenance;
           await mail.close();
+          await billing.close();
         } finally {
           await db.close();
         }
@@ -398,5 +432,5 @@ export async function createApp({
     }
   }
 
-  return { server, jobs, auth, payments, vouchers, mail, ledger, access, close };
+  return { server, jobs, auth, payments, vouchers, mail, ledger, access, billing, close };
 }

@@ -10,9 +10,11 @@ const leaseMs = 45_000;
 const retryWindowMs = 20 * 60 * 60 * 1000;
 const authKind = { verify: 'verification', reset: 'password_reset' };
 
+const templateKind = row => row.event_key.startsWith('billing-demo:') ? 'billing_demo' : row.kind;
+
 function summary(row) {
   return {
-    id: row.id, kind: row.kind, subject: mailSubject(row.kind), recipient: row.recipient,
+    id: row.id, kind: templateKind(row), subject: mailSubject(templateKind(row)), recipient: row.recipient,
     status: row.status, attempts: row.attempts, createdAt: new Date(row.created_at).toISOString(),
     sentAt: row.sent_at === null ? null : new Date(row.sent_at).toISOString(),
     error: row.last_error,
@@ -95,7 +97,7 @@ export async function createTransactionalMail(db, { dataDir, tokenKey, provider,
       last_error = ?, lease_id = NULL, lease_until = NULL WHERE id = ? AND lease_id = ? AND status = 'sending'
   `);
   const listOwned = db.prepare(`
-    SELECT id, recipient, kind, status, attempts, created_at, sent_at, last_error
+    SELECT id, event_key, recipient, kind, status, attempts, created_at, sent_at, last_error
     FROM transactional_mail WHERE user_id = ? AND transport = 'mock' ORDER BY created_at DESC, id DESC LIMIT 40
   `);
   const readOwned = db.prepare("SELECT * FROM transactional_mail WHERE user_id = ? AND id = ? AND transport = 'mock'");
@@ -150,7 +152,7 @@ export async function createTransactionalMail(db, { dataDir, tokenKey, provider,
 
   function content(row) {
     const token = row.token_box && row.expires_at > now() ? tokens.open(row.id, row.token_box) : null;
-    return mailContent(row.kind, JSON.parse(row.context), token);
+    return mailContent(templateKind(row), JSON.parse(row.context), token);
   }
 
   async function dispatch(row) {
@@ -192,6 +194,7 @@ export async function createTransactionalMail(db, { dataDir, tokenKey, provider,
     recharge: (userId, voucher) => enqueue(userId, `recharge:${voucher.id}`, 'recharge', {
       voucherId: voucher.id, number: voucher.number, amountMinor: voucher.amountMinor, currency: voucher.currency, credits: voucher.credits,
     }),
+    billing: (userId, id) => provider.mode === 'mock' && enqueue(userId, 'billing-demo:'+id,'recharge'),
     refund: (userId, jobId, credits) => enqueue(userId, `refund:${jobId}`, 'refund', { credits }),
     securityAlert: (id, window) => enqueue(id, 'security:'+id+':'+window, 'security_alert'),
     generation: (userId, jobId) => enqueue(userId, `generation:${jobId}`, 'generation'),

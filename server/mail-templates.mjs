@@ -6,6 +6,7 @@ const subjects = {
   recharge: 'Recarga de créditos confirmada',
   refund: 'Devolución de créditos',
   generation: 'Tu video está listo',
+  billing_demo: 'Comprobante de prueba disponible',
   security_alert: 'Aviso de seguridad de GISRCORP Control',
 };
 
@@ -32,6 +33,11 @@ export function mailContent(kind, context, token) {
       message = `Se acreditaron ${credits} créditos en tu cuenta. El importe de la recarga es ${voucherAmount(context.amountMinor, context.currency)} (${context.currency}).`;
       detail = `El voucher adjunto ${context.number} es un documento interno sin validez tributaria.`;
       action = { label: 'Consultar mis vouchers', path: '/studio/#wallet' };
+      break;
+    case 'billing_demo':
+      message = 'Tu comprobante de prueba está disponible en el historial privado del Estudio.';
+      detail = 'Documento de prueba sin validez tributaria.';
+      action = { label: 'Ver comprobantes', path: '/studio/#wallet' };
       break;
     case 'refund':
       message = `Volvieron ${credits} créditos a tu saldo disponible por una generación que no se completó.`;

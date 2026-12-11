@@ -95,7 +95,7 @@ async function initialize(db, now) {
   });
 }
 
-export async function createPayments(db, { jobs, webhookSecret, onApproved = () => {}, clock = Date.now }) {
+export async function createPayments(db, { jobs, webhookSecret, onApproved = () => {}, onOrder = () => {}, clock = Date.now }) {
   if ((typeof webhookSecret !== 'string' && !Buffer.isBuffer(webhookSecret))
     || Buffer.byteLength(webhookSecret) < 32) {
     throw new TypeError('El secreto local de pagos debe tener al menos 32 bytes.');
@@ -191,6 +191,7 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
         if (existing.packageId !== packageId || existing.method !== method) {
           throw problem(409, 'idempotency_conflict', 'La clave de idempotencia ya corresponde a otra orden.');
         }
+        await onOrder(existing,userId,input.billing,true);
         return visible(existing);
       }
       const price = await selectPackage.get(packageId);
@@ -202,7 +203,9 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
       await openSession.run(id,option.provider,method,new Date(clock()+30*60_000).toISOString(),createdAt);
       const rule = await feeRule.get(option.provider,method,price.currency,limaDay(new Date(createdAt)));
       if (rule) await quote.run(id,rule.id,estimate(rule,price.amountMinor));
-      return selectOrder.get(id);
+      const created=await selectOrder.get(id);
+      await onOrder(created,userId,input.billing,false);
+      return created;
     });
   }
 
