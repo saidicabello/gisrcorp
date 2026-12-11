@@ -125,6 +125,12 @@ Los primeros ensayos corrigieron el conteo de campos de gastos y calendario y la
 
 ## Fase 5 · Railway staging
 
+### Compatibilidad del Dockerfile con Railway
+
+Se verificó que `railway.toml` apunta a `Dockerfile`, que ese archivo carece de instrucciones `RUN --mount` y que transfiere los archivos de ejecución mediante `COPY --from`. El build directo se detuvo por falta de confianza en la CA del proxy local. La imagen compiló con un Dockerfile temporal que añadió esa CA solo a `npm ci` y mantuvo activa la validación TLS.
+
+El motor Docker local agotó el espacio al duplicar el sistema de archivos para `docker run`. Se exportó la imagen y se ejecutó su sistema de archivos en un entorno aislado sin acceso a red externa. Se verificaron Node.js 24.22.3 con UID 1000, el puerto dinámico 3210, el comando de healthcheck de la imagen, las rutas `/`, `/studio/` y `/control/`, los archivos de ejecución y las fuentes DejaVu. El proveedor simulado generó un MP4 HD de 5 segundos con FFmpeg y lo validó con FFprobe. Quedó pendiente ejecutar la compilación en el constructor de Railway.
+
 | Verificación | Resultado |
 | --- | --- |
 | Node.js y SQLite | 75 pruebas aprobadas en la ejecución general. El escenario de PostgreSQL se omitió en esa ejecución y se comprobó por separado. |

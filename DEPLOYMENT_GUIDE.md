@@ -53,7 +53,15 @@ docker run --rm -p 127.0.0.1:3000:3000 -v gisrcorp-local:/var/lib/gisrcorp gisrc
 
 El `Dockerfile` construye la interfaz y ejecuta Node.js con un usuario sin privilegios. Incluye FFmpeg, FFprobe y las fuentes necesarias para los videos de demostración. El contenedor y Railway usan `GET /api/v1/health/ready`, que comprueba la conexión a la base de datos. El perfil staging también exige acceso autenticado al Bucket. La pasarela de GPU requiere autorización y se verifica por separado. [Dockerfile](Dockerfile) · [Configuración Railway](railway.toml)
 
-Si la compilación local usa un proxy con una autoridad certificadora propia, pasa su certificado de confianza como secreto efímero de BuildKit con `docker build --secret id=build_ca,src=/ruta/ca.pem -t gisrcorp:local .`. El certificado sirve para la instalación de dependencias en el build. La imagen final usa el almacén de confianza del sistema.
+Si tu proxy local requiere una autoridad certificadora propia, genera un Dockerfile temporal para el build local. El certificado se monta solo durante `npm ci` y se mantiene la validación TLS.
+
+```sh
+gisrcorp_dockerfile_local=$(mktemp)
+sed 's|^RUN npm ci --no-audit --no-fund$|RUN --mount=type=secret,id=build_ca,required=true NODE_EXTRA_CA_CERTS=/run/secrets/build_ca npm ci --no-audit --no-fund|' \
+  Dockerfile > "$gisrcorp_dockerfile_local"
+docker build -f "$gisrcorp_dockerfile_local" --secret id=build_ca,src=/ruta/ca.pem -t gisrcorp:local .
+rm -f "$gisrcorp_dockerfile_local"
+```
 
 ## Copia, restauración y reversión local
 

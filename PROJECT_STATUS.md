@@ -8,9 +8,11 @@ La restauración visual y la optimización del rendimiento están aprobadas. `de
 
 ## Fase 5 · Railway staging
 
+El Dockerfile de Railway transfiere los archivos de ejecución con `COPY --from` y usa instrucciones compatibles con la restricción de montajes reportada. La imagen se verificó en un entorno local aislado. El propietario confirmó las 11 migraciones aplicadas en PostgreSQL 18.7, el rol operativo configurado y 20 variables registradas en staging. [Prueba focalizada](TEST_REPORT.md#compatibilidad-del-dockerfile-con-railway)
+
 El perfil de staging exige PostgreSQL privado con rol limitado, migraciones verificadas, acceso HTTPS protegido, secretos persistentes y simuladores. El Bucket admite direccionamiento virtual y por ruta. Control muestra latencias y estado de conexión medidos, uso de memoria del proceso, migraciones, cola y bytes de videos verificados. Las métricas del proveedor y la última copia quedan en estado no disponible hasta contar con evidencia.
 
-Se probó PostgreSQL 17 local con S3 emulado, restauración de una copia y preservación de comprobantes al reemplazar el directorio local. El propietario indicó que desactivó los despliegues automáticos. El primer Deploy queda pendiente de autorización, resolución de referencias, conexión privada, instalación de secretos y migraciones en el proyecto real. [Guía de Railway](RAILWAY_STAGING.md) · [Pruebas](TEST_REPORT.md#fase-5--railway-staging)
+Se probó PostgreSQL 17 local con S3 emulado, restauración de una copia y preservación de comprobantes al reemplazar el directorio local. El propietario indicó que desactivó los despliegues automáticos. El primer despliegue queda pendiente de autorización y de verificar durante el arranque la conexión privada y las referencias de staging. [Guía de Railway](RAILWAY_STAGING.md) · [Pruebas](TEST_REPORT.md#fase-5--railway-staging)
 
 ## Fase 4 · GISRCORP Billing
 
