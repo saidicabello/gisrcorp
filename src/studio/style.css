@@ -688,3 +688,13 @@ dialog::backdrop { background: #0a0d0ad9; }
 
 #checkout-billing { margin: .75rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .6rem; }
 .billing-save { display: flex; align-items: center; gap: .55rem; }
+
+#commercial-credits { margin-block: 1rem; }
+#commercial-credits label { display: block; }
+#commercial-credits label[hidden] { display: none; }
+.membership-panel { margin-top: 1rem; }
+.membership-calendar { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 11rem),1fr)); gap: .6rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.membership-day { display: grid; gap: .25rem; min-width: 0; padding: .65rem; border: 1px solid currentColor; border-radius: .5rem; font-size: .82rem; }
+.membership-day[data-status="current"] { border-color: #8673d9; }
+.membership-day[data-status="expired"] { opacity: .75; }
+.commercial-offer-group { grid-column: 1 / -1; margin: .5rem 0 0; }

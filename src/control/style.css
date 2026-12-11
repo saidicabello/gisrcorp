@@ -164,3 +164,11 @@ tbody tr:nth-child(even) { background:#17232b; }
 }
 .payments-filters label { display: grid; gap: .3rem; min-width: 0; }
 .payments-filters :is(select,input) { width: 100%; min-width: 0; }
+
+.control-inline { display:flex; flex-wrap:wrap; align-items:end; gap:.7rem; margin-bottom:1rem; }
+.control-inline label { flex:1 1 13rem; }
+.metric strong { overflow-wrap:normal; }
+@media (max-width: 420px) {
+  .metrics { grid-template-columns: repeat(auto-fit,minmax(min(9rem,100%),1fr)); }
+  dialog { padding:.8rem; }
+}

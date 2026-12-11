@@ -49,7 +49,7 @@ const statusNames = {
   provider_unavailable:'Proveedor no disponible',recipient_not_verified:'Destinatario sin verificar',retry_window_exhausted:'Agotó los reintentos',
 
 };
-const roles = {owner:'Propietario',accountant:'Contador',technical:'Administrador técnico',support:'Soporte',moderator:'Moderador'};
+const roles = {operator:'Operaciones de Studio',owner:'Propietario',accountant:'Contador',technical:'Administrador técnico',support:'Soporte',moderator:'Moderador'};
 const limaDate = new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',dateStyle:'short',timeStyle:'short'});
 const date = value => value==null ? '—' : limaDate.format(new Date(value));
 const decimal = value => new Intl.NumberFormat('es-PE',{maximumFractionDigits:2}).format(value);
@@ -217,6 +217,14 @@ function matrix(rolesMap) {
 
 const field = (name,label,type='text',options={}) => ({name,label,type,...options});
 const number = (name,label,value='0') => field(name,label,'number',{value});
+const moneyField = (name,label,minor=0) => field(name,label,'text',{value:(minor/100).toFixed(2),inputMode:'decimal'});
+function monetaryMinor(value) {
+  const normalized = String(value).trim().replace(/^(?:S\/|US\$|\$)\s*/, '').replace(',', '.');
+  if (!/^-?\d{1,10}(?:\.\d{1,2})?$/.test(normalized)) throw new Error('Escribe un importe con hasta dos decimales.');
+  const negative = normalized.startsWith('-');
+  const [units,fraction=''] = normalized.replace(/^-/,'').split('.');
+  return (negative?-1:1)*(Number(units)*100+Number(fraction.padEnd(2,'0')));
+}
 const dateField = field('date','Fecha en Lima','date',{value:day()});
 const totp = field('totp','Código TOTP nuevo','text',{pattern:'[0-9]{6}'});
 const unit = field('currency','Moneda','select',{choices:['PEN','USD'],value:'PEN'});
@@ -235,6 +243,7 @@ function operation(title,fields,submit,{sensitive=true,label='Confirmar'}={}) {
     input.name=f.name;
     if (f.value!==undefined) input.value=f.value;
     if (f.pattern) { input.pattern=f.pattern; input.inputMode='numeric'; input.autocomplete='off'; }
+    if (f.inputMode) input.inputMode=f.inputMode;
     if (f.type==='file') input.accept='application/pdf';
     label.append(input); return label;
   }));
@@ -246,13 +255,13 @@ const jobKinds = ['expense','income','recognition','fee','settlement','money_ref
 function manual() {
   const key=crypto.randomUUID();
   operation('Registrar un asiento',[
-    field('kind','Tipo','select',{choices:allow('approve')?jobKinds:jobKinds.filter(kind=>!['recognition','money_refund','chargeback','adjustment'].includes(kind))}),dateField,unit,number('amountMinor','Importe en céntimos'),
+    field('kind','Tipo','select',{choices:allow('approve')?jobKinds:jobKinds.filter(kind=>!['recognition','money_refund','chargeback','adjustment'].includes(kind))}),dateField,unit,moneyField('amountMinor','Importe'),
     field('source','Origen','select',{choices:['manual','estimate']}),field('reference','Referencia'),field('description','Concepto','textarea'),
     field('category','Categoría','text',{optional:true}),field('supplier','Proveedor','text',{optional:true}),
     field('method','Medio de pago','text',{optional:true}),field('debit','Debe (solo ajuste)','text',{optional:true}),field('credit','Haber (solo ajuste)','text',{optional:true}),
     field('fxMicros','Tipo de cambio en millonésimas','number',{optional:true}),field('fxDate','Fecha del cambio','date',{optional:true}),
     field('fxOrigin','Fuente del cambio','text',{optional:true}),
-  ],v=>api('/journal',{...v,amountMinor:Number(v.amountMinor),fx:v.fxMicros?{micros:Number(v.fxMicros),date:v.fxDate,origin:v.fxOrigin}:undefined},
+  ],v=>api('/journal',{...v,amountMinor:monetaryMinor(v.amountMinor),fx:v.fxMicros?{micros:Number(v.fxMicros),date:v.fxDate,origin:v.fxOrigin}:undefined},
     {'Idempotency-Key':key}));
 }
 function csvImport() {
@@ -269,9 +278,9 @@ function taxRule() {
     field('reason','Justificación','textarea')],v=>api('/tax/rules',{...v,inclusive:v.inclusive==='Sí',rate:Number(v.rate)}));
 }
 function taxAdjustment() {
-  operation('Registrar un ajuste tributario',[dateField,unit,number('amountMinor','Importe firmado en céntimos'),field('reference','Referencia'),
+  operation('Registrar un ajuste tributario',[dateField,unit,moneyField('amountMinor','Importe con signo'),field('reference','Referencia'),
     field('documentEntry','ID del asiento con justificante','text',{optional:true}),field('reason','Justificación','textarea')],
-    v=>api('/tax/adjustments',{...v,amountMinor:Number(v.amountMinor)}));
+    v=>api('/tax/adjustments',{...v,amountMinor:monetaryMinor(v.amountMinor)}));
 }
 function cost(jobId) {
   const amounts=['hourlyMinor','preparationMs','inferenceMs','transferMs','idleMs','storageMinor','feeMinor','allocatedMinor','paidMinor'];
@@ -391,9 +400,9 @@ function paymentFilterForm(config) {
 function paymentAdjustment(row) {
   const key=crypto.randomUUID();
   operation('Registrar incidencia simulada',[
-    field('kind','Tipo','select',{choices:['dispute','chargeback']}),number('amountMinor','Importe en céntimos',row.amount_minor),
+    field('kind','Tipo','select',{choices:['dispute','chargeback']}),moneyField('amountMinor','Importe',row.amount_minor),
     field('reason','Motivo','textarea'),field('evidenceId','ID de justificante PDF','text',{optional:true}),
-  ],d=>api('/payment-dispute/'+row.id,{...d,amountMinor:Number(d.amountMinor)},{'Idempotency-Key':key}));
+  ],d=>api('/payment-dispute/'+row.id,{...d,amountMinor:monetaryMinor(d.amountMinor)},{'Idempotency-Key':key}));
 }
 function paymentReview(row,decision) {
   operation(decision==='approve'?'Aprobar operación simulada':'Cerrar solicitud sin movimiento',[
@@ -544,10 +553,10 @@ function billRule(profile) {
     });
 }
 function billUit() {
-  operation('Registrar UIT por ejercicio',[number('exercise','Ejercicio',day().slice(0,4)),number('amountMinor','Valor en céntimos'),
+  operation('Registrar UIT por ejercicio',[number('exercise','Ejercicio',day().slice(0,4)),moneyField('amountMinor','Valor en soles'),
     field('source','Fuente normativa o supuesto de demo'),field('effectiveFrom','Desde','date',{optional:true}),
     field('effectiveTo','Hasta','date',{optional:true})],d=>api('/billing-uit',{...d,exercise:Number(d.exercise),
-      amountMinor:Number(d.amountMinor),effectiveFrom:d.effectiveFrom||undefined,effectiveTo:d.effectiveTo||undefined}));
+      amountMinor:monetaryMinor(d.amountMinor),effectiveFrom:d.effectiveFrom||undefined,effectiveTo:d.effectiveTo||undefined}));
 }
 function billConfig(data) {
   const tableSeries=table([['Emisor',r=>identifier(r.issuer_id)],['Tipo',r=>billKind[r.kind]],['Serie','series'],['Establecimiento','establishment'],
@@ -583,8 +592,8 @@ function billConfig(data) {
 function billingNotes(row,requestId='',amount=row.amount_minor) {
   const key=crypto.randomUUID();
   operation('Registrar nota de prueba',[field('kind','Tipo','select',{choices:['credit_note','debit_note']}),
-    number('amountMinor','Importe en céntimos',amount),field('reason','Motivo','textarea')],
-    d=>api('/billing-note/'+row.id,{...d,amountMinor:Number(d.amountMinor),requestId},{'Idempotency-Key':key}));
+    moneyField('amountMinor','Importe',amount),field('reason','Motivo','textarea')],
+    d=>api('/billing-note/'+row.id,{...d,amountMinor:monetaryMinor(d.amountMinor),requestId},{'Idempotency-Key':key}));
 }
 async function billingOpen(row) {
   try {
@@ -657,7 +666,7 @@ function billCalculator(report) {
   return panel('Calculadora de escenarios RMT',notice('Supuestos preliminares · Importes en céntimos de PEN.'),form,output);
 }
 function billActions(r) {
-  const numeric=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,Number(obj[k])]));
+  const numeric=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,k==='exercise'?Number(obj[k]):monetaryMinor(obj[k])]));
   const dated={...dateField,name:'day',value:day()};
   const action=(label,fields,path,nums=[])=>button(label,()=>operation(label,fields,d=>api('/billing-'+path,
     {...d,...numeric(d,nums),issuerId:r.issuerId})));
@@ -665,11 +674,11 @@ function billActions(r) {
     action('Clasificar gasto',[dated,unit,field('category','Categoría','select',{choices:r.expenseCategories}),
       field('basis','Estado','select',{choices:['paid','accrued','estimated']}),field('scope','Ámbito','select',{choices:['business','personal']}),
       field('origin','Origen','select',{choices:['local','foreign']}),field('treatment','Tratamiento','select',{choices:['unclassified','deductible','non_deductible','asset']}),
-      number('amountMinor','Importe en céntimos'),number('fiscalCreditMinor','Crédito fiscal en céntimos'),field('entryId','ID de asiento','text',{optional:true}),
+      moneyField('amountMinor','Importe'),moneyField('fiscalCreditMinor','Crédito fiscal'),field('entryId','ID de asiento','text',{optional:true}),
       field('evidenceId','ID de justificante privado','text',{optional:true}),field('note','Nota','textarea',{optional:true})],
       'expenses',['amountMinor','fiscalCreditMinor']),
     action('Registrar referencia tributaria',[dated,field('kind','Tipo','select',{choices:r.taxMovementKinds}),
-      number('amountMinor','Importe en céntimos'),field('reference','Referencia interna')],'movements',['amountMinor']),
+      moneyField('amountMinor','Importe'),field('reference','Referencia interna')],'movements',['amountMinor']),
     action('Registrar obligación',[number('exercise','Ejercicio',r.exercise),field('digit','Último dígito del RUC','text',{optional:true}),
       field('label','Obligación'),field('dueOn','Vencimiento','date',{optional:true}),field('source','Fuente oficial o nota de prueba','text',{optional:true})],
       'obligations',['exercise']));
@@ -728,11 +737,19 @@ async function customerCard() {
     return item;
   }));
   const creditFlows=c.usage.map(row=>({label:named(row.kind),value:row.available_delta}));
+  const balances=c.commercial?.types;
+  const available=balances?balances.standard.available+balances.priority.available:c.account.available;
+  const reserved=c.account.reserved;
+
   return [panel('Ficha del cliente',actions(button('Volver a clientes',()=>{state.customer=null;setPage(1);}),identifier(id)),
     metrics([['Registro',date(c.account.created_at)],['Verificación',c.account.verified_at?'Verificada':'Pendiente'],
-      ['Créditos disponibles',integer(c.account.available)],['Créditos reservados',integer(c.account.reserved)]])),
+      ['Créditos disponibles',integer(available)],['Créditos reservados',integer(reserved)]])),
     split(chart('Movimientos de saldo disponible',creditFlows.map(r=>r.label),[{name:'Créditos',data:creditFlows.map(r=>r.value)}],{type:'bar',format:integer}),
-      distribution('Saldo actual', [{label:'Disponible',value:c.account.available},{label:'Reservado',value:c.account.reserved}])),
+      distribution('Saldo actual', [{label:'Disponible',value:available},{label:'Reservado',value:reserved}])),
+    ...(balances?[panel('Billetera comercial',table([['Tipo','label'],['Disponibles','available'],['Reservados','reserved'],['Futuros','future'],['Vencidos','expired']],
+      [{label:'Standard',...balances.standard},{label:'Priority',...balances.priority}]),c.commercial.membership?fold('Calendario de membresía',table([
+        ['Día','day'],['Inicio',r=>date(r.start)],['Standard',r=>r.credits.standard?.available],['Priority',r=>r.credits.priority?.available],
+      ],c.commercial.membership.calendar)):null)]:[]),
     panel('Historial del cliente',tabs,table(clientColumns[tab],c.rows),showPage(c.page,c.page<c.pages,c.pages)),
     ...(fiscal?.length?[panel('Comprobantes de prueba del cliente',fold('Consultar comprobantes',table([
       ['Fecha','document_day'],['Tipo',r=>billKind[r.kind]],['Estado',r=>named(r.state)],['Detalle',r=>button('Ver comprobante',()=>void billingOpen(r))]],fiscal)))]:[])];
@@ -767,6 +784,107 @@ function scenario() {
   panelEl.append(inputs,result);
   calculate();
   return panelEl;
+}
+
+function memberSearch(members) {
+  const form=node('form',null,'control-inline');
+  const label=node('label','Buscar por correo');
+  const input=node('input'); input.type='search'; input.required=true; input.minLength=3;
+  label.append(input);
+  const submit=node('button','Buscar'); submit.type='submit';
+  const output=node('div');
+  const fields=[['Correo','email'],['Rol',row=>roles[row.role??row.state]??'Sin rol'],['Acción',row=>
+    row.role==='owner'?null:button('Cambiar acceso',()=>operation('Cambiar acceso de '+row.email,[
+      field('role','Rol','select',{choices:['accountant','technical','support','moderator','operator','none'],value:row.role??row.state??'none'}),
+    ],v=>api('/members',{...v,userId:row.id??row.user_id})))]];
+  form.append(label,submit);
+  output.replaceChildren(table(fields,members));
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    submit.disabled=true;
+    try { output.replaceChildren(table(fields,await api('/members?email='+encodeURIComponent(input.value.trim())))); }
+    catch(error) { output.replaceChildren(node('p',error.message,'muted')); }
+    finally { submit.disabled=false; }
+  });
+  const section=node('div'); section.append(form,output);
+  return section;
+}
+
+function commercialOffer(record) {
+  const id=record.package_id, plan=record.plan;
+  const label=plan?'Membresía '+plan.id:record.creditType==='priority'?'GISR Priority':'GISR Standard';
+  const item=node('article',null,'package');
+  item.append(node('h2',label),node('strong',money(record.amount_minor,record.currency)),
+    node('p',`${integer(record.credits)} créditos · versión ${record.version}`),
+    pill(record.active?'Disponible en simulación':'Pausada en simulación'));
+  const fields=[moneyField('amountMinor','Precio en soles',record.amount_minor)];
+  const names={standard:'Standard por día',priority:'Priority por día',retentionDays:'Retención en días',pendingLimit:'Solicitudes pendientes',discountBps:'Descuento máximo en puntos básicos'};
+  if (plan) {
+    for (const [key,name] of Object.entries(names)) fields.push(number(key,name,plan[key]));
+    fields.push(field('preferredSupport','Soporte preferencial','select',{choices:['sí','no'],value:plan.preferredSupport?'sí':'no'}));
+  } else fields.push(number('credits','Créditos',record.credits));
+  fields.push(field('active','Disponibilidad en simulación','select',{choices:['activa','pausada'],value:record.active?'activa':'pausada'}),field('reason','Motivo','textarea'));
+  item.append(actions(button('Editar oferta',()=>operation('Editar '+label,fields,d=>api('/commercial-offer/'+id,{
+    totp:d.totp,amountMinor:monetaryMinor(d.amountMinor),reason:d.reason,active:d.active==='activa',credits:plan?undefined:Number(d.credits),
+    plan:plan?{...Object.fromEntries(Object.keys(names).map(key=>[key,Number(d[key])])),preferredSupport:d.preferredSupport==='sí'}:undefined,
+  }))),button('Historial',async()=>{
+    try {
+      const history=await api('/commercial-offer/'+id);
+      showRecord(label,[['Producto',id]],table([['Versión','version'],['Importe',r=>money(r.amount_minor)],
+        ['Créditos','credits'],['Estado',r=>r.active?'Activa':'Pausada'],['Motivo','reason'],['Fecha',r=>date(r.created_at)]],history));
+    } catch(error) { message('status',error.message); }
+  })));
+  return item;
+}
+
+function commercialCosts(report,video) {
+  const current=report.costs;
+  const monetary={gpuUsdMinorPerHour:'GPU por hora (USD)',storageMinorPerJob:'Almacenamiento por trabajo (PEN)',
+    transferMinorPerJob:'Transferencia por trabajo (PEN)',processingMinorPerJob:'Procesamiento por trabajo (PEN)',
+    overheadMinorPerJob:'Infraestructura por trabajo (PEN)',priorityMinorPerJob:'Costo Priority por trabajo (PEN)',
+    supportMinorPerSale:'Soporte por venta (PEN)',benefitsMinorPerDay:'Beneficios por día (PEN)',fixedFeeMinor:'Comisión fija (PEN)'};
+  const rates={utilizationBps:'Utilización útil (%)',failureBps:'Reintentos y fallos (%)',feeBps:'Comisión (%)',taxBps:'Impuesto incluido (%)',
+    chargebackBps:'Reembolsos y contracargos (%)',contingencyBps:'Contingencia (%)',marginBps:'Margen mínimo (%)'};
+  const rows=current?.scenarios??video.aspects.flatMap(aspect=>video.durations.flatMap(seconds=>['generation','extension'].map(kind=>({aspect,seconds,kind,runSeconds:0,preparationSeconds:0}))));
+  const edit=button('Registrar costos',()=>operation('Versionar costos de simulación',[
+    field('basis','Origen de la medición','select',{choices:['estimated','measured'],value:current?.basis??'estimated'}),
+    field('source','Fuente'),field('fx','Soles por USD','text',{inputMode:'decimal',value:current?current.fxMicros/1e6:''}),
+    number('gpuCount','GPU consideradas',current?.gpuCount??1),number('availableSecondsPerGpu','Segundos disponibles por GPU en 30 días',current?.availableSecondsPerGpu??0),
+    ...Object.entries(monetary).map(([key,label])=>moneyField(key,label,current?.[key]??0)),
+    ...Object.entries(rates).map(([key,label])=>moneyField(key,label,current?.[key]??(key==='marginBps'?3000:0))),
+    field('scenarios','Tiempos por formato, duración y operación (segundos)','textarea',{value:rows.map(x=>[x.aspect,x.seconds,x.kind,x.runSeconds,x.preparationSeconds].join(',')).join('\n')}),
+  ],d=>{
+    const fx=String(d.fx).replace(',','.');
+    if (!/^\d{1,2}(?:\.\d{1,6})?$/.test(fx)) throw new Error('Escribe el tipo de cambio con hasta seis decimales.');
+    const [whole,decimals='']=fx.split('.');
+    const scenarios=String(d.scenarios).trim().split(/\r?\n/).filter(Boolean).map(line=>{
+      const [aspect,seconds,kind,runSeconds,preparationSeconds]=line.split(',').map(part=>part.trim());
+      return {aspect,seconds:Number(seconds),kind,runSeconds:Number(runSeconds),preparationSeconds:Number(preparationSeconds)};
+    });
+    return api('/commercial-costs',{totp:d.totp,basis:d.basis,source:d.source,fxMicros:Number(whole)*1e6+Number(decimals.padEnd(6,'0')),
+      gpuCount:Number(d.gpuCount),availableSecondsPerGpu:Number(d.availableSecondsPerGpu),scenarios,
+      ...Object.fromEntries([...Object.keys(monetary),...Object.keys(rates)].map(key=>[key,monetaryMinor(d[key])])),
+    });
+  }));
+  const chartRows=report.assessments.filter(row=>row.revenueNetMinor!=null);
+  const compactChart=chartRows.length?chart('Ingresos netos y costos por oferta',chartRows.map(row=>row.id),[
+    {name:'Ingreso neto',data:chartRows.map(row=>row.revenueNetMinor)},{name:'Costo conservador',data:chartRows.map(row=>row.conservativeCostMinor)},
+  ],{type:'bar',format:money}):null;
+  const cell=value=>value==null?'Pendiente':money(value);
+  return panel('Rentabilidad comercial · simulación',actions(edit,pill('Ventas reales deshabilitadas','warn')),
+    metrics([['Créditos comprometidos',integer(report.capacity.obligations)],
+      ['Horas comprometidas',report.capacity.committedSeconds==null?'Pendiente':decimal(report.capacity.committedSeconds/3600)],
+      ['Horas disponibles en 30 días',report.capacity.supply==null?'Pendiente':decimal(report.capacity.supply/3600)],
+      ['Última evaluación',report.evaluatedAt?date(report.evaluatedAt):'Pendiente']]),compactChart,
+    fold('Créditos y membresías',metrics([['Membresías activas',integer(report.memberships.active)],
+      ['Períodos iniciados',integer(report.memberships.total)],['Renovaciones anticipadas',integer(report.memberships.early_renewals)]]),
+      table([['Tipo','type'],['Vendidos','sold'],['Consumos','consumed'],['Reservas','reserved'],['Vencidos','expired'],['Pendientes','outstanding']],report.byType)),
+    fold('Evaluación por producto',table([['Producto','id'],['Precio',r=>money(r.amountMinor)],['Ingreso neto',r=>cell(r.revenueNetMinor)],
+      ['Costo',r=>cell(r.conservativeCostMinor)],['Margen',r=>r.marginBps==null?'Pendiente':decimal(r.marginBps/100)+' %'],
+      ['Precio mínimo',r=>cell(r.minimumPriceMinor)],['Descuento máximo',r=>r.maximumDiscountBps==null?'Pendiente':decimal(r.maximumDiscountBps/100)+' %'],
+      ['Estado',r=>r.approved?'Evaluación favorable':r.reasons.join(' ')]],report.assessments)),
+    fold('Tarifas de generación HD',table([['Duración',r=>r.seconds+' s'],['Créditos','credits'],['Valor Standard',r=>money(r.credits*video.creditTypes.standard)],
+      ['Valor Priority',r=>money(r.credits*video.creditTypes.priority)]],video.durations.map(seconds=>({seconds,credits:video.creditRates[seconds]})))));
 }
 
 const views = {
@@ -926,9 +1044,7 @@ const views = {
         distribution('Eventos administrativos',audit.distribution.map(r=>({label:named(r.action),value:r.count}))),true),
       panel('Sesiones administrativas',actions(button('Revocar todas',()=>revoke(null))),table([
         ['Actual',r=>r.current?'Sí':'No'],['Expira',r=>date(r.expiresAt)],['Acciones',r=>button('Revocar',()=>revoke(r.id))]],sessions)),
-      panel('Roles y capacidades',actions(button('Asignar rol',()=>operation('Asignar rol',[
-        field('userId','ID del administrador'),field('role','Rol','select',{choices:['accountant','technical','support','moderator','none']})],v=>api('/members',v)))),
-        matrix(settings.roles),fold('Miembros',table([['Identificador',r=>identifier(r.user_id)],['Rol',r=>roles[r.role]]],members))),
+      panel('Personal y permisos',memberSearch(members),fold('Capacidades por rol',matrix(settings.roles))),
       panel('Alertas y línea temporal',fold('Avisos de seguridad',table([['Aviso','subject'],['Estado',r=>status(r.status)],
         ['Fecha',r=>date(r.createdAt)]],alerts)),fold('Consultar auditoría',table([['Fecha',r=>date(r.occurred_at)],
         ['Actor',r=>identifier(r.actor_id)],['Acción',r=>named(r.action)],['Recurso',r=>compact(r.resource)],['Resultado',r=>status(r.outcome)]],audit.rows),
@@ -972,14 +1088,19 @@ const views = {
     const [s,billing]=await Promise.all([api('/settings'),api('/billing-config')]);
     const cards=node('div',null,'package-grid');
     for (const record of s.pricing) {
-      const item=node('article',null,'package');
-      item.append(node('h2',money(record.amount_minor,record.currency)),node('p',integer(record.credits)+' créditos · versión '+record.version));
-      cards.append(item);
+      if (s.video.simulated) cards.append(commercialOffer(record));
+      else {
+        const item=node('article',null,'package');
+        item.append(node('h2',money(record.amount_minor,record.currency)),node('p',integer(record.credits)+' créditos · versión '+record.version));
+        cards.append(item);
+      }
     }
+    const economics=s.video.simulated?await api('/commercial-costs'):null;
     return [billConfig(billing),metrics([['Referencia de video HD',money(s.video.reference.amountMinor,s.video.reference.currency)],['Duración inicial',s.video.reference.seconds+' s'],
-      ['Máximo configurable',s.video.maximumSeconds+' s'],['Monedas','PEN y USD']]),
+      ['Duración máxima habilitada',s.video.maximumSeconds+' s'],['Monedas','PEN y USD']]),
       panel('Formatos de generación',actions(...s.video.aspects.map(key=>pill(key+' · '+s.video.dimensions[key].join('×'))))),
-      panel('Paquetes de créditos vigentes en la demo',cards),
+      economics?commercialCosts(economics,s.video):null,
+      panel(s.video.simulated?'Ofertas de simulación':'Paquetes de créditos vigentes en la demo',cards),
       panel('Categorías financieras',actions(...s.categories.map(label=>pill(label)))),
       panel('Permisos por rol',matrix(s.roles))];
   },

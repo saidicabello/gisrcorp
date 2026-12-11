@@ -5,7 +5,7 @@ import { appTransaction } from './database.mjs';
 import { problem as jobError } from './errors.mjs';
 import { createJobSchema } from './job-schema.mjs';
 import { commercialVersion } from './commercial-catalog.mjs';
-import { createCommercialWallet, dayMs } from './commercial-wallet.mjs';
+import { allocationDigest, createCommercialWallet, dayMs } from './commercial-wallet.mjs';
 import { parseVideoRequest, quoteVideo, screenPrompt, videoConfig } from './job-policy.mjs';
 import { createJobWorker } from './job-worker.mjs';
 import { createJobModeration } from './job-moderation.mjs';
@@ -382,7 +382,11 @@ export async function createJobs(db, {
     const extension = quote.sourceJobId && await extensionDetails(userId, quote);
     if (extension) Object.assign(quote, extension);
     if (userId) {
-      try { quote.allocation = await commercial.allocation(userId, request); }
+      try {
+        quote.allocation = await commercial.allocation(userId, request);
+        quote.allocationDigest = allocationDigest(quote.allocation);
+        quote.allocation = quote.allocation.map(({reference,...item})=>item);
+      }
       catch (error) {
         if (error.code !== 'INSUFFICIENT_CREDITS') throw error;
         quote.allocation = null;
@@ -413,6 +417,8 @@ export async function createJobs(db, {
   const sumBalances = db.prepare(`
     SELECT COALESCE(SUM(available), 0) AS "availableCredits", COALESCE(SUM(reserved), 0) AS "reservedCredits" FROM wallets
   `);
+  const activeBalances = commercial && db.prepare(`SELECT COALESCE(SUM(available),0) AS available
+    FROM commercial_credit_lots WHERE starts_at<=?1 AND (expires_at IS NULL OR expires_at>?1)`);
   const sumProcessing = db.prepare(`
     SELECT COALESCE(SUM(j.seconds), 0) AS "generatedSeconds",
       COALESCE(AVG(a.finished_at - a.started_at), 0) / 1000.0 AS "meanProcessingSeconds"
@@ -421,6 +427,7 @@ export async function createJobs(db, {
 
   async function stats() {
     const [statuses, totals, processing] = await Promise.all([countStatuses.all(), sumBalances.get(), sumProcessing.get()]);
+    if (commercial) totals.availableCredits = (await activeBalances.get(now())).available;
     const statusCounts = Object.fromEntries(statuses.map(({ status, total }) => [status, total]));
     return {
       statusCounts, queued: statusCounts.queued ?? 0,

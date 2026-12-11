@@ -91,12 +91,13 @@ function dateLabel(input, language, timeZone) {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(date);
 }
 
-function jobRow(job, language, compact) {
+function jobRow(job, language, compact, config) {
   const t = (key) => translate(language, key);
   const row = element('li', 'job-row');
   const heading = element('div', 'job-main');
   const title = element('strong', 'job-prompt', job.prompt);
-  const meta = element('p', 'job-meta', [job.aspect, `${job.seconds} s`, dateLabel(job.createdAt, language)].filter(Boolean).join(' · '));
+  const meta = element('p', 'job-meta', [job.aspect, `${job.seconds} s`, job.creditType==='priority'?'GISR Priority':job.creditType==='standard'?'GISR Standard':null,
+    job.sourceJobId?'Extensión':null,dateLabel(job.createdAt, language)].filter(Boolean).join(' · '));
   heading.append(title, meta);
   const right = element('div', 'job-aside');
   const status = statusName(job);
@@ -110,6 +111,9 @@ function jobRow(job, language, compact) {
       const download = element('a', 'button button-secondary button-small', t('download'));
       download.href = `${apiBase}${jobPath(job.id)}/media?download=1`;
       actions.append(download, action(t('deleteVideo'), 'delete', job.id));
+      if (config.extensionMaximumSeconds && config.aspects.includes(job.aspect) && job.seconds + 5 <= config.extensionMaximumSeconds) {
+        actions.append(action('Extender video', 'extend', job.id));
+      }
     }
     if (job.status === 'queued') actions.append(action(t('cancel'), 'cancel', job.id));
     if (['completed', 'failed', 'rejected', 'in_review'].includes(job.status)) {
@@ -121,20 +125,20 @@ function jobRow(job, language, compact) {
   return row;
 }
 
-function jobList(jobs, language, compact) {
+function jobList(jobs, language, compact, config) {
   const list = element('ul', 'job-list');
-  for (const job of jobs) list.append(jobRow(job, language, compact));
+  for (const job of jobs) list.append(jobRow(job, language, compact, config));
   return list;
 }
 
-export function renderJobs(jobs, latest, signedIn, language, providerMode) {
+export function renderJobs(jobs, latest, signedIn, language, providerMode, config) {
   const t = (key) => translate(language, key, providerMode);
   const empty = !signedIn ? 'libraryLogin' : jobs === undefined ? 'loadingJobs' : 'noJobs';
   fillSection('#latest-job', [latest, empty, providerMode], () => {
-    return latest ? jobList([latest], language, true) : blank(t(empty));
+    return latest ? jobList([latest], language, true, config) : blank(t(empty));
   }, language);
   fillSection('#library-jobs', [jobs, empty, providerMode], () => {
-    return jobs?.length ? jobList(jobs, language, false) : blank(t(empty));
+    return jobs?.length ? jobList(jobs, language, false, config) : blank(t(empty));
   }, language);
 }
 
@@ -157,30 +161,91 @@ function ledgerList(entries, language) {
   return list;
 }
 
-export function renderWallet(wallet, signedIn, language, providerMode) {
+export function renderWallet(wallet, signedIn, language, providerMode, config) {
   const t = (key) => translate(language, key, providerMode);
   const format = new Intl.NumberFormat(language);
   $('#header-balance').textContent = wallet ? credits(wallet.available, language) : '—';
   $('#wallet-available').textContent = wallet ? format.format(wallet.available) : '—';
   $('#wallet-reserved').textContent = wallet ? format.format(wallet.reserved) : '—';
+  const commercial = wallet?.commercial;
+  $('#commercial-wallet').hidden = !commercial;
+  if (commercial) fillSection('#commercial-wallet', commercial, () => commercialWallet(commercial, language, config), language);
   fillSection('#wallet-ledger', [wallet?.ledger, signedIn, providerMode], () => {
     if (wallet?.ledger?.length) return ledgerList(wallet.ledger, language);
     return blank(t(signedIn ? 'noMovements' : 'walletLogin'));
   }, language);
 }
 
+function commercialWallet({types,membership},language,config) {
+  const section = document.createDocumentFragment();
+  const summary = element('div','wallet-summary');
+  const origins = {legacy:'Heredados',purchase:'Recargas',promotion:'Promociones',membership:'Membresía',retry:'Reintentos'};
+  for (const [type,label] of [['standard','GISR Standard'],['priority','GISR Priority']]) {
+    const balance = types[type];
+    const card = element('article','panel metric');
+    card.append(element('h2','',label),element('strong','',credits(balance.available,language)),
+      element('span','',`${balance.reserved} reservados · ${balance.future} futuros · ${balance.expired} vencidos`));
+    for (const [source,amounts] of Object.entries(balance.sources)) {
+      card.append(element('span','job-meta',`${origins[source]} · ${amounts.available} disponibles · ${amounts.reserved} reservados`));
+    }
+    summary.append(card);
+  }
+  section.append(summary);
+  if (!membership) {
+    const free = config.plans.find(plan=>plan.id==='free');
+    if (free) section.append(element('p','job-meta',`Plan Free · sin cuota mensual · ${free.retentionDays} días de retención · ${free.pendingLimit} solicitud pendiente`));
+    return section;
+  }
+  const title = membership.plan.id;
+  const panel = element('section','panel list-panel membership-panel');
+  panel.append(element('h2','',`Membresía ${title[0].toUpperCase()+title.slice(1)}`),
+    element('p','job-meta',`Vence el ${dateLabel(membership.endsAt,language,'America/Lima')} (Lima)`));
+  if (membership.eligibleForRenewal) panel.append(element('p','','Beneficios agotados. Puedes elegir un nuevo período o recargar créditos.'));
+  const calendar = element('ol','membership-calendar');
+  for (const day of membership.calendar) {
+    const card = element('li','membership-day');
+    card.dataset.status = day.status;
+    const statuses = {current:'Actual',future:'Futuro',expired:'Vencido',reserved:'Con reserva',exhausted:'Agotado',partial:'Parcial'};
+    card.append(element('strong','',`Día ${day.day} · ${statuses[day.balanceState]}`),element('span','job-meta',dateLabel(day.start,language,'America/Lima')));
+    for (const [type,balance] of Object.entries(day.credits)) {
+      const label = type==='priority'?'Priority':'Standard';
+      card.append(element('span','',`${label} ${balance.available}/${balance.allocated}`),
+        element('span','job-meta',`${balance.consumed} usados · ${balance.reserved} reservados · ${balance.expired} vencidos`),
+        element('span','job-meta',`${Math.floor(balance.available/(config.creditRates[5]))} videos de 5 s`));
+    }
+    calendar.append(card);
+  }
+  panel.append(calendar);
+  section.append(panel);
+  return section;
+}
+
 function packageCards(packages, language) {
   const t = (key) => translate(language, key);
   const fragment = document.createDocumentFragment();
-  for (const item of packages) {
+  let group;
+  for (const item of [...packages].sort((a,b)=>Number(Boolean(a.plan))-Number(Boolean(b.plan))
+    || (a.creditType==='priority'?1:0)-(b.creditType==='priority'?1:0))) {
+    const label = item.plan?'Membresías':item.creditType==='priority'?'Recargas Priority':item.creditType==='standard'?'Recargas Standard':null;
+    if (label && group!==label) {
+      fragment.append(element('h3','commercial-offer-group',label));
+      group=label;
+    }
     const card = element('article', 'panel package-card');
-    card.append(
-      element('h3', '', credits(item.credits, language)),
-      element('p', '', price(item.amountMinor, item.currency, language)),
-      ...(item.credits>Math.floor(item.amountMinor/100)?[element('span','job-meta',
-        t('checkoutExtra')+' +'+credits(item.credits-Math.floor(item.amountMinor/100),language))]:[]),
-      action(t('createDemoOrder'), 'order', item.id),
-    );
+    const title = item.plan ? `Membresía ${item.plan.id[0].toUpperCase()+item.plan.id.slice(1)}`
+      : item.creditType ? `GISR ${item.creditType==='priority'?'Priority':'Standard'}` : credits(item.credits,language);
+    const bonus = item.bonus ?? Math.max(0,item.credits-Math.floor(item.amountMinor/100));
+    card.append(element('h3','',title),element('p','',price(item.amountMinor,item.currency,language)));
+    if (item.plan) {
+      card.append(element('p','job-meta',`${item.plan.standard} Standard y ${item.plan.priority} Priority por día · ${item.plan.days} días`),
+        element('p','job-meta',`${item.plan.retentionDays} días de retención · ${item.plan.pendingLimit} solicitudes pendientes`));
+    } else {
+      if (item.creditType) card.append(element('p','job-meta',`${credits(item.credits,language)} · hasta ${item.approximateVideos} videos de 5 s · sin vencimiento`),
+        element('p','job-meta',`${(item.amountMinor / item.credits / 100).toLocaleString(language,{style:'currency',currency:item.currency,minimumFractionDigits:2,maximumFractionDigits:3})} por crédito`));
+      if (bonus) card.append(element('span','job-meta',`${t('checkoutExtra')} +${credits(bonus,language)}`));
+      if (item.savedMinor) card.append(element('span','job-meta',`Ahorro frente al valor nominal: ${price(item.savedMinor,item.currency,language)}`));
+    }
+    card.append(action(t('createDemoOrder'), 'order', item.id));
     fragment.append(card);
   }
   return fragment;

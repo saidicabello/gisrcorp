@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, unlink } from 'node:fs/promises';
 import {
   DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand, PutObjectCommand, S3Client,
 } from '@aws-sdk/client-s3';
@@ -154,11 +154,14 @@ export function createS3MediaStorage(options, { client: suppliedClient, sign = g
     if (!Number.isInteger(bytes) || bytes < 12 || bytes > maxVideoBytes || !/^[a-f0-9]{64}$/.test(sha256)) throw integrityFailure();
     const signal = timeLimit(callerSignal, 90_000);
     const file = await open(path, 'wx', 0o600);
+    let verified = false;
     try {
       const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key }), { abortSignal: signal });
       await verifyReadback(response, { bytes, sha256 }, signal, chunk => file.writeFile(chunk));
+      verified = true;
     } finally {
       await file.close();
+      if (!verified) await unlink(path);
     }
   }
 

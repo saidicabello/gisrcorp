@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { problem } from './errors.mjs';
 
 const bps = 10_000n;
+const maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
 const ceil = (a, b) => (a + b - 1n) / b;
 const validAmount = (value, max = 100_000_000) => Number.isSafeInteger(value) && value >= 0 && value <= max;
 const moneyFields = ['gpuUsdMinorPerHour', 'storageMinorPerJob', 'transferMinorPerJob', 'processingMinorPerJob',
@@ -46,6 +47,9 @@ export function evaluateOffer(offer, costs, video, { discountBps = 0 } = {}) {
     const multiplier = bps * bps - rate * tax;
     return multiplier > 0n ? ceil((needed + BigInt(costs.fixedFeeMinor) + 2n) * tax * bps, multiplier) : null;
   })();
+  if ([totalCost, needed, minPrice ?? 0n].some(value=>value>maxSafe) || netIncome-totalCost < -maxSafe) {
+    return { approved:false, reasons:['El escenario supera el rango monetario admitido.'] };
+  }
   const reasons = [];
   if (costs.basis !== 'measured') reasons.push('Las mediciones son estimadas.');
   if (netIncome <= 0n || netIncome < needed || minPrice === null) reasons.push('El ingreso neto queda por debajo del margen mínimo.');
@@ -94,17 +98,30 @@ export function createEconomics(db, { jobs, payments, now = Date.now }) {
     if (!video.simulated) return { active: false };
     const row = await latest.get();
     const costs = row ? JSON.parse(row.inputs) : null;
-    const products = await payments.packages();
-    const assessments = products.map(product => ({ id: product.id, amountMinor: product.amountMinor,
+    const products = await payments.packages({includeInactive:true});
+    const tariffs = Object.entries(video.creditTypes).flatMap(([creditType, rate])=>video.durations.flatMap(seconds=>
+      [0,1].map(extra=>({ id: `${extra?'extensión':'video'}-${creditType}-${seconds}s`, creditType,
+        credits: video.creditRates[seconds]+extra, amountMinor: (video.creditRates[seconds]+extra)*rate }))));
+    const assessments = [...products,...tariffs].map(product => ({ id: product.id, amountMinor: product.amountMinor,
       ...evaluateOffer(product, costs, video), saleEnabled: false,
     }));
-    const { obligations } = await db.prepare(`SELECT COALESCE(SUM(reserved+CASE WHEN expires_at IS NULL OR expires_at>? THEN available ELSE 0 END),0) AS obligations
-      FROM commercial_credit_lots`).get(now());
+    const timestamp=now();
+    const [byType,memberships]=await Promise.all([
+      db.prepare(`SELECT credit_type AS type,coalesce(sum(CASE WHEN source='purchase' THEN original-reversed ELSE 0 END),0) AS sold,
+        coalesce(sum(consumed),0) AS consumed,coalesce(sum(reserved),0) AS reserved,
+        coalesce(sum(CASE WHEN expires_at<=?1 THEN available ELSE 0 END),0) AS expired,
+        coalesce(sum(reserved+CASE WHEN expires_at IS NULL OR expires_at>?1 THEN available ELSE 0 END),0) AS outstanding
+        FROM commercial_credit_lots GROUP BY credit_type ORDER BY credit_type`).all(timestamp),
+      db.prepare(`SELECT COUNT(*) AS total,COUNT(*) FILTER(WHERE ended_at IS NULL AND ends_at>?1) AS active,
+        COUNT(*) FILTER(WHERE ended_at IS NOT NULL AND ended_at<ends_at) AS early_renewals FROM commercial_memberships`).get(timestamp),
+    ]);
+    const obligations=byType.reduce((sum,row)=>sum+row.outstanding,0);
     const unit = assessments.find(item=>item.worstSecondsPerCredit)?.worstSecondsPerCredit ?? null;
-    const committedSeconds = unit === null ? null : unit * obligations;
+    const projectedSeconds = unit === null ? null : unit * obligations;
+    const committedSeconds = Number.isSafeInteger(projectedSeconds) ? projectedSeconds : null;
     const supply = costs ? costs.availableSecondsPerGpu * costs.gpuCount : null;
     return { active: true, version: row?.id ?? null, evaluatedAt: row ? new Date(row.created_at).toISOString() : null,
-      costs, assessments, capacity: { obligations, committedSeconds, supply, remainingSeconds: committedSeconds === null ? null : supply - committedSeconds },
+      costs, assessments, byType, memberships, capacity: { obligations, committedSeconds, supply, remainingSeconds: committedSeconds === null ? null : supply - committedSeconds },
     };
   }
   return { save, report };

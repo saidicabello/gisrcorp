@@ -108,6 +108,16 @@
                   <div><span data-i18n="resolution">Resolución final</span><strong id="resolution">1280 × 720</strong></div>
                   <div><span data-i18n="frameRate">Fotogramas</span><strong id="frame-rate">24 FPS</strong></div>
                 </div>
+                <fieldset id="commercial-credits" class="field" hidden>
+                  <legend>Créditos de la generación</legend>
+                  <label for="generation-credit-type">Tipo de crédito</label>
+                  <select id="generation-credit-type" name="creditType"><option value="standard">GISR Standard</option><option value="priority">GISR Priority</option></select>
+                  <label><input type="checkbox" name="allowFuture"> Autorizar consumo de días futuros</label>
+                  <label id="future-day-label" hidden>Día futuro <select name="futureDay"><option value="">Del más próximo al más lejano</option></select></label>
+                  <label><input type="checkbox" name="allowPurchased"> Autorizar uso de créditos externos a la membresía</label>
+                  <p id="extension-summary" class="field-note" hidden></p>
+                  <button id="extension-clear" type="button" class="text-button" hidden>Volver a video nuevo</button>
+                </fieldset>
                 <details class="advanced">
                   <summary data-i18n="advanced">Opciones avanzadas</summary>
                   <div class="field">
@@ -184,6 +194,7 @@
             <div class="panel-heading compact"><h2 id="ledger-title" data-i18n="movements">Movimientos de créditos</h2></div>
             <div id="wallet-ledger"></div>
           </section>
+          <section id="commercial-wallet" class="wallet-section" aria-label="Billetera y membresía" hidden></section>
           <section id="wallet-payments" class="wallet-section" aria-labelledby="package-title" hidden>
             <div class="panel-heading compact">
               <div><h2 id="package-title" data-i18n="packages">Paquetes de prueba</h2><p data-i18n="packagesIntro">Simula un pedido y acredita el saldo sin hacer un pago real.</p></div>

@@ -175,15 +175,28 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
   const settleOrder = db.prepare(`UPDATE payment_orders SET status = ?, updated_at = ? WHERE id = ?`);
 
   const definitions = new Map(demoPackages.map(item => [item.id, item]));
-  function commercialPackage(price) {
+  async function commercialPackage(price) {
     const item = definitions.get(price.id);
-    if (item.plan) return { ...price, plan: { ...item.plan, amountMinor: price.amountMinor }, simulated: true };
+    const row = await db.prepare('SELECT active,plan_json FROM commercial_offer_versions WHERE product_id=? AND version=?')
+      .get(price.id,price.version);
+    const active = row ? row.active===1 : true;
+    const plan = row?.plan_json ? JSON.parse(row.plan_json) : item.plan;
+    if (plan) return { ...price, plan: { ...plan, amountMinor: price.amountMinor }, simulated: true, active };
     const bonus = Math.max(0, price.credits - Math.floor(price.amountMinor / nominalMinor[item.creditType]));
-    return { ...price, creditType: item.creditType, bonus, approximateVideos: Math.floor(price.credits / 2), simulated: true };
+    return { ...price, creditType: item.creditType, bonus, approximateVideos: Math.floor(price.credits / 2),
+      savedMinor: Math.max(0, price.credits * nominalMinor[item.creditType] - price.amountMinor), simulated: true, active };
   }
-  async function packages() {
+  async function packages({ includeInactive = false } = {}) {
     const rows = await selectPackages.all();
-    return commercialEnabled ? rows.filter(row => definitions.has(row.id)).map(commercialPackage) : rows;
+    if (!commercialEnabled) return rows;
+    const commercial = await Promise.all(rows.filter(row => definitions.has(row.id)).map(commercialPackage));
+    return includeInactive ? commercial : commercial.filter(item=>item.active);
+  }
+  async function packageHistory(packageId) {
+    if (!commercialEnabled || !definitions.has(packageId)) throw problem(404,'payment_package_not_found','No se encontró el producto.');
+    return db.prepare(`SELECT p.version,p.amount_minor,p.credits,p.created_at,p.reason,COALESCE(v.active,1) AS active
+      FROM payment_package_prices p LEFT JOIN commercial_offer_versions v ON v.product_id=p.package_id AND v.version=p.version
+      WHERE p.package_id=? ORDER BY p.version DESC LIMIT 30`).all(packageId);
   }
   // SQLite creates these tables with the wallet schema before any HTTP requests arrive.
   const paymentTerms = (id) => db.prepare('SELECT terms_json FROM commercial_payment_terms WHERE order_id=?').get(id);
@@ -216,7 +229,8 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
       }
       const price = await selectPackage.get(packageId);
       if (!price || commercialEnabled && !definitions.has(packageId)) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
-      const terms = commercialEnabled ? commercialPackage(price) : null;
+      const terms = commercialEnabled ? await commercialPackage(price) : null;
+      if (terms && !terms.active) throw problem(409,'payment_package_unavailable','Esta oferta está pausada.');
       if (terms?.plan && !await membershipOrderAvailable(userId)) {
         throw problem(409,'membership_unavailable','Concluye el pago pendiente o agota el período vigente y sus reservas antes de renovar.');
       }
@@ -385,22 +399,43 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
   }
 
   async function setPackagePrice(actorId, packageId, input, authorize = () => {}) {
-    const { credits, amountMinor, reason } = input ?? {};
-    if (!Number.isSafeInteger(credits) || credits < 1 || credits > maximumPackageCredits
-      || !Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > maximumPrice
+    const { amountMinor, reason, active } = input ?? {};
+    if (!Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > maximumPrice
+      || (active !== undefined && typeof active !== 'boolean')
       || typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 300) {
       throw problem(400, 'invalid_package_price', 'Indica créditos, importe entero y un motivo válido.');
     }
-    return appTransaction(db, async () => {
+    async function save() {
       await authorize();
       const price = await selectPackage.get(packageId);
-      if (commercialEnabled && (!definitions.has(packageId) || (definitions.get(packageId).plan && credits !== price?.credits))) {
-        throw problem(400,'invalid_package_price','Conserva las asignaciones de membresía de esta versión.');
+      if (!price || commercialEnabled && !definitions.has(packageId)) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
+      const current = commercialEnabled && await commercialPackage(price);
+      let plan = current?.plan;
+      let credits = input.credits;
+      if (plan) {
+        const numberFields = {standard:1000,priority:1000,retentionDays:365,pendingLimit:20,discountBps:2500};
+        const proposed = input.plan ?? plan;
+        if (Object.entries(numberFields).some(([key,max])=>!Number.isSafeInteger(proposed[key]) || proposed[key]<0 || proposed[key]>max)
+            || proposed.standard+proposed.priority<1 || !proposed.retentionDays || !proposed.pendingLimit
+            || typeof proposed.preferredSupport!=='boolean') {
+          throw problem(400,'invalid_membership_plan','Revisa las asignaciones diarias y beneficios del plan.');
+        }
+        plan = { ...plan, ...Object.fromEntries(Object.keys(numberFields).map(key=>[key,proposed[key]])),
+          preferredSupport: proposed.preferredSupport, version: `${commercialVersion}:${packageId}:${price.version+1}`, amountMinor };
+        credits = (plan.standard+plan.priority)*plan.days;
       }
-      if (!price) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
+      if (!Number.isSafeInteger(credits) || credits < 1 || credits > maximumPackageCredits) {
+        throw problem(400,'invalid_package_price','Indica una cantidad válida de créditos.');
+      }
       await insertPrice.run(packageId, price.version + 1, credits, amountMinor, price.currency, now(), actorId, reason.trim());
-      return selectPackage.get(packageId);
-    });
+      if (commercialEnabled) {
+        await db.prepare('INSERT INTO commercial_offer_versions(product_id,version,active,plan_json) VALUES (?,?,?,?)')
+          .run(packageId,price.version+1,Number(active ?? current.active),plan ? JSON.stringify(plan) : null);
+      }
+      const revised = await selectPackage.get(packageId);
+      return commercialEnabled ? commercialPackage(revised) : revised;
+    }
+    return db.isTransaction ? save() : appTransaction(db, save);
   }
 
   async function stats() {
@@ -434,5 +469,5 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
     return `${csv.join('\r\n')}\r\n`;
   }
 
-  return { packages, methods:adapters.options, create, start, list, detail, completeDemo, webhook, setPackagePrice, stats, reconciliationCsv };
+  return { packages, packageHistory, methods:adapters.options, create, start, list, detail, completeDemo, webhook, setPackagePrice, stats, reconciliationCsv };
 }

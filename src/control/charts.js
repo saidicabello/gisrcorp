@@ -66,10 +66,10 @@ export function chart(title,labels,series,{type='line',format=String,horizontal=
         barPercentage:.66,maxBarThickness:38,
       };
     });
-    const axes={
-      x:{grid:{color:horizontal?'#263740':'transparent'},ticks:{autoSkip:true,maxTicksLimit:7,callback:horizontal?value=>format(value):undefined}},
-      y:{grid:{color:horizontal?'transparent':'#263740'},reverse:false,ticks:horizontal?{}:{maxTicksLimit:5,callback:value=>format(value)}},
-    };
+    const category={type:'category',grid:{color:'transparent'},ticks:{autoSkip:true,maxTicksLimit:8,
+      callback(value) { return this.getLabelForValue(value); }}};
+    const value={type:'linear',grid:{color:'#263740'},ticks:{maxTicksLimit:6,callback:tick=>format(tick)}};
+    const axes=horizontal?{x:value,y:category}:{x:category,y:value};
     const instance=new Chart(canvas,{
       type,data:{labels,datasets},
       options:{

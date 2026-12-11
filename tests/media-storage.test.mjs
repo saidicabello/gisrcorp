@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -102,6 +102,22 @@ test('upload verifies ambiguous writes and rejects corruption even when all remo
   const previousRequests = requests.length;
   await assert.rejects(storage.publish({ ...ids, path }), { $metadata: { httpStatusCode: 403 } });
   assert.deepEqual(requests.slice(previousRequests).map(request => request.operation), ['PutObjectCommand']);
+});
+
+test('an extension reads a private copy exclusively and discards an invalid source', async t => {
+  const { directory, path } = await fixture(t);
+  const { storage, controls, objects } = mockBucket();
+  const verified = await storage.publish({ ...ids, path });
+  const local = join(directory,'source.mp4');
+  await storage.read({ ...ids, path:local, ...verified });
+  assert.deepEqual(await readFile(local),fakeVideo);
+  assert.equal((await stat(local)).mode & 0o777,0o600);
+  await assert.rejects(storage.read({ ...ids, path:local, ...verified }),{code:'EEXIST'});
+  controls.corrupt=true;
+  const invalid=join(directory,'corrupt.mp4');
+  await assert.rejects(storage.read({ ...ids, path:invalid, ...verified }),{code:'MEDIA_INTEGRITY'});
+  await assert.rejects(stat(invalid),{code:'ENOENT'});
+  assert.deepEqual(objects.get(key).data,fakeVideo);
 });
 
 test('retention deletion is repeatable, surfaces retryable failures and checks access without writing', async (t) => {

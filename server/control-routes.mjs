@@ -115,6 +115,14 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,bil
         return write('settings','commercial_costs_saved','commercial',data,()=>economics.save(user.id,data));
       }
     }
+    const product = /^\/commercial-offer\/([a-z0-9-]{1,50})$/.exec(path);
+    if (product && economics) {
+      if (method==='GET') return read('settings',()=>payments.packageHistory(product[1]));
+      if (method==='POST') {
+        const data=await input();
+        return write('settings','commercial_offer_versioned',product[1],data,()=>payments.setPackagePrice(user.id,product[1],data));
+      }
+    }
     if (path.startsWith('/billing-')) return billingControl({path,req,res,params:url.searchParams,billing,reports:billingReports,
       read,write,input,access,user,send});
     const [section,id]=path.slice(1).split('/');
@@ -153,14 +161,17 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,bil
         })],
         settings:['settings',async()=>{
           const video=jobs.config();
-          const pricing=(await payments.packages()).map(({id,version,credits,amountMinor,currency,creditType,plan})=>({
-            package_id:id,version,credits,amount_minor:amountMinor,currency,creditType,plan,
+          const pricing=(await payments.packages({includeInactive:true})).map(({id,version,credits,amountMinor,currency,creditType,plan,active})=>({
+            package_id:id,version,credits,amount_minor:amountMinor,currency,creditType,plan,active,
           }));
           return {categories,roles:controlRoles,pricing,video:{...video,reference:jobs.quote(),maximumSeconds:Math.max(...video.durations)}};
         }],
       };
       if (section==='clients' && cleanId.test(id??'')) {
-        return read('clients',()=>ops.insights.clientDetail(id,f,url.searchParams));
+        return read('clients',async()=>{
+          const detail=await ops.insights.clientDetail(id,f,url.searchParams);
+          return jobs.commercial ? {...detail,commercial:await jobs.commercial.details(id)} : detail;
+        });
       }
       if (section==='payments' && cleanId.test(id??'')) {
         return read('ledger',async()=>{

@@ -38,6 +38,7 @@ const state = {
   scope: 0,
   authMode: 'login',
   quoteVersion: 0,
+  extension: null,
   currentJobId: null,
   pendingKeys: new Map(),
   videoConfig: demoVideoConfig,
@@ -49,7 +50,8 @@ const providerMode = () => state.videoConfig.providerMode;
 const demoMode = () => providerMode() === 'mock';
 const allowsDemoAuth = () => state.configConfirmed && demoMode();
 const t = (key) => translate(state.language, key, providerMode());
-const isAdmin = () => state.account?.user.role === 'administrator';
+const isAdmin = () => Boolean(state.account?.user.studioRole);
+const managesPricing = () => ['owner','legacy'].includes(state.account?.user.studioRole);
 let configTask;
 
 function makeError(status, code, message) {
@@ -127,15 +129,23 @@ function updateTheme() {
 }
 
 function videoSettings() {
-  return { aspect: generator.elements.aspect.value, seconds: Number($('#duration-select').value) };
+  const aspect = generator.elements.aspect.value;
+  const seconds = Number($('#duration-select').value);
+  if (!state.videoConfig.creditTypes) return { aspect, seconds };
+  const { creditType, allowFuture, allowPurchased, futureDay } = generator.elements;
+  return { aspect, seconds, creditType: creditType.value, allowFuture: allowFuture.checked, allowPurchased: allowPurchased.checked,
+    ...(allowFuture.checked && futureDay.value ? { futureDay: Number(futureDay.value) } : {}),
+    ...(state.extension ? { sourceJobId: state.extension.id } : {}),
+  };
 }
 
 function setVideoControls() {
-  const { aspects, durations } = state.videoConfig;
+  const { aspects, extensionMaximumSeconds } = state.videoConfig;
+  const durations = state.videoConfig.durations.filter(seconds => !state.extension || seconds + state.extension.seconds <= extensionMaximumSeconds);
   const previous = videoSettings();
   const defaultAspect = aspects.includes('16:9') ? '16:9' : aspects[0];
   const aspectOptions = document.createDocumentFragment();
-  for (const aspect of aspects) {
+  for (const aspect of state.extension ? [state.extension.aspect] : aspects) {
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.name = 'aspect';
@@ -150,7 +160,7 @@ function setVideoControls() {
     aspectOptions.append(label);
   }
   $('#aspect-options').replaceChildren(aspectOptions);
-  if (aspects.includes(previous.aspect)) generator.elements.aspect.value = previous.aspect;
+  generator.elements.aspect.value = state.extension?.aspect ?? (aspects.includes(previous.aspect) ? previous.aspect : defaultAspect);
   const duration = $('#duration-select');
   const defaultSeconds = durations.includes(5) ? 5 : durations[0];
   duration.replaceChildren(...durations.map((seconds) => new Option(`${seconds} s`, seconds, seconds === defaultSeconds)));
@@ -172,6 +182,7 @@ async function loadVideoConfig() {
     if (!demoMode() || config.aspects.join() !== demoVideoConfig.aspects.join()
       || config.durations.join() !== demoVideoConfig.durations.join()) setVideoControls();
     state.configConfirmed = true;
+    $('#commercial-credits').hidden = !config.creditTypes;
   } catch {
     // Retain the local demo's defaults if a development server supplies no configuration.
   }
@@ -191,32 +202,48 @@ function render() {
   $('#breadcrumb-current').textContent = t(viewLabels[state.view]);
   const latest = state.jobs?.[0];
   const selected = state.jobs?.find((job) => job.id === state.currentJobId) ?? latest;
-  renderJobs(state.jobs, latest, signedIn, state.language, providerMode());
+  renderJobs(state.jobs, latest, signedIn, state.language, providerMode(), state.videoConfig);
   const settings = videoSettings();
   renderPreview(selected, settings.aspect, state.language, providerMode());
-  renderWallet(state.account?.wallet, signedIn, state.language, providerMode());
+  renderWallet(state.account?.wallet, signedIn, state.language, providerMode(), state.videoConfig);
+  const calendar = state.account?.wallet.commercial?.membership?.calendar ?? [];
+  const futureSelect = generator.elements.futureDay;
+  const future = calendar.filter(day=>day.status==='future');
+  const chosenDay = futureSelect.value;
+  if (future.map(day=>day.day).join() !== futureSelect.dataset.days) {
+    futureSelect.dataset.days = future.map(day=>day.day).join();
+    futureSelect.replaceChildren(new Option('Del más próximo al más lejano',''),...future.map(day=>new Option('Día '+day.day,day.day)));
+    if (future.some(day=>String(day.day)===chosenDay)) futureSelect.value = chosenDay;
+  }
+  $('#future-day-label').hidden = !future.length || !generator.elements.allowFuture.checked;
+  $('#extension-clear').hidden = !state.extension;
   renderPayments(state.packages, state.payments, signedIn && demoMode(), state.language);
   renderBilling(signedIn?state.billingDocs:[],signedIn&&state.billingOptions?.enabled,state.language);
   renderFinance(state.voucherPage, state.mail, { signedIn, previewMail: signedIn && allowsDemoAuth(), language: state.language });
   renderAdmin(isAdmin() ? state.overview : null, isAdmin() && !state.adminError, state.language, providerMode());
   renderAdminTools(isAdmin() ? state.moderation : null, isAdmin() && demoMode() ? state.adminPackages : null, state.language);
-  $('#demo-reconciliation').hidden = !state.configReady || !demoMode();
-  $('#demo-pricing').hidden = !state.configReady || !demoMode();
+  $('#demo-reconciliation').hidden = !state.configReady || !demoMode() || !managesPricing();
+  $('#demo-pricing').hidden = !state.configReady || !demoMode() || !managesPricing();
   updateQuoteLabel(settings);
 }
 
 function quoteAmount(quote) {
   const totalCredits = credits(quote.credits, state.language);
-  return demoMode() ? totalCredits : `${totalCredits} · ${price(quote.amountMinor, quote.currency, state.language)}`;
+  return demoMode() && !quote.creditType ? totalCredits : `${totalCredits} · ${price(quote.amountMinor, quote.currency, state.language)}`;
 }
 
 function updateQuoteLabel(settings = videoSettings()) {
   const { aspect, seconds } = settings;
-  const quote = state.quote?.aspect === aspect && state.quote.seconds === seconds ? state.quote : null;
+  const quote = state.quote?.aspect === aspect && state.quote.seconds === seconds
+    && state.quote.creditType === settings.creditType && state.quote.sourceJobId === settings.sourceJobId ? state.quote : null;
   const dimensions = quote ? [quote.width, quote.height] : state.videoConfig.dimensions?.[aspect];
   $('#resolution').textContent = dimensions?.join(' × ') ?? '—';
   $('#frame-rate').textContent = `${quote?.fps ?? state.videoConfig.fps} FPS`;
   $('#quote-value').textContent = quote ? quoteAmount(quote) : '—';
+  const extension = $('#extension-summary');
+  extension.hidden = !state.extension;
+  if (state.extension) extension.textContent = `${state.extension.seconds} s originales + ${seconds} s adicionales = ${state.extension.seconds + seconds} s finales`;
+
   notice('#quote-error', state.quoteError ? t('quoteError') : '');
 }
 
@@ -268,6 +295,7 @@ function setAccount(account) {
     notice('#privacy-reference');
   }
   state.account = account;
+  if (!account && state.extension) { state.extension = null; setVideoControls(); }
   render();
 }
 
@@ -470,12 +498,16 @@ async function quoteFor(settings) {
   }
 }
 
+function bookingSignature({expectedAllocation,...input}) {
+  return JSON.stringify(input);
+}
+
 function bookingKey(namespace, input) {
-  const signature = JSON.stringify(input);
+  const signature = bookingSignature(input);
   const previous = state.pendingKeys.get(namespace);
   if (previous?.signature === signature) return previous.key;
   const key = Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  state.pendingKeys.set(namespace, { signature, key });
+  state.pendingKeys.set(namespace, { signature, key, input });
   return key;
 }
 
@@ -519,17 +551,29 @@ async function submitGeneration(event) {
   if (form.get('seed') !== '') input.seed = Number(form.get('seed'));
   button.disabled = true;
   try {
-    const quote = await quoteFor(settings);
-    if (state.scope !== scope) return;
-    if (quote.credits > state.account.wallet.available) {
-      announce('lowBalance');
-      return;
+    const pending = state.pendingKeys.get('job');
+    let request = input;
+    if (pending?.signature === bookingSignature(input)) request = pending.input;
+    else {
+      const quote = await quoteFor(settings);
+      if (state.scope !== scope) return;
+      if (quote.creditType ? !quote.allocation : quote.credits > state.account.wallet.available) {
+        announce('lowBalance');
+        return;
+      }
+      const allocations = quote.allocation?.map(item => `${item.credits} ${item.day ? 'del día '+item.day+(item.future?' (futuro)':'') : creditSource(item.source)}`) ?? [];
+      const balance = quote.creditType && state.account.wallet.commercial.types[quote.creditType];
+      const currentDebit = quote.allocation?.filter(item=>!item.future).reduce((sum,item)=>sum+item.credits,0) ?? 0;
+      $('#generation-quote').textContent = [quoteAmount(quote), quote.aspect, `${quote.totalSeconds ?? quote.seconds} s`,
+        ...(quote.creditType ? ['HD',quote.creditType==='priority'?'GISR Priority':'GISR Standard',...allocations,
+          `Saldo disponible estimado: ${Math.max(0,balance.available-currentDebit)}`] : [])].join(' · ');
+      if (!await confirm($('#generation-dialog'), 'generate') || state.scope !== scope) return;
+      if (quote.allocationDigest) request.expectedAllocation = quote.allocationDigest;
     }
-    $('#generation-quote').textContent = [quoteAmount(quote), quote.aspect, `${quote.seconds} s`].join(' · ');
-    if (!await confirm($('#generation-dialog'), 'generate') || state.scope !== scope) return;
     notice('#app-alert', t('sending'));
-    const job = await requestOnce('/jobs', 'job', input);
+    const job = await requestOnce('/jobs', 'job', request);
     if (state.scope !== scope) return;
+    if (state.extension) endExtension();
     state.currentJobId = job.id;
     state.jobs = [job, ...(state.jobs ?? []).filter(({ id }) => id !== job.id)];
     announce('jobCreated');
@@ -711,6 +755,17 @@ async function logOut() {
   }
 }
 
+function creditSource(source) {
+  return ({ legacy:'heredados', purchase:'de recarga', promotion:'promocionales', retry:'de reintento' })[source] ?? source;
+}
+
+function endExtension() {
+  state.extension = null;
+  setVideoControls();
+  render();
+  void quoteFor(videoSettings()).catch(() => {});
+}
+
 async function handleAction(event) {
   const button = event.target.closest('button[data-action]');
   if (!button || button.disabled || !state.account) return;
@@ -723,6 +778,18 @@ async function handleAction(event) {
     const player = $('#preview-video');
     player.focus();
     void player.play().catch(() => {});
+    return;
+  }
+  if (action === 'extend') {
+    state.extension = state.jobs.find(job=>job.id===id && job.resultAvailable);
+    if (!state.extension) return;
+    state.currentJobId = id;
+    setVideoControls();
+    history.pushState(null, '', '#studio');
+    routeTo('studio', false);
+    render();
+    void quoteFor(videoSettings()).catch(() => {});
+    $('#prompt').focus();
     return;
   }
   if (action === 'report') {
@@ -865,7 +932,9 @@ function openCheckout(item, existing=false) {
   checkoutOptions($('#billing-profile'),[['',t('billingNewProfile')]]);
   checkoutBuyerFields();
   if (!$('#checkout-billing').hidden) void checkoutProfiles(state.checkout);
-  $('#checkout-total').textContent=checkoutSummary(item,state.language);
+  $('#checkout-total').textContent=item.plan && !existing
+    ? `${checkoutSummary(item,state.language)} · ${item.plan.days} días. Inicio al confirmar el pago. Sin renovación automática.`
+    : checkoutSummary(item,state.language);
   $('#checkout-method-field').hidden=existing;
   $('#checkout-method').disabled=existing;
   $('#checkout-method').required=!existing;
@@ -1080,8 +1149,9 @@ function bindEvents() {
   $('#revoke-sessions').addEventListener('click', revokeSessions);
   $('#privacy-form').addEventListener('submit', submitPrivacy);
   generator.addEventListener('submit', submitGeneration);
+  $('#extension-clear').addEventListener('click',endExtension);
   generator.addEventListener('change', (event) => {
-    if (!['aspect', 'seconds'].includes(event.target.name)) return;
+    if (!['aspect', 'seconds', 'creditType', 'allowFuture', 'allowPurchased', 'futureDay'].includes(event.target.name)) return;
     render();
     if (state.configReady) void quoteFor(videoSettings()).catch(() => {});
   });

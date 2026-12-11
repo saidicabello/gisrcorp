@@ -34,8 +34,8 @@ export function createDemoCommercialPolicy() {
   function quote(input = {}) {
     const { aspect = '16:9', seconds = 5, creditType = 'standard', sourceJobId } = input ?? {};
     if (input === null || typeof input !== 'object' || Array.isArray(input)
-        || !Object.hasOwn(dimensions, aspect) || !Number.isInteger(seconds) || !Object.hasOwn(creditRates, seconds)
-        || !Object.hasOwn(nominalMinor, creditType)
+        || typeof aspect !== 'string' || !Object.hasOwn(dimensions, aspect) || !Number.isInteger(seconds) || !Object.hasOwn(creditRates, seconds)
+        || typeof creditType !== 'string' || !Object.hasOwn(nominalMinor, creditType)
         || (sourceJobId !== undefined && (typeof sourceJobId !== 'string' || !/^[a-f0-9-]{36}$/.test(sourceJobId)))) {
       throw problem(400, 'INVALID_VIDEO_SETTINGS', 'Elige una proporción, duración y tipo de crédito disponibles.');
     }
@@ -55,12 +55,15 @@ export function createDemoCommercialPolicy() {
           throw problem(400, 'INVALID_VIDEO_SETTINGS', 'Confirma los orígenes de créditos permitidos.');
         }
       }
-      const { allowFuture = false, allowPurchased = false, futureDay } = input ?? {};
+      const { allowFuture = false, allowPurchased = false, futureDay, expectedAllocation } = input ?? {};
       if (futureDay !== undefined && (!allowFuture || !Number.isInteger(futureDay) || futureDay < 1 || futureDay > membershipDays)) {
         throw problem(400, 'INVALID_VIDEO_SETTINGS', 'Selecciona un día futuro válido.');
       }
-      return { ...parseVideoRequest(input, quote, ['creditType', 'allowFuture', 'allowPurchased', 'futureDay', 'sourceJobId']),
-        allowFuture, allowPurchased, futureDay };
+      if (expectedAllocation !== undefined && (typeof expectedAllocation !== 'string' || !/^[a-f0-9]{64}$/.test(expectedAllocation))) {
+        throw problem(400,'INVALID_VIDEO_SETTINGS','Vuelve a consultar el origen de los créditos.');
+      }
+      return { ...parseVideoRequest(input, quote, ['creditType', 'allowFuture', 'allowPurchased', 'futureDay', 'sourceJobId', 'expectedAllocation']),
+        allowFuture, allowPurchased, futureDay, expectedAllocation };
     },
     config: () => ({
       version: commercialVersion, providerMode: 'mock', simulated: true, approvedForSale: false, currency: 'PEN', quality: 'HD', fps: 24,

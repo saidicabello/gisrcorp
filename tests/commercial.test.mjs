@@ -71,8 +71,14 @@ test('packages, escrow, legacy grants and priority are consistent in the simulat
   assert.equal((await f.app.payments.packages()).filter(p => !p.plan).length, 13);
   await assert.rejects(f.app.jobs.create(id, { prompt, creditType: 'priority' }, randomUUID()), { code: 'INSUFFICIENT_CREDITS' });
   await buy(f.app, id, 'priority-15');
+  const settings={creditType:'priority'};
+  const quote=await f.app.jobs.commercialQuote(id,settings);
+  assert.equal(quote.allocation[0].source,'purchase');
+  await assert.rejects(f.app.jobs.create(id,{prompt,...settings,expectedAllocation:'0'.repeat(64)},randomUUID()),{code:'ALLOCATION_CHANGED'});
   const key = randomUUID();
-  const [a,b] = await Promise.all(Array.from({length:2}, () => f.app.jobs.create(id, { prompt, creditType:'priority' }, key)));
+  const [a,b] = await Promise.all(Array.from({length:2}, () => f.app.jobs.create(id, {
+    prompt,...settings,expectedAllocation:quote.allocationDigest,
+  }, key)));
   assert.equal(a.id, b.id);
   assert.equal(a.creditType, 'priority');
   assert.equal((await f.app.jobs.wallet(id)).commercial.types.priority.reserved, 2);
@@ -173,4 +179,58 @@ test('costs require complete measurements and include full use, failed jobs, fee
   assert.ok(evaluateOffer(offer,{...costs,fxMicros:5_000_000},video).conservativeCostMinor > high.conservativeCostMinor);
   assert.equal(evaluateOffer(offer,{...costs,basis:'estimated'},video).approved,false);
   assert.equal(evaluateOffer(offer,{...costs,scenarios:[]},video).approved,false);
+});
+
+test('versioned offers preserve pending quotes and exhausted memberships can be renewed once', async t=>{
+  const f=await fixture(t);
+  const id=await customer(f.app);
+  const order=await f.app.payments.create(id,{packageId:'membership-plus'},randomUUID());
+  await f.app.payments.setPackagePrice(id,'membership-plus',{
+    amountMinor:3500,reason:'Nuevo escenario sintético',active:true,
+    plan:{standard:4,priority:1,retentionDays:55,pendingLimit:3,discountBps:400,preferredSupport:true},
+  });
+  const captured=await f.app.payments.completeDemo(id,order.id);
+  assert.equal(captured.amountMinor,2990);
+  let {membership}= (await f.app.jobs.wallet(id)).commercial;
+  assert.equal(membership.plan.standard,2);
+  assert.equal(membership.plan.amountMinor,2990);
+  const oldEnd=membership.endsAt;
+  for (const seconds of [30,30,5,5,5]) {
+    await f.app.jobs.create(id,{prompt,seconds,allowFuture:true},randomUUID());
+    await f.app.jobs.tick();
+  }
+  assert.equal((await f.app.jobs.wallet(id)).commercial.membership.eligibleForRenewal,true);
+  f.advance(60_000);
+  const renewed=await buy(f.app,id,'membership-plus');
+  membership=(await f.app.jobs.wallet(id)).commercial.membership;
+  assert.equal(renewed.packageVersion,2);
+  assert.equal(membership.plan.priority,1);
+  assert.equal(membership.plan.standard,4);
+  assert.equal(membership.plan.amountMinor,3500);
+  assert.notEqual(membership.endsAt,oldEnd);
+  assert.equal((await f.app.payments.packageHistory('membership-plus')).length,2);
+  const current=(await f.app.payments.packages()).find(p=>p.id==='standard-5');
+  await f.app.payments.setPackagePrice(id,current.id,{credits:current.credits,amountMinor:current.amountMinor,active:false,reason:'Pausa de prueba'});
+  assert.ok(!(await f.app.payments.packages()).some(p=>p.id===current.id));
+  await assert.rejects(f.app.payments.create(id,{packageId:current.id},randomUUID()),{code:'payment_package_unavailable'});
+});
+
+test('opening a migrated wallet preserves existing balances, reservations, video formats and order IDs', {skip:Boolean(testDb)}, async t=>{
+  const f=await fixture(t,{commercialEnabled:false});
+  const user=await customer(f.app);
+  const input={prompt,aspect:'3:2'};
+  const key=randomUUID();
+  const job=await f.app.jobs.create(user,input,key);
+  const order=await buy(f.app,user,'pen-10');
+  const before=await f.app.jobs.wallet(user);
+  await f.reopen(true);
+  const after=await f.app.jobs.wallet(user);
+  assert.equal(after.available,before.available);
+  assert.equal(after.reserved,before.reserved);
+  assert.deepEqual(after.ledger,before.ledger);
+  assert.equal(after.commercial.types.standard.sources.legacy.available,before.available);
+  assert.equal((await f.app.payments.detail(user,order.id)).amountMinor,1000);
+  assert.equal((await f.app.jobs.create(user,input,key)).id,job.id);
+  await f.app.jobs.cancel(user,job.id);
+  assert.equal((await f.app.jobs.wallet(user)).commercial.types.standard.available,20);
 });

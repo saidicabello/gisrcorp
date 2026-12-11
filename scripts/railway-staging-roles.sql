@@ -47,3 +47,11 @@ BEGIN
   END IF;
 END
 $gisrcorp_commercial$;
+
+DO $gisrcorp_offers$
+BEGIN
+  IF to_regclass('gisrcorp.commercial_offer_versions') IS NOT NULL THEN
+    GRANT INSERT ON gisrcorp.commercial_offer_versions TO gisrcorp_app;
+  END IF;
+END
+$gisrcorp_offers$;

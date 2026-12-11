@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { appTransaction } from './database.mjs';
 import { problem } from './errors.mjs';
 import { commercialVersion } from './commercial-catalog.mjs';
 
+export const allocationDigest = allocation => createHash('sha256').update(JSON.stringify(allocation)).digest('hex');
 export const dayMs = 86_400_000;
 const types = ['standard', 'priority'];
 const insufficient = () => problem(409, 'INSUFFICIENT_CREDITS', 'No hay suficientes créditos del tipo y los orígenes autorizados.');
@@ -11,6 +13,7 @@ export async function createCommercialWallet(db, { enabled, now }) {
   if (db.dialect === 'sqlite') {
     const sql = await readFile(new URL('./postgres/012_commercial_wallet.sql', import.meta.url), 'utf8');
     const [tables, upgrades] = sql.split('ALTER TABLE generation_jobs ADD COLUMN credit_type');
+    const offers = await readFile(new URL('./postgres/013_commercial_offers.sql', import.meta.url), 'utf8');
     await appTransaction(db, async () => {
       await db.exec(tables);
       const existing = new Set((await db.prepare('PRAGMA table_info(generation_jobs)').all()).map(column => column.name));
@@ -18,6 +21,7 @@ export async function createCommercialWallet(db, { enabled, now }) {
         const column = /ADD COLUMN (\w+)/.exec(statement)?.[1];
         if (!column || !existing.has(column)) await db.exec(statement.replace('BIGINT', 'INTEGER'));
       }
+      await db.exec(offers);
     });
   }
   const mode = db.prepare('SELECT version FROM commercial_mode');
@@ -82,7 +86,11 @@ export async function createCommercialWallet(db, { enabled, now }) {
   }
 
   async function reserve(userId, jobId, quote) {
-    for (const item of await allocation(userId, quote)) {
+    const selected = await allocation(userId, quote);
+    if (quote.expectedAllocation && quote.expectedAllocation !== allocationDigest(selected)) {
+      throw problem(409, 'ALLOCATION_CHANGED', 'Cambió el origen de los créditos. Revisa la nueva cotización.');
+    }
+    for (const item of selected) {
       if (!(await reserveLot.run(item.credits, userId, item.reference)).changes) throw insufficient();
       await addAllocation.run(jobId, userId, item.reference, item.credits);
     }
@@ -164,6 +172,11 @@ export async function createCommercialWallet(db, { enabled, now }) {
         day.credits[lot.credit_type] = { allocated: lot.original, consumed: lot.consumed, reserved: lot.reserved,
           available: day.status === 'expired' ? 0 : lot.available, expired: day.status === 'expired' ? lot.available : 0 };
       }
+    }
+    if (calendar) for (const day of calendar) {
+      const values = Object.values(day.credits);
+      day.balanceState = values.some(value=>value.reserved>0) ? 'reserved' : day.status==='expired' ? 'expired'
+        : values.every(value=>value.available===0) ? 'exhausted' : values.some(value=>value.consumed>0) ? 'partial' : day.status;
     }
     return { types: typesSummary, membership: current ? { orderId: current.order_id, plan,
       endsAt: new Date(current.ends_at).toISOString(), calendar, eligibleForRenewal: await membershipAvailable(userId) } : null };

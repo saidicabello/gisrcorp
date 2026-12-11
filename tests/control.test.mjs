@@ -70,6 +70,20 @@ test('Control isolates roles and sessions and keeps financial operations auditab
   assert.equal((await write('/members',{userId:staff.user.id,role:'accountant'})).status,200);
   assert.equal((await control('/journal',staff)).status,200);
   assert.equal((await control('/clients',staff)).status,403);
+  assert.equal((await control('/members',staff)).status,403);
+  assert.equal((await fetch(origin+'/api/v1/admin/overview',{headers:{Cookie:staff.cookie}})).status,403);
+  const matches=await (await control('/members?email='+encodeURIComponent(staff.email),owner)).json();
+  assert.equal(matches[0].id,staff.user.id);
+  const moderator=await admin();
+  const support=await admin();
+  assert.equal((await write('/members',{userId:moderator.user.id,role:'moderator'})).status,200);
+  assert.equal((await write('/members',{userId:support.user.id,role:'support'})).status,200);
+  assert.equal((await control('/journal',moderator)).status,403);
+  assert.equal((await control('/finance-metrics',support)).status,403);
+  assert.equal((await write('/members',{userId:moderator.user.id,role:'none'})).status,200);
+  assert.equal((await control('/moderation',moderator)).status,401);
+
+
   assert.equal((await write('/accounts',{code:'office',label:'Caja de oficina',kind:'asset'})).status,200);
   assert.equal((await write('/accounts',{code:'office',label:'Duplicado',kind:'asset'})).status,409);
   assert.ok((await (await control('/accounts',owner)).json()).some(row=>row.code==='office'));

@@ -30,6 +30,7 @@ export function quoteVideo(input = {}) {
 export function videoConfig() {
   return {
     aspects: Object.keys(VIDEO_ASPECTS),
+    dimensions: VIDEO_ASPECTS,
     durations: [SECONDS],
     fps: FPS,
     creditPerSecond: 1,
