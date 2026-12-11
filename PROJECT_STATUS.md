@@ -6,6 +6,12 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Fase 5 · Railway staging
+
+El perfil de staging exige PostgreSQL privado con rol limitado, migraciones verificadas, acceso HTTPS protegido, secretos persistentes y simuladores. El Bucket admite direccionamiento virtual y por ruta. Control muestra latencias y estado de conexión medidos, uso de memoria del proceso, migraciones, cola y bytes de videos verificados. Las métricas del proveedor y la última copia quedan en estado no disponible hasta contar con evidencia.
+
+Se probó PostgreSQL 17 local con S3 emulado, restauración de una copia y preservación de comprobantes al reemplazar el directorio local. El propietario indicó que desactivó los despliegues automáticos. El primer Deploy queda pendiente de autorización, resolución de referencias, conexión privada, instalación de secretos y migraciones en el proyecto real. [Guía de Railway](RAILWAY_STAGING.md) · [Pruebas](TEST_REPORT.md#fase-5--railway-staging)
+
 ## Fase 4 · GISRCORP Billing
 
 Facturación de prueba integrada al Estudio, Payments y Control. Se implementaron perfiles fiscales cifrados e independientes, versiones, series, correlativos, reglas RMT, UIT, cola y documentos PDF/XML internos, notas vinculadas, solicitudes de corrección, gastos, calendario y reportes. La vista privada preserva la demo previa y añade 18 documentos sintéticos. La migración 010 conserva las órdenes, vouchers y asientos históricos.

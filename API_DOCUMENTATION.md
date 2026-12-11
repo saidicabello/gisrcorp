@@ -145,3 +145,8 @@ Billing utiliza el mismo origen y la misma sesión privada. Los documentos y per
 | `POST /control/billing-calculate` | Escenario RMT en céntimos, con permiso de tributación. |
 
 Los cambios de perfil, cierre, series, reglas, UIT, clasificación de gastos, referencias, calendario, notas y reintentos requieren permiso de aprobación y un `totp` nuevo. Las rutas son `/control/billing-config`, `/billing-close/{id}`, `/billing-series`, `/billing-rule`, `/billing-uit`, `/billing-expenses`, `/billing-movements`, `/billing-obligations`, `/billing-obligation-close/{id}`, `/billing-note/{id}`, `/billing-retry/{id}` y `/billing-correction-close/{id}` bajo Control. Las notas requieren UUID de idempotencia. [Guía de Billing](BILLING_GUIDE.md)
+
+
+## Infraestructura de staging
+
+En staging, `GET /api/v1/health` devuelve el estado mínimo del proceso. `GET /api/v1/health/ready` devuelve 200 si PostgreSQL y el Bucket privado responden al chequeo autenticado o 503 si uno falla. Los resultados de conexión se conservan hasta 30 segundos para evitar sondeos caros. Las demás rutas y recursos requieren el acceso HTTP de staging, además de la sesión o permisos de aplicación que correspondan. `GET /control/infrastructure` requiere el permiso de infraestructura y expone mediciones del proceso, conexión, migraciones, estado de los proveedores y objetos comprobados. [Guía de staging](RAILWAY_STAGING.md)

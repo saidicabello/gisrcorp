@@ -42,7 +42,7 @@ El servidor lee las variables de su proceso. Usa el archivo de ejemplo para prep
 | `MAIL_TOKEN_KEY` | Clave de 32 bytes en base64url para cifrar enlaces en la cola. El simulador puede generar una clave local en `DATA_DIR`. Para Resend y réplicas que usan el mismo entorno, configura una clave común desde el gestor de secretos. |
 | `MAIL_FROM`, `RESEND_API_KEY` | Remitente autorizado y clave de acceso futura. El simulador funciona sin estos valores. |
 
-El Bucket debe admitir acceso S3 por ruta, escritura condicional, lectura, rangos y borrado. La API autoriza al propietario de cada video y emite una URL firmada para ese objeto que vence en 90 segundos. Antes de confirmar el resultado, el servidor verifica el SHA-256 por lectura completa de la copia guardada. Las credenciales permanecen en la API. [Adaptador S3](server/media-storage.mjs) · [Configuración del servidor](server/runtime-config.mjs)
+El Bucket debe admitir el estilo S3 configurado, escritura condicional, lectura, rangos y borrado. La opción `MEDIA_S3_ADDRESSING` admite `path` y `virtual`. La API autoriza al propietario de cada video y emite una URL firmada para ese objeto que vence en 90 segundos. Antes de confirmar el resultado, el servidor verifica el SHA-256 por lectura completa de la copia guardada. Las credenciales permanecen en la API. [Adaptador S3](server/media-storage.mjs) · [Configuración del servidor](server/runtime-config.mjs)
 
 ## Contenedor y healthcheck
 
@@ -51,7 +51,7 @@ docker build -t gisrcorp:local .
 docker run --rm -p 127.0.0.1:3000:3000 -v gisrcorp-local:/var/lib/gisrcorp gisrcorp:local
 ```
 
-El `Dockerfile` construye la interfaz y ejecuta Node.js con un usuario sin privilegios. Incluye FFmpeg, FFprobe y las fuentes necesarias para los videos de demostración. El contenedor y Railway usan `GET /api/v1/health/ready`, que comprueba la conexión a la base de datos. Verifica el Bucket y la pasarela de GPU por separado antes de aceptar trabajos reales. [Dockerfile](Dockerfile) · [Configuración Railway](railway.toml)
+El `Dockerfile` construye la interfaz y ejecuta Node.js con un usuario sin privilegios. Incluye FFmpeg, FFprobe y las fuentes necesarias para los videos de demostración. El contenedor y Railway usan `GET /api/v1/health/ready`, que comprueba la conexión a la base de datos. El perfil staging también exige acceso autenticado al Bucket. La pasarela de GPU requiere autorización y se verifica por separado. [Dockerfile](Dockerfile) · [Configuración Railway](railway.toml)
 
 Si la compilación local usa un proxy con una autoridad certificadora propia, pasa su certificado de confianza como secreto efímero de BuildKit con `docker build --secret id=build_ca,src=/ruta/ca.pem -t gisrcorp:local .`. El certificado sirve para la instalación de dependencias en el build. La imagen final usa el almacén de confianza del sistema.
 
@@ -79,20 +79,7 @@ Los vouchers se guardan en la base privada junto con sus referencias de pago. Se
 
 ## Preparar staging en Railway
 
-Railway Trial es la primera opción del propietario para un entorno de pruebas con la web y la API, PostgreSQL y un Bucket privado. La preparación actual comprende el código y la configuración del repositorio. La primera publicación y la creación de servicios quedan sujetas a autorización. Antes de usar Trial, confirma en el panel la elegibilidad, la cuota, el costo y la disponibilidad del Bucket. [Evidencia de proveedores](PROVIDER_POLICY_REVIEW.md)
-
-1. Después de autorizar el entorno, selecciona la rama de desarrollo y el `Dockerfile` de este repositorio. Usa un origen HTTPS de staging y datos sintéticos. Inicia con `VIDEO_PROVIDER=mock` y sin publicar en el dominio comercial.
-2. Vincula el servidor a PostgreSQL privado y entrega el secreto de ejecución de menor privilegio. Ejecuta `node scripts/migrate-postgres.mjs` antes del arranque con la conexión del rol migrador en `DATABASE_MIGRATION_URL`. Comprueba `/api/v1/health/ready` desde el ambiente destino. [Migraciones PostgreSQL](POSTGRESQL.md)
-3. Configura el Bucket privado y verifica que la descarga anónima falle. Prueba la verificación por SHA-256, la reproducción por rangos, los enlaces de descarga con vencimiento, la caducidad y la restauración desde un respaldo de prueba. El modo simulado permite ensayar esto antes de conectar la GPU.
-4. Comprueba el aislamiento de cuentas y la moderación. La entrega de correo y la conciliación externa se prueban con datos sintéticos cuando se autoricen sus sandboxes. El modo RunPod deshabilita el registro, la emisión y validación de enlaces de verificación, el restablecimiento de contraseña y el checkout de la demostración. [Guía de administración](ADMIN_GUIDE.md)
-
-Para un piloto privado autorizado crea una cuenta administrativa desde una terminal con `npm run admin:create -- piloto@example.test` y configura su segundo factor. Inicia sesión y usa el UUID de cuenta que devuelve `/api/v1/account`. Desde una terminal autorizada, con `DATABASE_URL` de la base PostgreSQL de pruebas, acredita saldo sintético mediante el script de administración. Repite la misma referencia si necesitas reintentar la operación.
-
-```sh
-node scripts/grant-pilot-credits.mjs "$GISRCORP_PILOT_USER_ID" 5 autorizacion-de-prueba
-```
-
-Si el Trial carece de un Bucket adecuado, la interfaz admite un servicio compatible con S3 por separado. PostgreSQL también puede alojarse en un servicio gestionado accesible desde la aplicación. El contenedor es utilizable en otro servicio autorizado que admita Node.js de larga duración, HTTPS y conexión privada a sus servicios de datos. La rama mantiene desactivados los despliegues automáticos a Vercel y su dominio se conserva como infraestructura existente. [Acciones del propietario](OWNER_ACTIONS.md) · [Infraestructura existente](EXISTING_INFRASTRUCTURE.md)
+La fase 5 prepara un despliegue manual privado sobre los servicios de staging reportados por el propietario. La guía contiene las referencias por verificar, las claves, las migraciones desde la terminal privada de PostgreSQL, el primer arranque y el procedimiento de rollback. [Guía de Railway staging](RAILWAY_STAGING.md)
 
 ## Preparar RunPod y ComfyUI
 

@@ -26,3 +26,8 @@ Si el panel carece de permisos suficientemente granulares, comparte una exportac
 ## Autorizaciones pendientes de Billing
 
 La fase de demostración funciona con datos ficticios. Para el siguiente paso, completa con tu contador la actualización de persona natural con negocio, la clasificación de actividad, la confirmación del RMT y la habilitación de comprobantes. Elige un canal autorizado y proporciona acceso de prueba con alcance mínimo a través de su gestor de secretos. La guía detalla los documentos y accesos que dependen del canal. [Trámites y accesos de Billing](BILLING_GUIDE.md#trámites-y-accesos-para-una-integración-futura) · [Matriz de fuentes](BILLING_SOURCES.md)
+
+
+## Primer despliegue privado de Railway
+
+Antes de autorizarlo, confirma el proyecto y el entorno staging, la versión de Postgres y su red privada, la resolución de las cinco referencias del Bucket y el origen privado HTTPS. Mantén desactivados los despliegues automáticos mientras las variables y el esquema estén pendientes. El propietario u operador autorizado aplica las migraciones, configura el rol limitado e instala los secretos desde su gestor. [Pantallas, variables y comandos](RAILWAY_STAGING.md)

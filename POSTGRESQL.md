@@ -84,6 +84,10 @@ GRANT INSERT ON gisrcorp.billing_issuer_versions, gisrcorp.billing_rules, gisrco
 
 La base contiene metadatos e importes y conserva cifrados perfiles, datos del adquirente, solicitudes y archivos de prueba. Respalda `BILLING_DATA_KEY` por separado y usa el mismo secreto para restaurar y para todas las instancias del entorno. Verifica accesos de documento y hashes después de restaurar.
 
+## Inicialización en Railway staging
+
+La app declara `DATABASE_APPLY_MIGRATIONS=false` y usa una URI privada del rol `gisrcorp_app` con un pool de cuatro conexiones. El propietario aplica el SQL generado en la terminal privada del servicio Postgres. `node scripts/railway-staging.mjs sql` contiene la secuencia de migraciones, huellas, bloqueo de inicialización y concesiones del rol. El SQL verifica y registra la versión 011 de inventario audiovisual. El comando de predespliegue de la app queda vacío. [Secuencia exacta](RAILWAY_STAGING.md#preparar-postgresql-antes-del-primer-deploy)
+
 ## Respaldo y restauración
 
 Programa una ventana de mantenimiento para un punto de recuperación que incluya la base y los videos. Detén las escrituras de la API y el worker, toma un inventario de objetos privados y respalda sus versiones o una copia cifrada. Si alguna generación todavía está en curso en un proveedor, registra su estado y verifica la cola antes de volver a abrir el servicio.

@@ -122,3 +122,17 @@ Las primeras ejecuciones detectaron una referencia de justificante incorrecta en
 | Vista privada | Se comprobaron las dos áreas en el puerto 3000 con sesión segura. La demo contiene 18 documentos sintéticos, estados favorables y rechazados, informes internos, gastos, notas y alertas. |
 
 Los primeros ensayos corrigieron el conteo de campos de gastos y calendario y la secuencia de cierre para el respaldo de SQLite. La prueba entre dos conexiones síncronas SQLite en un mismo proceso provocó un bloqueo; la demo utiliza una sola conexión escritora y la concurrencia entre instancias se comprobó con PostgreSQL. La normativa y el canal fiscal permanecen pendientes de validación. [Guía de Billing](BILLING_GUIDE.md) · [Matriz de fuentes](BILLING_SOURCES.md)
+
+## Fase 5 · Railway staging
+
+| Verificación | Resultado |
+| --- | --- |
+| Node.js y SQLite | 75 pruebas aprobadas en la ejecución general. El escenario de PostgreSQL se omitió en esa ejecución y se comprobó por separado. |
+| PostgreSQL 17.12 local | Pasaron las tres pruebas del archivo de staging, incluido el flujo con un rol sin DDL, autenticación de staging, MFA, recargas concurrentes, boleta, factura, vouchers, asientos, exportación y persistencia después de reemplazar el directorio local. El SQL aplicó y verificó 11 migraciones en una base vacía y repitió la operación sin duplicarlas. |
+| Copia y restauración | La restauración de `pg_dump` en otra base conservó 3 usuarios sintéticos, 2 órdenes, 2 vouchers, 2 asientos, 2 artefactos de Billing y el registro de tamaño de un video. Se reaplicaron las concesiones del rol limitado. |
+| S3 emulado | Usando SDK AWS y firmas calculadas en local se probaron los estilos virtual y por ruta. La integración envió el MP4, releyó bytes y SHA-256, rechazó a otra cuenta y generó la redirección privada del titular. No se probó el servicio Railway. |
+| Chromium | Pasaron las 13 regresiones. Se verificó por separado **Control → Infraestructura** a 390 px en la vista privada vigente, con medición de SQLite y estados de simulación. |
+| Docker local | La imagen compiló. Se ejecutó con los parámetros de 2 CPU y 1 GiB, sin red externa y con el puerto dinámico de prueba 3210. Node corrió con UID 1000 y generó y sirvió un MP4 mediante FFmpeg. La imagen local ocupa 740 MB y el proceso Node.js registró unos 89 MiB de RSS en reposo. El cgroup visible reportó 8 GiB, así que esta prueba no acredita un tope efectivo de 1 GiB ni el pico durante una generación en Railway. |
+| Secretos | Se comprobó el archivo privado de prueba con modo 0600 y valores de 32 bytes distintos. El frontend compilado quedó libre de las variables y valores sintéticos inspeccionados. El perfil rechaza claves ausentes o mal formadas, un rol propietario y adaptadores reales. |
+
+En los primeros intentos el disco local se agotó durante Docker y Chromium. La limpieza de artefactos regenerables permitió completar la compilación y las regresiones. La aserción inicial de redirección se ajustó al contrato existente HTTP 307. La cuenta Railway, sus referencias, la política del Bucket y las mediciones efectivas del Trial siguen pendientes de verificación. [Guía y fuentes de Railway](RAILWAY_STAGING.md)
