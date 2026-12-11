@@ -155,3 +155,12 @@ tbody tr:nth-child(even) { background:#17232b; }
   .plot { height:14.25rem; }
   .plot-ring { height:13.5rem; }
 }
+
+.payments-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: .7rem;
+  align-items: end;
+}
+.payments-filters label { display: grid; gap: .3rem; min-width: 0; }
+.payments-filters :is(select,input) { width: 100%; min-width: 0; }

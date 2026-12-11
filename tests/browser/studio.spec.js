@@ -81,7 +81,7 @@ test('a verified customer can generate, play and manage a private demo video and
   await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Biblioteca', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Reportar un problema', exact: true }).click();
-  await page.getByLabel('Motivo', { exact: true }).fill('Informe sintético de prueba del flujo de video.');
+  await page.locator('#report-dialog').getByLabel('Motivo', { exact: true }).fill('Informe sintético de prueba del flujo de video.');
   await page.getByRole('button', { name: 'Enviar reporte', exact: true }).click();
   await expect(page.locator('#app-alert')).toHaveText('Reporte recibido.');
   await page.getByRole('button', { name: 'Reproducir', exact: true }).click();
@@ -97,7 +97,7 @@ test('a verified customer can generate, play and manage a private demo video and
   await expect(page.getByRole('heading', { name: 'Créditos', exact: true })).toBeVisible();
   await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '10 créditos', exact: true }) })
     .getByRole('button', { name: 'Crear pedido de prueba' }).click();
-  await page.getByRole('button', { name: 'Simular aprobación', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirmar simulación', exact: true }).click();
   await expect(page.locator('#wallet-available')).toHaveText('15');
 
   await page.locator('#session-menu summary').click();

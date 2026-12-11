@@ -177,11 +177,22 @@ function packageCards(packages, language) {
     card.append(
       element('h3', '', credits(item.credits, language)),
       element('p', '', price(item.amountMinor, item.currency, language)),
+      ...(item.credits>Math.floor(item.amountMinor/100)?[element('span','job-meta',
+        t('checkoutExtra')+' +'+credits(item.credits-Math.floor(item.amountMinor/100),language))]:[]),
       action(t('createDemoOrder'), 'order', item.id),
     );
     fragment.append(card);
   }
   return fragment;
+}
+
+export const checkoutMethods = {'demo-card':'checkoutCard','demo-wallet':'checkoutWallet','demo-transfer':'checkoutTransfer'};
+export const checkoutStates = {created:'pending',confirmed:'approved',requires_authentication:'checkoutAuth',
+  authorized:'checkoutAuthorized',captured:'checkoutCaptured',cancelled:'checkoutCanceled',expired:'checkoutExpired'};
+const checkoutReasons = {insufficient_funds:'checkoutInsufficient',security:'checkoutSecurity'};
+
+export function checkoutSummary(item,language) {
+  return `${credits(item.credits,language)} · ${price(item.amountMinor,item.currency,language)} ${item.currency}`;
 }
 
 function paymentList(payments, language) {
@@ -191,14 +202,21 @@ function paymentList(payments, language) {
     const row = element('li', 'job-row');
     const label = element('div', 'job-main');
     label.append(
-      element('strong', '', `${credits(payment.credits, language)} · ${price(payment.amountMinor, payment.currency, language)}`),
-      element('p', 'job-meta', dateLabel(payment.createdAt, language)),
+      element('strong', '', checkoutSummary(payment,language)),
+      element('p', 'job-meta', `${dateLabel(payment.createdAt, language)} · ${t(checkoutMethods[payment.method] ?? 'checkoutCard')}`),
+      ...(checkoutReasons[payment.reason]?[element('p','job-meta',t(checkoutReasons[payment.reason]))]:[]),
+      ...(payment.refundedMinor?[element('p','job-meta',t('checkoutRefunded')+' · '+price(payment.refundedMinor,payment.currency,language))]:[]),
+      ...(payment.chargebackMinor?[element('p','job-meta',t('checkoutChargeback')+' · '+price(payment.chargebackMinor,payment.currency,language))]:[]),
+      ...(payment.refundRequests?[element('p','job-meta',t('checkoutRefundPending'))]:[]),
     );
     const right = element('div', 'job-aside');
-    const status = element('span', 'status-chip', t(payment.status));
+    const status = element('span', 'status-chip', t(checkoutStates[payment.state] ?? payment.status));
     status.dataset.status = payment.status;
     right.append(status);
-    if (payment.status === 'pending') right.append(action(t('approveDemoOrder'), 'approve', payment.id));
+    if (['created','pending','requires_authentication','authorized','captured'].includes(payment.state)) {
+      right.append(action(t(payment.state==='captured'?'checkoutCheck':'checkoutResume'),'checkout-resume',payment.id));
+    }
+    if (payment.status === 'approved' && !payment.refundRequests && payment.refundedMinor+payment.chargebackMinor<payment.amountMinor) right.append(action(t('checkoutRefund'),'checkout-refund',payment.id));
     row.append(label, right);
     list.append(row);
   }

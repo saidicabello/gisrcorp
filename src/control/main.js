@@ -35,6 +35,16 @@ const statusNames = {
   bank_imported:'Extracto importado',tax_rule:'Regla tributaria',tax_adjustment:'Ajuste tributario',tax_calendar_added:'Recordatorio agregado',
   cost_registered:'Costo registrado',member_updated:'Membresía actualizada',session_revoked:'Sesión revocada',
   missing_confirmation:'Falta confirmación',missing_entry:'Falta asiento',amount_mismatch:'Importe diferente',missing_voucher:'Falta voucher',missing_credit:'Faltan créditos',
+  confirmed:'Confirmado',created:'Creado',requires_authentication:'Requiere autenticación',authorized:'Autorizado',
+  captured:'Capturado, falta confirmar',refund_pending:'Reembolso pendiente',partially_refunded:'Reembolso parcial',refunded:'Reembolsado',
+  in_dispute:'En disputa',requires_review:'Requiere revisión',dispute:'Disputa',requested:'Solicitado',
+  'demo-alternative':'Pasarela alterna demo','demo-card':'Tarjeta simulada','demo-wallet':'Billetera simulada','demo-transfer':'Transferencia simulada',
+  'mercado-pago':'Mercado Pago',culqi:'Culqi',izipay:'Izipay',niubiz:'Niubiz',disabled:'Deshabilitado',approve:'Aprobar',
+  webhook:'Webhook',simulator:'Simulador',checkout:'Sesión de pago',duplicate:'Duplicado',invalid:'Inválido',
+  invalid_payment_signature:'Firma inválida',payment_provider_state:'Estado incompatible',payment_event_mismatch:'Importe, moneda o comercio incompatibles',
+  payment_event_conflict:'Identificador repetido con datos distintos',stale_payment_event:'Firma fuera de ventana',disconnect:'Desconexión simulada',
+  payment_settlement:'Liquidación simulada',payment_fee_version:'Tarifa de pasarela versionada',payment_review:'Revisión de pago',
+  payment_dispute:'Incidencia de pago',payment_confirmed:'Pago confirmado',
   provider_rate_limit:'Límite del proveedor',provider_temporary:'Error temporal del proveedor',provider_rejected:'Rechazo del proveedor',
   provider_unavailable:'Proveedor no disponible',recipient_not_verified:'Destinatario sin verificar',retry_window_exhausted:'Agotó los reintentos',
 
@@ -47,7 +57,7 @@ const integer = value => new Intl.NumberFormat('es-PE',{maximumFractionDigits:0}
 const day = () => new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const filters = $('filters');
 const dialog = $('operation');
-const state = { identity:null, page:1, version:0, view:null, search:new URLSearchParams(), submit:null, customer:null };
+const state = { identity:null, page:1, version:0, view:null, search:new URLSearchParams(), submit:null, customer:null, paymentMode:false, paymentFilters:{} };
 
 function node(tag,text,className) {
   const item=document.createElement(tag);
@@ -187,13 +197,13 @@ function metrics(values) {
   }
   return item;
 }
-function reportMenu(entries) {
+function reportMenu(entries,extra={}) {
   const menu=node('details',null,'report-menu'), body=node('div',null,'report-links');
   menu.append(node('summary','Exportar reportes'),body);
   for (const [label,dataset] of entries) {
     const row=node('div',null,'report-row'); row.append(node('span',label));
     for (const format of ['csv','xlsx']) {
-      const item=link(format.toUpperCase(),'/api/v1/control'+query('/export/'+dataset,{format}));
+      const item=link(format.toUpperCase(),'/api/v1/control'+query('/export/'+dataset,{...extra,format}));
       item.setAttribute('aria-label',label+' '+format.toUpperCase()); row.append(item);
     }
     body.append(row);
@@ -347,6 +357,118 @@ function bridgeChart(b) {
 const countBy=(rows,key,status)=>rows.find(row=>row[key]===status)?.count??0;
 const paging = path => query(path,{page:state.page});
 
+const payStates=['created','pending','requires_authentication','authorized','captured','confirmed','rejected','cancelled','expired',
+  'refund_pending','partially_refunded','refunded','in_dispute','chargeback','requires_review'];
+function financeTabs() {
+  return actions(...[['Libro y conciliación',false],['Motor de pagos',true]].map(([label,selected])=>{
+    const item=button(label,()=>{state.paymentMode=selected;setPage(1);});
+    item.setAttribute('aria-pressed',String(state.paymentMode===selected));
+    if (state.paymentMode===selected) item.classList.add('primary');
+    return item;
+  }));
+}
+function paymentFilterForm(config) {
+  const form=node('form',null,'payments-filters');
+  const fields=[['provider','Proveedor',['',...config.providers.map(p=>p.id)]],
+    ['method','Método',['',...Object.keys(config.methods)]],['status','Estado',['',...payStates]],['client','ID del cliente',null]];
+  for (const [key,label,options] of fields) {
+    const wrap=node('label',label), input=node(options?'select':'input');
+    input.name=key;
+    if (options) {
+      for (const choice of options) {
+        const option=node('option',choice?named(choice):'Todos');
+        option.value=choice; input.append(option);
+      }
+    } else input.maxLength=36;
+    input.value=state.paymentFilters[key]??'';
+    wrap.append(input); form.append(wrap);
+  }
+  const submit=node('button','Aplicar filtros de pagos');submit.type='submit';
+  form.append(submit);
+  form.addEventListener('submit',event=>{event.preventDefault();state.paymentFilters=data(form);setPage(1);});
+  return form;
+}
+function paymentAdjustment(row) {
+  const key=crypto.randomUUID();
+  operation('Registrar incidencia simulada',[
+    field('kind','Tipo','select',{choices:['dispute','chargeback']}),number('amountMinor','Importe en céntimos',row.amount_minor),
+    field('reason','Motivo','textarea'),field('evidenceId','ID de justificante PDF','text',{optional:true}),
+  ],d=>api('/payment-dispute/'+row.id,{...d,amountMinor:Number(d.amountMinor)},{'Idempotency-Key':key}));
+}
+function paymentReview(row,decision) {
+  operation(decision==='approve'?'Aprobar operación simulada':'Cerrar solicitud sin movimiento',[
+    field('reason','Decisión y motivo','textarea'),field('evidenceId','ID de justificante PDF','text',{optional:true}),
+  ],d=>api('/payment-review/'+row.id,{...d,decision}));
+}
+function paymentSettle(row) {
+  operation('Registrar liquidación simulada',[{...dateField,value:day()},field('reference','Referencia bancaria'),
+    number('feeMinor','Comisión efectivamente cobrada en céntimos',row.estimated_fee??0),
+    number('bankMinor','Abono bancario en céntimos',Math.max(0,row.expected_net))],
+  d=>api('/payment-settlement/'+row.id,{...d,feeMinor:Number(d.feeMinor),bankMinor:Number(d.bankMinor)}));
+}
+function paymentFee() {
+  operation('Añadir versión de comisión simulada',[
+    field('method','Método','select',{choices:['demo-card','demo-wallet','demo-transfer']}),{...dateField,name:'effectiveOn',value:day()},
+    number('rateBps','Comisión porcentual en puntos básicos'),number('fixedMinor','Comisión fija en céntimos'),
+    number('taxBps','Impuesto en puntos básicos'),number('additionalMinor','Cargos adicionales en céntimos'),
+  ],d=>api('/payment-fees',{...d,currency:'PEN',provider:d.method==='demo-transfer'?'demo-alternative':'demo',
+    rateBps:Number(d.rateBps),fixedMinor:Number(d.fixedMinor),taxBps:Number(d.taxBps),additionalMinor:Number(d.additionalMinor)}));
+}
+function showPaymentEngine(row) {
+  showRecord('Detalle de GISRCORP Payments',[
+    ['Orden',identifier(row.id)],['Cliente',identifier(row.client)],['Paquete',row.package_id+' · v'+row.package_version],
+    ['Fecha',date(row.created_at)],['Importe',money(row.amount_minor,row.currency)],['Créditos',row.credits],['Estado',status(row.state)],
+    ['Transacción',compact(row.transaction_id)],['Método',named(row.method)],['Pasarela',named(row.adapter)],
+    ['Comisión estimada',money(row.estimated_fee)],['Comisión efectiva',money(row.actual_fee)],['Neto esperado',money(row.expected_net)],
+    ['Liquidación',row.settlement_ref],['Fecha de liquidación',row.settled_on],['Abono',money(row.bank_minor)],['Diferencia de pasarela',money(row.difference)],
+    ['Diferencia contra extracto',money(row.bank_difference)],['Devoluciones',money(row.refunded)],['Contracargos',money(row.chargeback)],
+  ],actions(row.voucher_id&&allow('documents')?voucherActions(row.voucher_id):null,
+    allow('approve')&&state.identity.mode==='demo'&&row.base_status==='approved'&&!row.settlement_ref?button('Registrar liquidación',()=>paymentSettle(row)):null,
+    allow('approve')&&state.identity.mode==='demo'&&row.base_status==='approved'?button('Registrar disputa o contracargo',()=>paymentAdjustment(row)):null));
+}
+async function paymentDashboard() {
+  const scope={status:'',...state.paymentFilters,page:state.page};
+  const [p,a,c]=await Promise.all([api(query('/payment-engine',scope)),api(query('/payment-activity',scope)),api('/payment-providers')]);
+  const t=p.totals, decided=t.approved+t.rejected;
+  const ratio=decided?decimal(t.approved/decided*100)+' %':'—';
+  const providerParts=p.providers.map(row=>({label:named(row.label),value:row.count}));
+  const methodParts=p.methods.map(row=>({label:named(row.label),value:row.count}));
+  return [financeTabs(),paymentFilterForm(c),
+    metrics([['Volumen confirmado',money(t.volume)],['Aprobados',integer(t.approved)],['Rechazados',integer(t.rejected)],
+      ['Pendientes',integer(t.pending)],['Tasa de aprobación',ratio],['Comisiones estimadas',money(t.estimatedFees)],
+      ['Comisiones efectivas',money(t.actualFees)],['Pendiente de liquidación',money(t.awaiting)],['Abonado al banco',money(t.bank)],
+      ['Reembolsado',money(t.refunds)],['Contracargos',money(t.chargebacks)],['Diferencias',integer(t.differences)]]),
+    t.differences?notice('Hay diferencias que requieren revisión contable.'):null,
+    chart('Evolución de cobros y abonos',p.history.map(row=>row.period),[
+      {name:'Volumen confirmado',data:p.history.map(row=>row.volume)}, {name:'Abono',data:p.history.map(row=>row.bank)}],{format:money}),
+    split(distribution('Órdenes por proveedor',providerParts),distribution('Órdenes por método',methodParts),true),
+    panel('Órdenes comerciales',reportMenu([['Órdenes de pago','payment-engine']],scope),
+      fold('Consultar órdenes',table([['Orden',r=>identifier(r.id)],['Fecha',r=>date(r.created_at)],['Estado',r=>status(r.state)],
+        ['Importe',r=>money(r.amount_minor)],['Proveedor',r=>named(r.adapter)],['Método',r=>named(r.method)],['Diferencia',r=>money(r.difference)],
+        ['Detalle',r=>button('Ver orden',()=>showPaymentEngine(r))]],p.rows),{open:true}),
+      showPage(state.page,p.next??a.next)),
+    panel('Eventos y revisión',
+      fold('Historial de webhooks y simulación',table([['Fecha',r=>date(r.received_at)],['Origen',r=>named(r.channel)],
+        ['Proveedor',r=>named(r.adapter)],['Estado',r=>status(r.state)],['Orden',r=>identifier(r.order_id)],
+        ['Resultado',r=>named(r.code)]],a.events)),
+      fold('Devoluciones, disputas y contracargos',table([['Orden',r=>identifier(r.order_id)],['Tipo',r=>named(r.kind==='refund'?'money_refund':r.kind)],
+        ['Estado',r=>status(r.state)],['Importe',r=>money(r.amount_minor)],['Motivo','reason'],['Créditos retirados','credits_removed'],
+        ['Evidencia',r=>r.evidence_id&&allow('documents')?link('Vista PDF','/api/v1/control/document/'+r.evidence_id+'?view=inline'):null],
+        ['Decisión',r=>allow('approve')&&state.identity.mode==='demo'&&['requested','requires_review'].includes(r.state)
+          ?actions(r.kind!=='dispute'?button('Aprobar',()=>paymentReview(r,'approve')):null,button('Cerrar sin cargo',()=>paymentReview(r,'reject'))):r.decision]],a.reviews))),
+    panel('Pasarelas y comisiones',actions(allow('approve')&&state.identity.mode==='demo'?button('Versionar tarifa simulada',paymentFee):null),
+      ...c.providers.map(provider=>fold(provider.name+' · '+(provider.connected?'Simulada':'Desconectada'),
+        metrics([['Modo',provider.mode==='demo'?'Demostración':'Deshabilitado'],
+          ['Credenciales',provider.connected?'Locales':'Sin configurar'],['Verificación comercial',provider.mode==='demo'?'No aplica':'Pendiente'],
+          ['Métodos',provider.methods.map(named).join(', ')||'Pendiente'],['Monedas',provider.currencies.join(', ')||'Pendiente'],
+          ['Devoluciones',provider.mode==='demo'?'Simuladas':'Sin verificar'],
+          ['Último webhook',provider.last?date(provider.last.received_at):'Sin eventos'],
+          ['Estado del webhook',provider.last?named(provider.last.state):'Pendiente'],['Resultado reciente',provider.last?named(provider.last.code):'—']]),
+        table([['Vigente desde','effective_on'],['Método',r=>named(r.method)],['Porcentaje',r=>decimal(r.rate_bps/100)+' %'],
+          ['Cargo fijo',r=>money(r.fixed_minor,r.currency)],['Impuesto',r=>decimal(r.tax_bps/100)+' %'],['Adicional',r=>money(r.additional_minor,r.currency)]],provider.rules)))),
+  ].filter(Boolean);
+}
+
 const clientColumns={
   payments:[['Fecha',r=>date(r.created_at)],['Orden',r=>identifier(r.id)],['Estado',r=>status(r.status)],['Importe',r=>money(r.amount_minor,r.currency)],['Créditos','credits']],
   credits:[['Fecha',r=>date(r.created_at)],['Movimiento',r=>named(r.kind)],['Disponibles ±','available_delta'],['Reserva ±','reserved_delta'],
@@ -430,10 +552,12 @@ const views = {
     ];
   },
   async finance() {
+    if (state.paymentMode) return paymentDashboard();
     const [p,r,s]=await Promise.all([api(paging('/payments')),api(query('/reconciliation')),api(query('/finance-metrics'))]);
     const b=s.bridge;
     const matched=r.bank.filter(x=>x.difference===0).length;
     return [
+      financeTabs(),
       metrics([['Cobros brutos',money(b.gross),null,'wallet'],['Neto de pasarela esperado',money(b.expected),null,'scale-balanced'],
         ['Abono bancario registrado',money(b.settlements),null,'building-columns'],['Pasarelas por liquidar',money(b.clearing),null,'arrows-rotate'],
         ['Entradas de caja',money(b.cashIn)],['Salidas de caja',money(b.cashOut)],['Comisiones',money(b.fees)],
@@ -631,6 +755,8 @@ function route() {
   state.view=available.includes(key)?key:available[0];
   state.page=1;
   state.customer=null;
+  state.paymentMode=false;
+  state.paymentFilters={};
   $('record').close();
   $('title').textContent=sections[state.view][0];
   $('filters').hidden=['infrastructure','settings'].includes(state.view);

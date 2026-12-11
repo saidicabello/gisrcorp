@@ -31,6 +31,18 @@ test('the private Control portal works on desktop and mobile with an authenticat
     await expect(page.getByRole('heading',{name:'Resumen general'})).toBeVisible();
     await page.getByRole('link',{name:'Finanzas',exact:true}).click();
     await expect(page.locator('canvas[aria-label="Del cobro bruto a la liquidación"]')).toBeVisible();
+    await page.getByRole('button',{name:'Motor de pagos'}).click();
+    await expect(page.locator('canvas[aria-label="Evolución de cobros y abonos"]')).toBeVisible();
+    await page.getByRole('button',{name:'Ver orden'}).click();
+    await expect(page.getByRole('dialog',{name:'Detalle de GISRCORP Payments'})).toContainText('Confirmado');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole('combobox',{name:'Proveedor',exact:true}).selectOption('demo-alternative');
+    await page.getByRole('button',{name:'Aplicar filtros de pagos'}).click();
+    await expect(page.getByRole('button',{name:'Ver orden'})).toHaveCount(0);
+    await expect(page.getByRole('heading',{name:'Órdenes comerciales'})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+    await page.setViewportSize({width:1440,height:900});
     await page.getByRole('link',{name:'Clientes',exact:true}).click();
     await page.getByRole('button',{name:'Abrir ficha'}).click();
     await expect(page.getByRole('heading',{name:'Historial del cliente'})).toBeVisible();

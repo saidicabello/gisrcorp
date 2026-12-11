@@ -322,6 +322,34 @@
     </div>
   </dialog>
 
+  <dialog id="checkout-dialog" aria-labelledby="checkout-title">
+    <div class="dialog-heading">
+      <div><h2 id="checkout-title" data-i18n="checkoutTitle">Revisar recarga de prueba</h2><p data-i18n="checkoutSandbox">No se solicitan datos bancarios ni se mueve dinero.</p></div>
+    </div>
+    <p class="confirmation-quote" id="checkout-total"></p>
+    <form id="checkout-form">
+      <div class="field" id="checkout-method-field"><label for="checkout-method" data-i18n="checkoutMethod">Método simulado</label><select name="method" id="checkout-method" required></select></div>
+      <div class="field"><label for="checkout-scenario" data-i18n="checkoutScenario">Resultado simulado</label><select name="outcome" id="checkout-scenario" required></select></div>
+      <p class="notice" id="checkout-status" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" id="checkout-close" data-i18n="back">Volver</button>
+        <button class="button button-primary" type="submit" id="checkout-submit" data-i18n="checkoutPay">Confirmar simulación</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="payment-refund-dialog" aria-labelledby="payment-refund-title">
+    <div class="dialog-heading"><h2 id="payment-refund-title" data-i18n="checkoutRefund">Solicitar devolución</h2></div>
+    <form id="payment-refund-form">
+      <div class="field"><label for="payment-refund-amount" data-i18n="checkoutRefundAmount">Importe en céntimos</label><input name="amountMinor" id="payment-refund-amount" type="number" min="1" step="1" required></div>
+      <div class="field"><label for="payment-refund-reason" data-i18n="reportReason">Motivo</label><textarea name="reason" id="payment-refund-reason" rows="3" minlength="3" maxlength="240" required></textarea></div>
+      <p class="notice notice-error" id="payment-refund-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" id="payment-refund-close" data-i18n="back">Volver</button>
+        <button class="button button-primary" type="submit" data-i18n="checkoutRefund">Solicitar devolución</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="delete-dialog" aria-labelledby="delete-title">
     <div class="dialog-heading"><div><h2 id="delete-title" data-i18n="deleteVideo">Eliminar video</h2><p data-i18n="deleteIntro">El archivo dejará de estar disponible para reproducir o descargar.</p></div></div>
     <form method="dialog" class="dialog-actions">
@@ -367,6 +395,7 @@
       <div class="field"><label for="pricing-credits" data-i18n="credits">Créditos</label><input id="pricing-credits" type="number" step="1" min="1" required></div>
       <div class="field"><label for="pricing-amount" data-i18n="amountMinor">Importe en céntimos (PEN)</label><input id="pricing-amount" type="number" step="1" min="1" required></div>
       <div class="field"><label for="pricing-reason" data-i18n="auditReason">Motivo para el registro</label><textarea id="pricing-reason" rows="3" minlength="3" maxlength="300" required></textarea></div>
+      <div class="field"><label for="pricing-totp" data-i18n="totp">Código TOTP</label><input id="pricing-totp" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" required></div>
       <p class="notice notice-error" id="pricing-error" role="alert" hidden></p>
       <div class="dialog-actions">
         <button class="button button-secondary" id="pricing-close" type="button" data-i18n="back">Volver</button>

@@ -15,7 +15,22 @@ test('a customer opens a simulated recharge email and downloads its voucher on m
   await page.locator('#nav-wallet').click();
   await expect(page.getByRole('heading', { name: 'Vouchers internos' })).toBeVisible();
   await page.getByRole('button', { name: 'Crear pedido de prueba' }).first().click();
-  await page.getByRole('button', { name: 'Simular aprobación' }).click();
+  await page.getByLabel('Resultado simulado').selectOption('insufficient_funds');
+  await page.getByRole('button', { name: 'Confirmar simulación' }).click();
+  await expect(page.locator('#payment-orders')).toContainText('Fondos insuficientes');
+  await expect(page.locator('#wallet-available')).toHaveText('10');
+  await page.getByRole('button', { name: 'Crear pedido de prueba' }).first().click();
+  await page.getByLabel('Método simulado').selectOption('demo-transfer');
+  await page.getByLabel('Resultado simulado').selectOption('authentication');
+  await page.getByRole('button', { name: 'Confirmar simulación' }).click();
+  await expect(page.locator('#payment-orders')).toContainText('Autenticación adicional');
+  await page.getByRole('button',{name:'Continuar simulación'}).click();
+  await page.getByRole('button',{name:'Confirmar simulación'}).click();
+  await expect(page.locator('#payment-orders')).toContainText('Autorizado, falta capturar');
+  await expect(page.locator('#wallet-available')).toHaveText('10');
+  await page.getByRole('button',{name:'Continuar simulación'}).click();
+  await page.getByRole('button',{name:'Confirmar simulación'}).click();
+  await expect(page.locator('#wallet-available')).toHaveText('20');
   await expect(page.locator('#voucher-list')).toContainText(/GISR-[\dA-F-]{36}/);
   await expect(page.locator('#voucher-list').getByRole('link', { name: 'Descargar PDF' })).toBeVisible();
 

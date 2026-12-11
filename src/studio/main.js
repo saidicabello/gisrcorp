@@ -3,6 +3,7 @@ import { localize, translate } from './i18n.js';
 import {
   $, apiBase, credits, jobPath, paintIcon, price,
   renderAdmin, renderAdminTools, renderFinance, renderJobs, renderMailMessage, renderPayments, renderPreview, renderWallet,
+  checkoutMethods, checkoutSummary,
 } from './view.js';
 
 const authDialog = $('#auth-dialog');
@@ -241,6 +242,10 @@ function setAccount(account) {
     state.jobs = undefined;
     state.payments = undefined;
     state.packages = undefined;
+    state.paymentMethods = undefined;
+    state.checkout = null;
+    $('#checkout-dialog').close();
+    $('#payment-refund-dialog').close();
     state.voucherPage = undefined;
     state.mail = undefined;
     state.overview = undefined;
@@ -327,7 +332,10 @@ async function loadWallet() {
   const [vouchers, packages, payments, mail] = await Promise.allSettled(requests);
   if (scope !== state.scope || version !== walletVersion) return;
   if (vouchers.status === 'fulfilled') state.voucherPage = vouchers.value;
-  if (packages?.status === 'fulfilled') state.packages = packages.value.packages;
+  if (packages?.status === 'fulfilled') {
+    state.packages = packages.value.packages;
+    state.paymentMethods = packages.value.methods;
+  }
   if (payments?.status === 'fulfilled') state.payments = payments.value.payments;
   if (mail?.status === 'fulfilled') state.mail = mail.value.mail;
   const error = [vouchers, packages, payments, mail].find(result => result?.status === 'rejected');
@@ -365,9 +373,10 @@ async function loadDemoPayments() {
   if (!state.account || !state.configReady || !demoMode()) return;
   const scope = state.scope;
   try {
-    const [{ packages }, { payments }] = await Promise.all([api('/packages'), api('/payments')]);
+    const [{ packages, methods }, { payments }] = await Promise.all([api('/packages'), api('/payments')]);
     if (state.scope !== scope) return;
     state.packages = packages;
+    state.paymentMethods = methods;
     state.payments = payments;
     render();
   } catch (error) {
@@ -732,13 +741,22 @@ async function handleAction(event) {
       announce('videoDeleted');
       await refreshAfterChange();
     } else if (action === 'order') {
-      await requestOnce('/payments', `package:${id}`, { packageId: id });
-      announce('paymentCreated');
-      await loadDemoPayments();
-    } else if (action === 'approve') {
-      await api(`/payments/${encodeURIComponent(id)}/simulate`, { method: 'POST', body: {} });
-      announce('paymentApproved');
-      await Promise.all([refreshAfterChange(), loadWallet()]);
+      openCheckout(state.packages.find(item => item.id === id));
+    } else if (action === 'checkout-resume') {
+      openCheckout(state.payments.find(item => item.id === id),true);
+    } else if (action === 'checkout-refund') {
+      const order=state.payments.find(item=>item.id===id);
+      if (order) {
+        const dialog=$('#payment-refund-dialog');
+        dialog.dataset.id=id;
+        delete dialog.dataset.key;
+        $('#payment-refund-form').reset();
+        const remaining=order.amountMinor-order.refundedMinor-order.chargebackMinor;
+        $('#payment-refund-amount').value=remaining;
+        $('#payment-refund-amount').max=remaining;
+        notice('#payment-refund-error');
+        dialog.showModal();
+      }
     } else if (action === 'more-vouchers') {
       await loadOlderVouchers();
     } else if (action === 'refresh-mail') {
@@ -750,6 +768,89 @@ async function handleAction(event) {
     showError(error);
   } finally {
     button.disabled = false;
+  }
+}
+
+const checkoutOutcomes = {
+  approved:'approveDemoOrder',rejected:'checkoutDecline',insufficient_funds:'checkoutInsufficient',security:'checkoutSecurity',
+  authentication:'checkoutAuth',authorize:'checkoutAuthorize',pending:'checkoutLater',cancelled:'checkoutCanceled',
+  expired:'checkoutExpired',disconnect:'checkoutDisconnect',recover:'checkoutCheck',
+};
+function checkoutOptions(select,items) {
+  select.replaceChildren(...items.map(([value,label])=>{
+    const option=document.createElement('option');
+    option.value=value;
+    option.textContent=label;
+    return option;
+  }));
+}
+function openCheckout(item, existing=false) {
+  if (!item || (!existing && !state.paymentMethods?.length)) return;
+  state.checkout={item,existing,scope:state.scope};
+  $('#checkout-total').textContent=checkoutSummary(item,state.language);
+  $('#checkout-method-field').hidden=existing;
+  $('#checkout-method').disabled=existing;
+  $('#checkout-method').required=!existing;
+  checkoutOptions($('#checkout-method'),(state.paymentMethods??[]).map(method=>[method.id,t(checkoutMethods[method.id])]));
+  const outcomes = item.state==='requires_authentication' ? ['authorize','cancelled']
+    : item.state==='captured' ? ['recover']
+      : item.state==='authorized' ? ['approved','disconnect','cancelled']
+        : ['approved','rejected','insufficient_funds','security','authentication','pending','cancelled','expired','disconnect'];
+  checkoutOptions($('#checkout-scenario'),outcomes.map(value=>[value,t(checkoutOutcomes[value])]));
+  notice('#checkout-status');
+  if (!$('#checkout-dialog').open) $('#checkout-dialog').showModal();
+}
+async function submitCheckout(event) {
+  event.preventDefault();
+  const checkout=state.checkout;
+  if (!checkout || state.scope!==checkout.scope) return;
+  const button=$('#checkout-submit'), back=$('#checkout-close');
+  button.disabled=back.disabled=true;
+  notice('#checkout-status',t('checkoutBusy'));
+  try {
+    const outcome=$('#checkout-scenario').value;
+    if (!checkout.existing) {
+      const {payment}=await requestOnce('/payments',`package:${checkout.item.id}`,{
+        packageId:checkout.item.id,method:$('#checkout-method').value,
+      });
+      checkout.item=payment;
+      checkout.existing=true;
+    }
+    if (state.scope!==checkout.scope) return;
+    const path=`/payments/${encodeURIComponent(checkout.item.id)}`;
+    if (checkout.item.state==='created') await api(path+'/session',{method:'POST',body:{}});
+    const {payment}=await api(path+(outcome==='recover'?'/refresh':'/simulate'),{method:'POST',body:{outcome}});
+    if (state.scope!==checkout.scope) return;
+    $('#checkout-dialog').close();
+    announce(payment.status==='approved'?'paymentApproved':outcome==='insufficient_funds'?'checkoutInsufficient'
+      :outcome==='security'?'checkoutSecurity':payment.status==='rejected'?'checkoutDecline':'paymentCreated');
+    await Promise.all([refreshAfterChange(),loadWallet()]);
+  } catch (error) {
+    if (state.scope===checkout.scope) showError(error,'#checkout-status');
+  } finally {
+    button.disabled=back.disabled=false;
+  }
+}
+async function submitPaymentRefund(event) {
+  event.preventDefault();
+  const dialog=$('#payment-refund-dialog');
+  const button=event.submitter;
+  const body={amountMinor:$('#payment-refund-amount').valueAsNumber,reason:$('#payment-refund-reason').value.trim()};
+  const signature=JSON.stringify(body);
+  if (dialog.dataset.signature!==signature || !dialog.dataset.key) {
+    dialog.dataset.key=crypto.randomUUID();
+    dialog.dataset.signature=signature;
+  }
+  button.disabled=true;
+  try {
+    await api(`/payments/${encodeURIComponent(dialog.dataset.id)}/refund-request`,{method:'POST',key:dialog.dataset.key,body});
+    dialog.close();
+    announce('checkoutRefundRequested');
+    await loadDemoPayments();
+  } catch (error) {
+    showError(error,'#payment-refund-error');
+  } finally {
+    button.disabled=false;
   }
 }
 
@@ -787,7 +888,9 @@ async function submitOperation(event) {
   button.disabled = true;
   try {
     if (pricing) {
-      const body = { reason, credits: $('#pricing-credits').valueAsNumber, amountMinor: $('#pricing-amount').valueAsNumber };
+      const body = { reason, credits: $('#pricing-credits').valueAsNumber, amountMinor: $('#pricing-amount').valueAsNumber,
+        totp:$('#pricing-totp').value };
+      $('#pricing-totp').value='';
       await api(`/admin/packages/${id}`, { method: 'PATCH', body });
       announce('priceSaved');
     } else {
@@ -851,6 +954,13 @@ async function submitReport(event) {
 }
 
 function bindEvents() {
+  $('#checkout-form').addEventListener('submit',submitCheckout);
+  $('#checkout-close').addEventListener('click',()=>$('#checkout-dialog').close());
+  $('#checkout-dialog').addEventListener('cancel',event=>{
+    if ($('#checkout-submit').disabled) event.preventDefault();
+  });
+  $('#payment-refund-form').addEventListener('submit',submitPaymentRefund);
+  $('#payment-refund-close').addEventListener('click',()=>$('#payment-refund-dialog').close());
   $('#theme-toggle').addEventListener('click', () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     savePreference('theme', state.theme);

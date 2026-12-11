@@ -38,7 +38,8 @@ test('an unverified account can recover its link and submit a privacy request fr
 
 test('an administrator signs in with MFA and can moderate, version prices and download a CSV', async ({ page }) => {
   const directory = await mkdtemp(join(tmpdir(), 'gisrcorp-browser-admin-'));
-  const app = await createApp({ databaseUrl: null, dataDir: directory, runWorker: false, staticRoot: process.env.TEST_STATIC_ROOT });
+  let now=Date.now();
+  const app = await createApp({ databaseUrl: null, dataDir: directory, runWorker: false, staticRoot: process.env.TEST_STATIC_ROOT, authClock:()=>now });
   try {
     await once(app.server.listen(0, '127.0.0.1'), 'listening');
     const origin = `http://127.0.0.1:${app.server.address().port}`;
@@ -58,7 +59,7 @@ test('an administrator signs in with MFA and can moderate, version prices and do
     await page.locator('#auth-email').fill(email);
     await page.locator('#auth-password').fill(password);
     await page.locator('#auth-mfa summary').click();
-    await page.locator('#auth-totp').fill(totp.generate());
+    await page.locator('#auth-totp').fill(totp.generate({timestamp:now}));
     await page.locator('#auth-submit').click();
     await page.locator('#nav-admin').click();
     await expect(page.locator('#review-jobs')).toContainText(prompt);
@@ -80,6 +81,8 @@ test('an administrator signs in with MFA and can moderate, version prices and do
     await page.locator('#pricing-credits').fill('11');
     await page.locator('#pricing-amount').fill('1200');
     await page.locator('#pricing-reason').fill('Precio simulado para la prueba');
+    now+=30_000;
+    await page.locator('#pricing-totp').fill(totp.generate({timestamp:now}));
     await page.locator('#pricing-submit').click();
     await expect(page.locator('#pricing-dialog')).not.toBeVisible();
     expect((await app.payments.packages()).find(item => item.id === 'pen-10')).toMatchObject({ credits: 11, amountMinor: 1200, version: 2 });
