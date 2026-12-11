@@ -1,3 +1,4 @@
+import { infrastructure } from './infrastructure.mjs';
 import { createBilling } from './billing.mjs';
 import { createBillingReports } from './billing-reports.mjs';
 import { billingFile } from './billing-routes.mjs';
@@ -59,6 +60,11 @@ export async function createApp({
   provider = createMockProvider(),
   providerMode = 'mock',
   databaseUrl,
+  databasePoolMax,
+  migrateDatabase,
+  adminTotpKey,
+  profile='local',
+  websiteGate,
   mediaStorage,
   videoPolicy,
   jobTimeoutMs,
@@ -84,11 +90,21 @@ export async function createApp({
   const concurrency = integerSetting('VIDEO_WORKERS', workerConcurrency, 1, demo ? 4 : 2);
   const mediaDir = resolve(dataDir, 'media');
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
-  const db = await openAppDatabase(dataDir, { databaseUrl });
+  if (profile==='staging'&&(!demo||!websiteGate||!databaseUrl||migrateDatabase!==false||!mediaStorage?.check||!appOrigin?.startsWith('https://'))) {
+    throw new Error('Staging requiere PostgreSQL, Bucket privado, HTTPS y acceso autenticado.');
+  }
+  const db = await openAppDatabase(dataDir, { databaseUrl,migrate:migrateDatabase,poolMax:databasePoolMax });
   let auth, jobs, payments, vouchers, mail, ledger, access, ops, paymentFinance, billing, billingReports;
   try {
+    if (profile==='staging') {
+      const {privileged}=await db.prepare(`SELECT r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls
+        OR has_schema_privilege(current_user,'gisrcorp','CREATE')
+        OR EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid) AS privileged
+        FROM pg_roles r WHERE r.rolname=current_user`).get();
+      if (privileged) throw Object.assign(new Error('Usa un rol operativo sin DDL.'),{code:'STAGING_DB_ROLE'});
+    }
     auth = await createAuth(db, {
-      dataDir,
+      dataDir,adminTotpKey,
       now: authClock ?? operationClock,
       onVerify: async userId => {
         if (demo) await jobs.grantCreditsInTransaction(userId, 10, 'registration', { kind: 'promotion' });
@@ -124,11 +140,13 @@ export async function createApp({
       refundDays:integerSetting('DEMO_REFUND_DAYS',paymentRefundDays,30,365)});
   } catch (error) {
     await db.close().catch(() => {});
+    mediaStorage?.close?.();
     throw error;
   }
   const useSecureCookie = appOrigin?.startsWith('https://') ?? false;
 
-  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure:useSecureCookie,demo});
+  const status=infrastructure(db,{mediaStorage,profile,demo});
+  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure:useSecureCookie,demo,status});
 
   async function handleApi(req, res, url) {
     const apiPath = url.pathname.slice(prefix.length);
@@ -137,14 +155,8 @@ export async function createApp({
     const key = req.headers['idempotency-key'];
     const token = sessionCookie(req);
     if (method === 'GET' && ['/health', '/health/ready'].includes(apiPath)) {
-      if (apiPath === '/health/ready') {
-        try {
-          await db.prepare('SELECT 1').get();
-        } catch {
-          return json(res, 503, { status: 'unavailable' });
-        }
-      }
-      return json(res, 200, { status: 'ok', mode: demo ? 'demo' : providerMode });
+      if (apiPath==='/health/ready'&&!await status.ready()) return json(res,503,{status:'unavailable'});
+      return json(res,200,profile==='staging'?{status:'ok'}:{status:'ok',mode:demo?'demo':providerMode});
     }
     const user = await auth.current(token);
     const send = (value, code = 200) => json(res, code, value);
@@ -358,6 +370,15 @@ export async function createApp({
     if (useSecureCookie) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     try {
       const url = new URL(req.url, 'http://local.invalid');
+      const health=req.method==='GET'&&['/api/v1/health','/api/v1/health/ready'].includes(url.pathname);
+      if (websiteGate&&!health) {
+        if (!websiteGate(req.headers.authorization)) {
+          res.setHeader('WWW-Authenticate','Basic realm="GISRCORP staging", charset="UTF-8"');
+          return json(res,401,{error:{code:'staging_access_required',message:'Se requiere acceso a staging.'}});
+        }
+        res.setHeader('Cache-Control','private, no-store');
+        res.setHeader('Vary','Authorization');
+      }
       if (url.pathname === prefix || url.pathname.startsWith(prefix + '/')) await handleApi(req, res, url);
       else {
         let path;
@@ -392,16 +413,17 @@ export async function createApp({
   let maintenance;
   let running;
   if (runWorker) {
+    const staging=profile==='staging';
     workerLoop = setInterval(() => {
       if (running) return;
       running = Promise.resolve().then(() => jobs.tick())
         .catch(error => logger.error('GISRCORP worker error:', error.code || error.name))
         .finally(() => { running = null; });
-    }, 500);
+    }, staging?2000:500);
     mailLoop = setInterval(() => {
       void mail.tick().catch(error => logger.error('GISRCORP mail error:', error.code || error.name));
       if (demo) void billing.tick().catch(error => logger.error('GISRCORP billing error:', error.code || error.name));
-    }, 1000);
+    }, staging?3000:1000);
     pruning = setInterval(() => {
       if (maintenance) return;
       maintenance = Promise.all([auth.prune(), mail.prune(), demo?billingReports.upcomingAlerts(mail.billingObligation):null])
@@ -426,7 +448,7 @@ export async function createApp({
           await mail.close();
           await billing.close();
         } finally {
-          await db.close();
+          try { await db.close(); } finally { mediaStorage?.close?.(); }
         }
       }
     }

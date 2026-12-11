@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 
 const migrationsDirectory = new URL('./', import.meta.url);
-const migrationLock = '4732251991024134401';
+export const migrationLock = '4732251991024134401';
 const writerLock = '4732251991024134402';
 
 export function postgresSQL(sql) {
@@ -25,7 +25,9 @@ function numericParser(value) {
   return number;
 }
 
-async function createPool(connectionString) {
+async function createPool(connectionString, poolMax=8) {
+  const max=Number(poolMax);
+  if (!Number.isSafeInteger(max) || max<1 || max>16) throw new TypeError('DATABASE_POOL_MAX admite 1 a 16 conexiones.');
   const url = new URL(connectionString);
   if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.searchParams.has('options')) {
     throw new TypeError('DATABASE_URL debe apuntar a PostgreSQL y omitir opciones de sesión.');
@@ -36,7 +38,7 @@ async function createPool(connectionString) {
     options: '-c search_path=gisrcorp,pg_catalog -c statement_timeout=20000 -c lock_timeout=15000 -c idle_in_transaction_session_timeout=30000',
     application_name: 'gisrcorp',
     connectionTimeoutMillis: 5000,
-    max: 8,
+    max,
     types: {
       getTypeParser(oid, format) {
         if (format !== 'binary' && (oid === 20 || oid === 1700)) return numericParser;
@@ -49,7 +51,7 @@ async function createPool(connectionString) {
   return pool;
 }
 
-async function readMigrations() {
+export async function readMigrations() {
   const versions = (await readdir(migrationsDirectory)).filter((name) => /^\d{3}_[a-z_]+\.sql$/.test(name)).sort();
   if (versions.length === 0) throw new Error('No se encontraron migraciones de PostgreSQL.');
   return Promise.all(versions.map(async (version) => {
@@ -106,8 +108,8 @@ export async function migratePostgres(databaseUrl) {
   }
 }
 
-export async function createPostgresDatabase(databaseUrl, { migrate }) {
-  const pool = await createPool(databaseUrl);
+export async function createPostgresDatabase(databaseUrl, { migrate, poolMax }) {
+  const pool = await createPool(databaseUrl,poolMax);
   try {
     await migrateSchema(pool, migrate);
   } catch (error) {

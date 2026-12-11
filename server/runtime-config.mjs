@@ -1,3 +1,4 @@
+import { stagingOptions } from './staging-config.mjs';
 import { createCommercialVideoPolicy } from './commercial-video.mjs';
 import { createResendMailProvider } from './mail-provider.mjs';
 import { createS3MediaStorage } from './media-storage.mjs';
@@ -27,9 +28,14 @@ export function runtimeOptions(env = process.env) {
   if (configured && !Object.values(mediaValues).every(Boolean)) {
     throw new Error('Completa la configuración MEDIA_S3 para habilitar el Bucket privado.');
   }
+  const stage=stagingOptions(env,{providerMode,mailMode,mediaValues});
+  const mediaOptions={
+    ...mediaValues,region:env.MEDIA_S3_REGION,
+    addressing:env.MEDIA_S3_ADDRESSING || (stage.profile==='staging'?'virtual':'path'),
+  };
   if (providerMode === 'mock') {
-    if (configured) mail.mediaStorage = createS3MediaStorage({ ...mediaValues, region: env.MEDIA_S3_REGION });
-    return mail;
+    if (configured) mail.mediaStorage = createS3MediaStorage(mediaOptions);
+    return {...mail,...stage};
   }
   if (!configured || !env.DATABASE_URL || !env.APP_ORIGIN?.startsWith('https://')) {
     throw new Error('runpod-pod requiere PostgreSQL, Bucket privado y APP_ORIGIN HTTPS.');
@@ -45,7 +51,7 @@ export function runtimeOptions(env = process.env) {
     ...mail,
     providerMode, jobTimeoutMs, workerConcurrency: env.VIDEO_WORKERS || 1,
     provider: createRunPodGpuProvider({ url: env.RUNPOD_GATEWAY_URL, token: env.RUNPOD_GATEWAY_TOKEN }),
-    mediaStorage: createS3MediaStorage({ ...mediaValues, region: env.MEDIA_S3_REGION }),
+    mediaStorage: createS3MediaStorage(mediaOptions),
     videoPolicy: createCommercialVideoPolicy(env.VIDEO_PRICE_CENTS_JSON),
   };
 }

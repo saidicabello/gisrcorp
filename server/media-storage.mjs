@@ -22,7 +22,7 @@ function validCredential(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 512 && /^[\x21-\x7e]+$/.test(value);
 }
 
-function configuration({ endpoint, bucket, region = 'auto', accessKeyId, secretAccessKey, expiresIn = 90 }) {
+function configuration({ endpoint, bucket, region = 'auto', accessKeyId, secretAccessKey, expiresIn = 90, addressing = 'path' }) {
   let url;
   try { url = new URL(endpoint); } catch { /* Invalid endpoints are reported without credentials. */ }
   if (url?.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
@@ -39,7 +39,14 @@ function configuration({ endpoint, bucket, region = 'auto', accessKeyId, secretA
   if (!Number.isSafeInteger(expiresIn) || expiresIn < 30 || expiresIn > 300) {
     throw new TypeError('La vigencia de las descargas de S3 debe estar entre 30 y 300 segundos.');
   }
-  return { origin: url.origin, bucket, region, accessKeyId, secretAccessKey, expiresIn };
+  if (!['path','virtual'].includes(addressing) ||
+      (addressing==='virtual' && (bucket.includes('.') || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname)
+      || /^\d+\.\d+\.\d+\.\d+$/.test(url.hostname)))) {
+    throw new TypeError('El Bucket o el estilo de direccionamiento S3 no admite HTTPS virtual-hosted.');
+  }
+  const baseOrigin=url.origin;
+  if (addressing==='virtual') url.hostname=bucket+'.'+url.hostname;
+  return { baseOrigin, origin:url.origin, bucket, region, accessKeyId, secretAccessKey, expiresIn, addressing };
 }
 
 function timeLimit(signal, milliseconds) {
@@ -110,12 +117,12 @@ async function verifyReadback(response, expected, signal) {
 }
 
 export function createS3MediaStorage(options, { client: suppliedClient, sign = getSignedUrl } = {}) {
-  const { origin, bucket, region, accessKeyId, secretAccessKey, expiresIn } = configuration(options);
+  const { baseOrigin, origin, bucket, region, accessKeyId, secretAccessKey, expiresIn, addressing } = configuration(options);
   const client = suppliedClient ?? new S3Client({
-    endpoint: origin,
+    endpoint: baseOrigin,
     region,
     credentials: { accessKeyId, secretAccessKey },
-    forcePathStyle: true,
+    forcePathStyle: addressing==='path',
     maxAttempts: 3,
     retryMode: 'standard',
     requestChecksumCalculation: 'WHEN_REQUIRED',
@@ -158,8 +165,8 @@ export function createS3MediaStorage(options, { client: suppliedClient, sign = g
     };
     const command = head ? new HeadObjectCommand(parameters) : new GetObjectCommand(parameters);
     const url = new URL(await sign(client, command, { expiresIn }));
-    if (url.origin !== origin || url.pathname !== `/${bucket}/${Key}` || url.username || url.password || url.hash
-      || Number(url.searchParams.get('X-Amz-Expires')) !== expiresIn || !url.searchParams.get('X-Amz-Signature')) {
+    if (url.origin !== origin || url.pathname !== (addressing==='path'?`/${bucket}/${Key}`:`/${Key}`) || url.username || url.password || url.hash
+      || Number(url.searchParams.get('X-Amz-Expires')) !== expiresIn || !/^[a-f0-9]{64}$/.test(url.searchParams.get('X-Amz-Signature')??'')) {
       throw new Error('No se pudo generar una descarga privada para el resultado.');
     }
     return url.href;
@@ -167,6 +174,7 @@ export function createS3MediaStorage(options, { client: suppliedClient, sign = g
 
   return {
     origin, publish, delete: remove, signRead,
+    close:()=>client.destroy?.(),
     async check() {
       await client.send(new HeadBucketCommand({ Bucket: bucket }), { abortSignal: timeLimit(undefined, 7_000) });
     },

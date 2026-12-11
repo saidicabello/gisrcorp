@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 import { randomBytes } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { createApp } from '../server/app.mjs';
+import { runtimeOptions } from '../server/runtime-config.mjs';
 
 const [operation,identity,path,...extra]=process.argv.slice(2);
 if (!['bootstrap','recovery','rotate'].includes(operation) || !identity || !path || extra.length || !process.stdin.isTTY) {
@@ -11,7 +12,7 @@ if (!['bootstrap','recovery','rotate'].includes(operation) || !identity || !path
 const file=await open(path,'wx',0o600);
 const prompt=createInterface({input:process.stdin,output:new Writable({write(_data,_encoding,done){done();}}),terminal:true});
 try {
-  const app=await createApp({runWorker:false});
+  const app=await createApp({...runtimeOptions(),runWorker:false});
   try {
     if (operation==='bootstrap') {
       process.stdout.write('Contraseña para el propietario (mínimo 12 caracteres): ');

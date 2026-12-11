@@ -133,16 +133,16 @@ export function createJobWorker(db, {
     SELECT * FROM generation_jobs WHERE id = ? AND current_attempt_id = ?
   `);
 
-  const recordUpload = db.prepare('UPDATE generation_attempts SET media_sha256 = ?, delivery_next_at = ? WHERE id = ?');
+  const recordUpload = db.prepare('UPDATE generation_attempts SET media_sha256 = ?, media_bytes = ?, delivery_next_at = ? WHERE id = ?');
 
-  function complete(job, attemptId, sha256) {
+  function complete(job, attemptId, uploaded) {
     return transaction(async () => {
       const timestamp = now();
       if (!(await finishJob.run(attemptId, timestamp, job.id, attemptId, timestamp)).changes) return false;
       await finishAttemptRecord.run('completed', timestamp, null, null, attemptId);
-      if (sha256) {
+      if (uploaded) {
         const retryAt = typeof provider.confirmDelivery === 'function' ? timestamp : null;
-        await recordUpload.run(sha256, retryAt, attemptId);
+        await recordUpload.run(uploaded.sha256,uploaded.bytes??null,retryAt,attemptId);
       }
       await settle(job, 'capture');
       await onCompleted(job.user_id, job.id);
@@ -277,14 +277,14 @@ export function createJobWorker(db, {
       failureCode = 'invalid_media';
       validateMedia(path);
       failureCode = 'storage_failed';
-      let sha256;
+      let uploaded;
       if (mediaStorage) {
-        ({ sha256 } = await mediaStorage.publish({ jobId: job.id, attemptId, path, signal }));
-        if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('El almacenamiento no confirmó la huella.');
+        uploaded=await mediaStorage.publish({ jobId:job.id,attemptId,path,signal });
+        if (typeof uploaded?.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(uploaded.sha256)) throw new Error('El almacenamiento no confirmó la huella.');
         signal.throwIfAborted();
       }
       failureCode = 'settlement_failed';
-      accepted = await complete(job, attemptId, sha256);
+      accepted = await complete(job, attemptId, uploaded);
     } catch {
       if (heartbeatError) failureCode = 'heartbeat_failed';
       else if (deadline.aborted) failureCode = 'processing_timeout';

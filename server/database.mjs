@@ -78,7 +78,8 @@ export function appTransaction(db, callback) {
 export async function openAppDatabase(dataDir, {
   databaseUrl = process.env.DATABASE_URL,
   migrate = process.env.DATABASE_APPLY_MIGRATIONS !== 'false',
+  poolMax = process.env.DATABASE_POOL_MAX,
 } = {}) {
-  if (databaseUrl) return createPostgresDatabase(databaseUrl, { migrate });
+  if (databaseUrl) return createPostgresDatabase(databaseUrl, { migrate, poolMax });
   return adaptSqlite(openDatabase(dataDir));
 }

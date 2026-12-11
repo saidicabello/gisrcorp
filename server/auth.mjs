@@ -60,7 +60,7 @@ function publicUser(user) {
 }
 
 export async function createAuth(db, {
-  dataDir, onVerify = () => {}, onTokenIssued = () => {}, onTokenClosed = () => {}, consumeRecovery = () => false, now = Date.now,
+  dataDir, onVerify = () => {}, onTokenIssued = () => {}, onTokenClosed = () => {}, consumeRecovery = () => false, now = Date.now, adminTotpKey=process.env.ADMIN_TOTP_KEY,
 }) {
   if (db.dialect === 'sqlite') await db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -119,7 +119,7 @@ export async function createAuth(db, {
   const lockUser = db.prepare(`SELECT * FROM users WHERE id = ?${db.dialect === 'postgres' ? ' FOR NO KEY UPDATE' : ''}`);
   const outbox = resolve(dataDir, 'outbox');
   let mfaTokens;
-  const mfaVault = () => mfaTokens ??= createMailTokens(dataDir,process.env.ADMIN_TOTP_KEY,'admin-totp.key');
+  const mfaVault = () => mfaTokens ??= createMailTokens(dataDir,adminTotpKey,'admin-totp.key');
   const mfaPrefix = 'sealed:';
 
   function discardResetMail(id) {

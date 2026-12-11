@@ -141,6 +141,7 @@ export async function createJobSchema(db) {
     const attemptUpgrades = {
       storage_mode: "TEXT NOT NULL DEFAULT 'local'",
       media_sha256: 'TEXT',
+      media_bytes: 'INTEGER CHECK (media_bytes > 0 AND media_bytes <= 52428800)',
       delivered_at: 'INTEGER',
       delivery_next_at: 'INTEGER',
       delivery_attempts: 'INTEGER NOT NULL DEFAULT 0',

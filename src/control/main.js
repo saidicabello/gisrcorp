@@ -937,20 +937,36 @@ const views = {
   },
   async infrastructure() {
     const items=await api('/infrastructure');
+    const formatBytes=value=>value==null?'No disponible':decimal(value/1048576)+' MiB';
+    const measurement=result=>result.state==='ok'?'Medido · '+decimal(result.latencyMs)+' ms'
+      :({local:'Local',configured:'Configurado',unavailable:'Sin conexión'})[result.state]??'No disponible';
     const cards=node('div',null,'services');
     for (const service of items.services) {
       const card=node('article',null,'service-card'), head=node('header');
-      head.append(node('h2',service.name),status(service.status));
-      card.append(head,node('p',service.status==='local'?'Respaldo manual habilitado.':'Métricas no disponibles.'));
+      head.append(node('h2',service.name),pill(service.status==='configured'?'Métricas del proveedor no disponibles':'Desconectado','warn'));
+      card.append(head);
       if (service.metrics.length) card.append(fold('Métricas previstas',table([['Indicador','label'],['Estado',()=> 'No disponible']],
         service.metrics.map(label=>({label})))));
       cards.append(card);
     }
-    return [metrics([['API interna','Disponible'],['Base de datos',items.database==='postgres'?'PostgreSQL':'SQLite'],
-      ['Trabajos en cola',integer(countBy(items.queue,'status','queued'))],
-      ['Procesando',integer(countBy(items.queue,'status','processing')+countBy(items.queue,'status','validating'))],
-      ['Fallos registrados',integer(countBy(items.queue,'status','failed'))]]),
-      panel('Servicios e infraestructura',cards,notice('Billing funciona en simulación. Emisión externa, firma y respuesta tributaria están pendientes de integración.'))];
+    const pg=items.database==='postgres';
+    const {database,storage,checkedAt}=items.connection;
+    return [
+      metrics([['API interna','Disponible'],['Proceso Node.js · memoria RSS',formatBytes(items.api.residentBytes),'Medición del proceso'],
+        [pg?'PostgreSQL':'SQLite',measurement(database),database.version],
+        ['Migraciones PostgreSQL',pg&&database.migrations!=null?integer(database.migrations)+' aplicadas':'No disponible'],
+        ['Bucket de videos',measurement(storage)],
+        ['Objetos con tamaño verificado',items.objects?formatBytes(items.objects.bytes):'No disponible',items.objects
+          ?integer(items.objects.measured_count)+' de '+integer(items.objects.count)+' registrados · excluye cuota del Bucket':null],
+        ['Última copia verificada',items.backup.lastSuccessfulAt?date(items.backup.lastSuccessfulAt):'No disponible'],
+        ['Trabajos en cola',integer(countBy(items.queue,'status','queued'))],
+        ['Procesando',integer(countBy(items.queue,'status','processing')+countBy(items.queue,'status','validating'))],
+        ['Fallos registrados',integer(countBy(items.queue,'status','failed'))]]),
+      panel('Proveedores de plataforma',metrics(Object.entries({video:'Video',payments:'Pagos',email:'Correo',billing:'Facturación'}).map(([key,label])=>
+        [label,({simulated:'Simulado',configured:'Configurado',disconnected:'Desconectado'})[items.providers[key]]])),
+        node('p','Conexiones verificadas '+date(checkedAt),'muted')),
+      panel('Servicios e infraestructura',cards),
+    ];
   },
   async settings() {
     const [s,billing]=await Promise.all([api('/settings'),api('/billing-config')]);

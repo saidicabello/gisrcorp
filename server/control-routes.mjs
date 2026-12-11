@@ -58,7 +58,7 @@ async function reportRows(dataset,f,ledger,ops) {
   throw problem(404,'control_export','Reporte no disponible.');
 }
 
-export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure,demo}) {
+export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure,demo,status}) {
   return async ({req,res,url,apiPath,ip,user,send}) => {
     const path=apiPath.slice('/control'.length);
     const method=req.method;
@@ -137,13 +137,14 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,bil
         vouchers:['documents',()=>url.searchParams.has('page')?ops.insights.voucherPage(f,page):ops.vouchers(f)],
         tax:['tax',()=>ops.tax(f)],
         moderation:['moderation',()=>ops.insights.moderation(f,page)],
-        infrastructure:['infra',async()=>({mode:demo?'demo':'configured',database:db.dialect,
+        infrastructure:['infra',async()=>({...await status.report(),
           services:[
-            {id:'runpod',name:'RunPod',status:'disconnected',metrics:['Pod','GPU','Utilización','VRAM','Temperatura','Potencia','RAM','CPU','Almacenamiento','Tiempo activo','Costo']},
-            {id:'railway',name:'Railway',status:'disconnected',metrics:['Frontend','Backend','CPU','Memoria','Disponibilidad','PostgreSQL','Objetos','Solicitudes','Errores','Costo']},
-            ...[['hugging-face','Hugging Face'],['comfyui','ComfyUI'],['resend','Resend'],['payments','Pasarelas'],['tax','Facturación electrónica'],['backups','Copias de seguridad']]
-              .map(([id,name])=>({id,name,status:id==='backups'?'local':'disconnected',metrics:[]})),
-          ],queue:await db.prepare("SELECT status,COUNT(*) AS count FROM generation_jobs GROUP BY status").all()})],
+            {id:'runpod',name:'RunPod',status:'disconnected',metrics:['Pod','GPU','VRAM','Temperatura','Potencia','Costo']},
+            {id:'railway',name:'Railway',status:'configured',metrics:['CPU y memoria de Railway','Cuota y costo']},
+            ...[['hugging-face','Hugging Face'],['comfyui','ComfyUI'],['resend','Resend'],['payments','Pasarelas externas'],['tax','Facturación electrónica']]
+              .map(([id,name])=>({id,name,status:'disconnected',metrics:[]})),
+          ],
+        })],
         settings:['settings',async()=>{
           const video=createCommercialVideoPolicy();
           return {categories,roles:controlRoles,pricing:await db.prepare(`SELECT p.package_id,p.version,p.credits,p.amount_minor,p.currency

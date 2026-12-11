@@ -19,6 +19,8 @@
 !scripts/control-admin.mjs
 !scripts/grant-pilot-credits.mjs
 !scripts/migrate-postgres.mjs
+!scripts/railway-staging.mjs
+!scripts/railway-staging-roles.sql
 **/.env*
 **/*.pem
 **/*.key
