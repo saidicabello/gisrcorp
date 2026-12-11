@@ -58,6 +58,17 @@ GRANT INSERT, DELETE ON gisrcorp.control_recovery TO gisrcorp_app;
 
 La copia del esquema incluye roles, libro, auditoría, vouchers y documentos. Conserva `ADMIN_TOTP_KEY` cifrada fuera del respaldo de base. [Recuperación administrativa](CONTROL_GUIDE.md#operación-privada)
 
+## Permisos de Payments
+
+Aplica la migración 009. El rol de instancia necesita lectura y escritura mínima en sesiones y revisiones, e inserción en los registros que conservan su historial.
+
+```sql
+GRANT SELECT ON ALL TABLES IN SCHEMA gisrcorp TO gisrcorp_app;
+GRANT INSERT, UPDATE ON gisrcorp.payment_checkout_sessions, gisrcorp.payment_adjustments TO gisrcorp_app;
+GRANT INSERT ON gisrcorp.payment_delivery_log, gisrcorp.payment_fee_rules,
+  gisrcorp.payment_fee_quotes, gisrcorp.payment_settlements TO gisrcorp_app;
+```
+
 ## Respaldo y restauración
 
 Programa una ventana de mantenimiento para un punto de recuperación que incluya la base y los videos. Detén las escrituras de la API y el worker, toma un inventario de objetos privados y respalda sus versiones o una copia cifrada. Si alguna generación todavía está en curso en un proveedor, registra su estado y verifica la cola antes de volver a abrir el servicio.

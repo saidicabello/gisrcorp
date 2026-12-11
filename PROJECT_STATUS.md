@@ -6,6 +6,12 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Fase 3 · GISRCORP Payments
+
+El Estudio ofrece checkout simulado con los seis paquetes existentes y tres métodos ficticios. Payments conserva la cotización del servidor, verifica el ciclo de pago y confirma cartera, asiento, voucher, correo en cola y auditoría en una sola transacción. Control integra órdenes, estados, gráficos, eventos, conciliación, devoluciones y configuración de comisiones en Finanzas. La migración 009 amplía SQLite y PostgreSQL sin reasignar operaciones históricas.
+
+Mercado Pago cuenta con un adaptador de consulta y checkout alojado de sandbox probado con respuestas locales y deshabilitado en ejecución. Culqi, Izipay y Niubiz figuran como candidatos desconectados. La demo privada contiene pagos sintéticos de varios meses. Pendientes la autorización y afiliación del propietario, las credenciales de prueba, los webhooks oficiales, las condiciones comerciales y la validación contable. [Guía de Payments](PAYMENTS_GUIDE.md) · [Pruebas](TEST_REPORT.md#fase-3--gisrcorp-payments)
+
 ## Fase 2.1 · Finanzas y visualización de Control
 
 El panel privado conserva las once secciones y la identidad de GISRCORP. Añade gráficos interactivos, navegación plegable, consultas paginadas, fichas de clientes, escenarios de rentabilidad, calendario interno y lectura privada de vouchers. Las series y los indicadores proceden de consultas por período. La migración aditiva `008_control_insights` añade índices y el calendario.

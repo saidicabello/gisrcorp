@@ -53,13 +53,23 @@ Los estados son `queued`, `processing`, `validating`, `completed`, `failed`, `ca
 
 | Método y ruta | Acceso | Resultado |
 | --- | --- | --- |
-| `GET /packages` | Público | Devuelve `{packages}` con paquetes vigentes, créditos, importe y versión. |
-| `POST /payments` | Sesión | Recibe `packageId` y cabecera `Idempotency-Key`. Devuelve `201` y `{payment}` con el precio fijado por el servidor. |
-| `GET /payments` | Sesión | Devuelve `{payments}` con hasta 100 órdenes propias. |
-| `POST /payments/{id}/simulate` | Propietario de la orden | Ejecuta la aprobación firmada del simulador y devuelve `{payment}`. Repetir la aprobación conserva el mismo saldo. |
-| `POST /payments/webhook/demo` | Proveedor de demostración | Recibe el JSON firmado en `X-Gisrcorp-Signature` usando HMAC-SHA256 hexadecimal. Devuelve `{payment}`. |
+| `GET /packages` | Público | En demostración devuelve `{packages,methods}` con versiones y métodos simulados. |
+| `POST /payments` | Sesión | Recibe `packageId`, `method` opcional y `Idempotency-Key`. El servidor fija importe y créditos. |
+| `GET /payments` | Sesión | Hasta 100 órdenes propias con su estado y vencimiento. |
+| `GET /payments/{id}` | Propietario de la orden | Condiciones de la orden, eventos, referencia contable y estado del voucher. |
+| `POST /payments/{id}/session` | Propietario de la orden | Inicia o recupera la sesión de pago persistente. |
+| `POST /payments/{id}/simulate` | Propietario de la orden | Admite `outcome` con `approved`, `rejected`, `insufficient_funds`, `security`, `authentication`, `authorize`, `pending`, `cancelled`, `expired`, `disconnect` o `recover`. El cuerpo vacío mantiene la aprobación de la demo previa. |
+| `POST /payments/{id}/refresh` | Propietario de la orden | Recupera una captura persistida en el simulador y la verifica antes de confirmar. |
+| `POST /payments/{id}/refund-request` | Propietario de la orden | Recibe `amountMinor`, `reason` y un UUID en `Idempotency-Key`. Registra una solicitud sin devolver fondos. |
+| `POST /payments/webhook/demo` | Proveedor de demostración | JSON firmado en `X-Gisrcorp-Signature` con HMAC-SHA256 hexadecimal. Admite el campo `adapter` para la pasarela alterna. |
 
-El callback recibe `id`, `orderId`, `transactionId`, `merchantId: "gisrcorp-demo"`, `amountMinor`, `currency: "PEN"`, `timestamp` en segundos Unix y `status` igual a `approved` o `rejected`. El servidor verifica firma, comercio, moneda, importe, vigencia y unicidad. El secreto corresponde al entorno local. Las órdenes llevan `mode: "demo"` y sus importes son de prueba.
+El webhook recibe `id`, `orderId`, `transactionId`, `merchantId` igual a `gisrcorp-demo` o `gisrcorp-demo-alternative`, `amountMinor`, `currency: "PEN"`, `timestamp` en segundos Unix y `status` igual a `approved` o `rejected`. El servidor valida firma, comercio, método mediante la sesión, moneda, importe, vigencia, consistencia y unicidad. La demo admite únicamente los métodos `demo-card`, `demo-wallet` y `demo-transfer`.
+
+### Payments en Control
+
+- `GET /control/payment-engine`, `GET /control/payment-activity` y `GET /control/payment-providers` requieren permiso de libro. Los filtros del motor son `period`, `from`, `to`, `group`, `currency`, `provider`, `method`, `status`, `client`, `q` y `page`.
+- `GET /control/export/payment-engine?format=csv` y `format=xlsx` aceptan los mismos filtros de órdenes.
+- `POST /control/payment-fees`, `/control/payment-settlement/{id}`, `/control/payment-dispute/{id}` y `/control/payment-review/{id}` solo operan en demostración y exigen permiso de aprobación, TOTP nuevo y sesión vigente. La disputa exige UUID en `Idempotency-Key`. La revisión admite `decision` igual a `approve` o `reject`, `reason` y `evidenceId` opcional. [Políticas y conciliación](PAYMENTS_GUIDE.md)
 
 ## Vouchers internos y correos de demostración
 
@@ -82,7 +92,7 @@ Los estados de correo registran espera, intento en curso, envío simulado, acept
 | `GET /admin/moderation` | Devuelve `{pending, reports}`. |
 | `POST /admin/moderation/jobs/{id}` | Recibe `decision: "reject"` y `reason`. Mantiene el trabajo fuera del procesamiento y guarda la decisión. |
 | `POST /admin/moderation/reports/{id}` | Recibe `reason` y cierra el reporte con auditoría. |
-| `PATCH /admin/packages/{id}` | Recibe `credits`, `amountMinor` y `reason`. Devuelve `{package}` con nueva versión de precio. |
+| `PATCH /admin/packages/{id}` | Recibe `credits`, `amountMinor`, `reason` y un `totp` nuevo. Devuelve `{package}` con nueva versión de precio. |
 | `GET /admin/payments/reconciliation.csv` | Descarga un CSV de conciliación de demostración sin correos de clientes. |
 
 La cuenta administrativa se crea desde una terminal autorizada. La sesión de administración requiere contraseña y TOTP. Los accesos administrativos y las decisiones registran el actor y la fecha.

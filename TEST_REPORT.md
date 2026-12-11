@@ -95,3 +95,17 @@ Durante el desarrollo se corrigieron la recreación de un índice al abrir SQLit
 | Vista previa privada | Se recorrieron los once módulos del puerto 3000 con una sesión de propietario revocada al terminar. La demo tenía 17 clientes sintéticos y 13 vouchers en la primera página del período anual. La consola no registró errores de JavaScript y no hubo desborde horizontal a 390 px. |
 
 Las primeras ejecuciones detectaron que SQLite preparaba una consulta antes de inicializar su tabla y que una prueba de rotación intentaba autenticarse dentro de la ventana de limitación. Se corrigieron el orden de inicialización y el reloj de la prueba. Las ejecuciones finales pasaron con el límite de autenticación activo. La validación usó datos sintéticos y proveedores simulados. [Conciliación y cifras de referencia](CONTROL_FINANCE_CHECK.md) · [Guía de Control](CONTROL_GUIDE.md)
+
+## Fase 3 · GISRCORP Payments
+
+| Verificación | Resultado |
+| --- | --- |
+| SQLite y Node.js | 70 pruebas aprobadas en la suite completa. La prueba del motor cubrió aprobación, fondos insuficientes y rechazo por seguridad, autenticación y captura diferenciadas, cancelación, expiración, evento fuera de orden, firma y valores inválidos, reintentos concurrentes, reinicio, privacidad y coincidencia CSV/XLSX. |
+| Crédito, voucher, correo y libro | Cada confirmación produjo un abono, un asiento y un voucher. La caída simulada del correo conservó el saldo y los documentos, y las pruebas de finanzas verificaron el reintento persistente. |
+| Ajustes | Se comprobó la devolución parcial y total, el contracargo, la disputa, el paso a revisión con reserva posterior, la comisión versionada y la discrepancia entre abono y neto esperado. |
+| PostgreSQL 17 local | Pasaron las dos pruebas del archivo de Payments, incluido el flujo persistente en PostgreSQL con reinicio. Pasaron también las tres pruebas focalizadas de Control en una base independiente. |
+| Chromium | 12 pruebas aprobadas. Incluyen compra, autenticación adicional, voucher y correo en 390 px, el panel de pagos en escritorio y móvil, y la regresión de la portada, sus tres perfiles gráficos, el Estudio y Control. |
+| Vista previa privada | Se comprobó el puerto 3000 con autenticación de cliente y propietario, cookies seguras y acceso anónimo denegado al motor. Con 24 órdenes sintéticas sembradas se verificaron las series de cinco meses. Se ejecutaron un rechazo y una aprobación, se leyó el PDF, se comprobó el correo y se exportó el asiento vinculado. |
+| Mercado Pago | El adaptador aislado pasó las pruebas de transporte simulado, importe, moneda, comercio, referencia, captura y rechazo de respuesta de modo real. No se usó una cuenta de pasarela. |
+
+Las primeras ejecuciones detectaron una referencia de justificante incorrecta en SQLite, una regresión de compatibilidad del callback sin cuerpo, la falta de actualización inmediata de saldo en el Estudio y selectores Playwright ambiguos. Las correcciones pasaron las ejecuciones finales. Quedan por validar los webhooks, extractos y condiciones de un sandbox externo autorizado. [Guía y fuentes oficiales](PAYMENTS_GUIDE.md)
