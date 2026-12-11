@@ -26,7 +26,13 @@ const orderColumns = `o.id, o.package_id AS "packageId", o.package_version AS "p
   o.created_at AS "createdAt", COALESCE(s.updated_at,o.updated_at) AS "updatedAt",
   COALESCE(s.adapter,'demo') AS provider, COALESCE(s.method,'demo-card') AS method,
   COALESCE(s.state,CASE WHEN o.status='approved' THEN 'confirmed' ELSE o.status END) AS state,
-  s.reason, s.expires_at AS "expiresAt", s.external_id AS "externalId", q.estimated_minor AS "estimatedFeeMinor"`;
+  s.reason, s.expires_at AS "expiresAt", s.external_id AS "externalId", q.estimated_minor AS "estimatedFeeMinor",
+  COALESCE((SELECT SUM(a.amount_minor) FROM payment_adjustments a WHERE a.order_id=o.id AND a.kind='refund'
+    AND a.state='approved'),0) AS "refundedMinor",
+  COALESCE((SELECT SUM(a.amount_minor) FROM payment_adjustments a WHERE a.order_id=o.id AND a.kind='chargeback'
+    AND a.state='approved'),0) AS "chargebackMinor",
+  (SELECT COUNT(*) FROM payment_adjustments a WHERE a.order_id=o.id AND a.kind='refund'
+    AND a.state IN ('requested','requires_review')) AS "refundRequests"`;
 
 async function initialize(db, now) {
   if (db.dialect === 'sqlite') await db.exec(`
@@ -302,7 +308,7 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
     }
     return appTransaction(db,async()=>{
       const order = await own(userId,id);
-      if (order.status === outcome || order.state === outcome || (outcome === 'recover' && order.status !== 'pending')) return order;
+      if ((outcome !== 'pending' && order.status === outcome) || order.state === outcome || (outcome === 'recover' && order.status !== 'pending')) return order;
       if (!validState(order.state) && order.state !== 'captured') {
         throw problem(409,'payment_already_settled','La orden de pago ya tiene un resultado definitivo.');
       }
@@ -344,7 +350,7 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
       WHERE order_id=? AND channel<>'webhook' ORDER BY received_at DESC,id DESC LIMIT 30`).all(id)};
   }
 
-  async function setPackagePrice(actorId, packageId, input) {
+  async function setPackagePrice(actorId, packageId, input, authorize = () => {}) {
     const { credits, amountMinor, reason } = input ?? {};
     if (!Number.isSafeInteger(credits) || credits < 1 || credits > maximumPackageCredits
       || !Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > maximumPrice
@@ -352,6 +358,7 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
       throw problem(400, 'invalid_package_price', 'Indica créditos, importe entero y un motivo válido.');
     }
     return appTransaction(db, async () => {
+      await authorize();
       const price = await selectPackage.get(packageId);
       if (!price) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
       await insertPrice.run(packageId, price.version + 1, credits, amountMinor, price.currency, now(), actorId, reason.trim());

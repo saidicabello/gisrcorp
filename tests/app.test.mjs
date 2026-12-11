@@ -227,10 +227,11 @@ test('Auth enforces policy, origin, one-use verification, reset and session revo
 });
 
 test('Local administrators require a fresh TOTP and control demo package versions and audit export', async t => {
-  const { app, request } = await setup(t);
+  let now=Date.now();
+  const { app, request } = await setup(t,{authClock:()=>now});
   const email = 'administrator@example.test';
   const uri = await app.auth.createAdministrator({ email, password });
-  const otp = URI.parse(uri).generate();
+  const otp = URI.parse(uri).generate({timestamp:now});
   const login = data => request('/auth/login', { method: 'POST', data: { email, password, ...data } });
   assert.equal((await login()).status, 401);
   const signedIn = await login({ totp: otp });
@@ -260,8 +261,11 @@ test('Local administrators require a fresh TOTP and control demo package version
   assert.equal(decision.status, 200);
   assert.equal((await decision.json()).status, 'rejected');
 
+  const input = { credits: 11, amountMinor: 1200, reason: 'Ajuste de prueba' };
+  assert.equal((await request('/admin/packages/pen-10',{method:'PATCH',cookie,data:{...input,totp:otp}})).status,401);
+  now+=30_000;
   const change = await request('/admin/packages/pen-10', {
-    method: 'PATCH', cookie, data: { credits: 11, amountMinor: 1200, reason: 'Ajuste de prueba' }
+    method: 'PATCH', cookie, data: {...input,totp:URI.parse(uri).generate({timestamp:now})}
   });
   assert.equal(change.status, 200);
   assert.equal((await change.json()).package.version, 2);

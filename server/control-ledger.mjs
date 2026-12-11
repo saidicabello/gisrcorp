@@ -136,7 +136,7 @@ export async function createControlLedger(db) {
     GROUP BY period,d.kind,c.kind,e.debit,e.credit,e.kind,e.source,e.category ORDER BY period`);
   const refunds = db.prepare(`SELECT COALESCE(SUM(CASE WHEN x.reversal_of IS NOT NULL THEN -x.amount_minor ELSE x.amount_minor END),0) AS amount
     FROM control_entries x LEFT JOIN control_entries original ON original.id=x.reversal_of
-    WHERE x.reference=? AND x.currency=? AND COALESCE(original.kind,x.kind) IN (?,?)`);
+    WHERE x.reference=? AND x.currency=? AND COALESCE(original.kind,x.kind) IN (?,?) AND (?='' OR COALESCE(original.debit,x.debit)=?)`);
   const discrepancies = db.prepare(`
     SELECT o.id, t.id AS transaction_id, o.amount_minor, o.status, t.recorded_at,
       CASE WHEN t.id IS NULL THEN 'missing_confirmation' WHEN l.id IS NULL THEN 'missing_entry'
@@ -179,7 +179,8 @@ export async function createControlLedger(db) {
     }
     const [debit,credit] = kind === 'adjustment'
       ? [textField(data.debit,40),textField(data.credit,40)]
-      : kind === 'expense' && categories.slice(0,6).includes(data.category) ? ['infrastructure','bank'] : mappings[kind];
+      : kind === 'expense' && categories.slice(0,6).includes(data.category) ? ['infrastructure','bank']
+        : allowDemo && kind==='chargeback' ? ['credits','clearing'] : mappings[kind];
     if (debit === credit) throw problem(400,'control_accounts','El debe y el haber requieren cuentas diferentes.');
     const fx = data.fx && { micros:minor(data.fx.micros,100_000_000),date:dateField(data.fx.date),origin:textField(data.fx.origin,120) };
     if (fx && currency !== 'USD') throw problem(400,'control_fx','El tipo de cambio se registra solo para USD.');
@@ -220,10 +221,11 @@ export async function createControlLedger(db) {
         if (!original || original.currency !== entry.currency || (await find.get('reverse:'+original.id))) {
           throw problem(409,'control_original','Indica una recarga vigente en la misma moneda.');
         }
-        const needsLiability = entry.kind !== 'chargeback';
+        const needsLiability = entry.debit === 'credits' || entry.kind==='recognition';
         const needsReimbursable = entry.kind !== 'recognition';
-        const totalTaken = (async (a,b)=>(await refunds.get(entry.reference,entry.currency,a,b)).amount);
-        if ((needsLiability && (await totalTaken('recognition','money_refund'))+entry.amount>original.amount_minor) ||
+        const totalTaken = async (a,b,liability='')=>(await refunds.get(entry.reference,entry.currency,a,b,liability,liability)).amount;
+        if ((needsLiability && (await totalTaken('recognition','money_refund'))+
+              (await totalTaken('chargeback','chargeback','credits'))+entry.amount>original.amount_minor) ||
             (needsReimbursable && (await totalTaken('chargeback','money_refund'))+entry.amount>original.amount_minor)) {
           throw problem(409,'control_amount','El importe excede el saldo de la recarga para esta operación.');
         }
@@ -232,7 +234,7 @@ export async function createControlLedger(db) {
     },
     async reverse(actor,id,data) {
       const original = await entryById.get(id);
-      if (!original || original.reversal_of || original.kind === 'recharge') throw problem(404,'control_entry','Asiento original no disponible.');
+      if (!original || original.reversal_of || original.kind === 'recharge' || /^manual:[^:]+:(payments:|sim-fee:|sim-bank:)/.test(original.event_key)) throw problem(404,'control_entry','Asiento original no disponible.');
       return post({key:'reverse:'+id,actor,when:dateField(data.date)+'T05:00:00.000Z',kind:'reversal',
         source:original.source,currency:original.currency,amount:original.amount_minor,debit:original.credit,credit:original.debit,
         reference:original.reference,description:textField(data.reason,240),category:original.category,supplier:original.supplier,

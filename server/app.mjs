@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { resolve, sep } from 'node:path';
 import { createAuth, SESSION_SECONDS } from './auth.mjs';
-import { openAppDatabase } from './database.mjs';
+import { appTransaction, openAppDatabase } from './database.mjs';
 import { objectBody, problem } from './errors.mjs';
 import {
   assertSameOrigin, deliverMedia, deliverStatic, json, jsonBody, rawBody,
@@ -101,6 +101,7 @@ export async function createApp({
       jobs, webhookSecret, clock:operationClock,
       onApproved: async (userId, orderId) => {
         await ledger.recharge(orderId);
+        await access.audit(userId,'payment_confirmed',orderId);
         await mail.recharge(userId, await vouchers.issueInTransaction(userId, orderId));
       },
     });
@@ -208,7 +209,7 @@ export async function createApp({
 
     if (apiPath === '/quote' && method === 'POST') return send(jobs.quote(objectBody(await body())));
     if (apiPath === '/config' && method === 'GET') return send(jobs.config());
-    if (apiPath === '/packages' && method === 'GET') return send({ packages: demo ? await payments.packages() : [], methods:demo ? payments.methods() : [] });
+    if (apiPath === '/packages' && method === 'GET') return send(demo ? {packages:await payments.packages(),methods:payments.methods()} : {packages:[]});
     if (!demo && method !== 'GET' && (apiPath === '/payments' || apiPath.startsWith('/payments/'))) {
       throw problem(403, 'demo_payments_disabled', 'Los pagos simulados están deshabilitados para video real.');
     }
@@ -225,7 +226,13 @@ export async function createApp({
     if (payment) {
       const [,id,action] = payment;
       const userId = requireUser();
-      if (method === 'GET' && !action) return send({payment:await payments.detail(userId,id)});
+      if (method === 'GET' && !action) {
+        const order=await payments.detail(userId,id);
+        const reference=await db.prepare(`SELECT t.id AS "transactionId",j.id AS "journalId",v.id AS "voucherId"
+          FROM payment_transactions t LEFT JOIN control_entries j ON j.event_key='recharge:' || t.id
+          LEFT JOIN payment_vouchers v ON v.order_id=t.order_id WHERE t.order_id=?`).get(id);
+        return send({payment:{...order,...reference,voucherState:reference?.voucherId?'issued':'not_issued'}});
+      }
       if (method === 'POST' && action) {
         await auth.limit('payment-attempt',userId,60);
         if (action === 'session') return send({payment:await payments.start(userId,id)});
@@ -235,7 +242,8 @@ export async function createApp({
           paymentFinance.request(userId,id,refundInput,key))},201);
         }
         if (action === 'refresh') return send({payment:await payments.completeDemo(userId,id,'recover')});
-        const data = objectBody(await body());
+        const hasBody=Number(req.headers['content-length'] ?? 0)>0 || req.headers['transfer-encoding'];
+        const data = hasBody ? objectBody(await body()) : {};
         return send({payment:await payments.completeDemo(userId,id,data.outcome)});
       }
     }
@@ -303,7 +311,12 @@ export async function createApp({
     if (creditPackage && method === 'PATCH') {
       if (!demo) throw problem(403, 'demo_payments_disabled', 'La tarifa vigente se configura en el entorno.');
       const actorId = await requireAdmin('admin_price_change_requested');
-      return send({ package: await payments.setPackagePrice(actorId, creditPackage[1], objectBody(await body())) });
+      const input=objectBody(await body());
+      await auth.stepUp(actorId,input.totp);
+      return send({ package: await payments.setPackagePrice(actorId,creditPackage[1],input,async()=>{
+        if ((await auth.current(token))?.role!=='administrator') throw problem(403,'forbidden','Se requiere una sesión administrativa vigente.');
+        await auth.audit(actorId,'admin_price_change_confirmed');
+      }) });
     }
     throw problem(404, 'not_found', 'Operación no disponible.');
   }

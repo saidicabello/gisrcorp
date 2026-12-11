@@ -207,7 +207,7 @@ export function createPaymentFinance(db,{ledger,jobs,demo,clock=Date.now,refundD
       COUNT(*) FILTER (WHERE difference<>0 OR bank_difference<>0) AS differences,
       COALESCE(SUM(amount_minor) FILTER (WHERE base_status='approved'),0) AS volume,
       COALESCE(SUM(expected_net) FILTER (WHERE base_status='approved' AND bank_minor IS NULL),0) AS awaiting,
-      COALESCE(SUM(estimated_fee),0) AS "estimatedFees",COALESCE(SUM(actual_fee),0) AS "actualFees",
+      COALESCE(SUM(estimated_fee) FILTER (WHERE base_status='approved'),0) AS "estimatedFees",COALESCE(SUM(actual_fee),0) AS "actualFees",
       COALESCE(SUM(bank_minor),0) AS bank,COALESCE(SUM(refunded),0) AS refunds,COALESCE(SUM(chargeback),0) AS chargebacks
       FROM filtered`).get(...bind);
     const history=await db.prepare(`${common} SELECT period,COUNT(*) AS orders,
