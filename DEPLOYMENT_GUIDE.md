@@ -118,3 +118,7 @@ En PostgreSQL aplica primero la migración 009 y las concesiones de Payments. An
 Aplica la migración 010 y sus permisos. Para la demo usa el proveedor de video y el correo simulados y una base con datos sintéticos. En el propietario de Control configura un emisor de propósito demo, regla vigente, UIT ficticia y una serie por tipo. La UI ofrece comprobantes cuando hay un emisor habilitado para simulación con moneda PEN y series. El modo de emisión real permanece bloqueado.
 
 El respaldo debe abarcar la base cifrada y una copia separada de `billing.key` o de la versión de secreto de `BILLING_DATA_KEY`. Restáuralos en un entorno aislado, verifica el hash de un PDF y XML histórico y recupera una orden pendiente con el mismo correlativo. La pérdida de la clave impide leer perfiles, documentos y solicitudes, por lo que debes proteger y probar la recuperación de la misma clave. [Guía](BILLING_GUIDE.md) · [PostgreSQL](POSTGRESQL.md)
+
+## Consolidación comercial simulada
+
+El catálogo nuevo requiere `VIDEO_PROVIDER=mock` y `COMMERCIAL_DEMO_V2=true`. Una base activada conserva su marca de modo y requiere la misma configuración. Usa una base desechable para la prueba local. En Railway staging aplica primero las 13 migraciones desde la terminal privada y conserva `DATABASE_APPLY_MIGRATIONS=false`. Mantén desactivados los despliegues automáticos. [Catálogo y demo local](COMMERCIAL_CONSOLIDATION.md#activación-de-la-simulación) · [Actualización y reversión](RAILWAY_STAGING.md#actualización-de-la-consolidación-comercial)

@@ -150,3 +150,13 @@ Los cambios de perfil, cierre, series, reglas, UIT, clasificación de gastos, re
 ## Infraestructura de staging
 
 En staging, `GET /api/v1/health` devuelve el estado mínimo del proceso. `GET /api/v1/health/ready` devuelve 200 si PostgreSQL y el Bucket privado responden al chequeo autenticado o 503 si uno falla. Los resultados de conexión se conservan hasta 30 segundos para evitar sondeos caros. Las demás rutas y recursos requieren el acceso HTTP de staging, además de la sesión o permisos de aplicación que correspondan. `GET /control/infrastructure` requiere el permiso de infraestructura y expone mediciones del proceso, conexión, migraciones, estado de los proveedores y objetos comprobados. [Guía de staging](RAILWAY_STAGING.md)
+
+## Consolidación comercial simulada
+
+En `COMMERCIAL_DEMO_V2=true`, `GET /api/v1/config` incluye la versión, los formatos, los planes, los tipos de crédito y las tarifas de simulación. `POST /api/v1/quote` admite `creditType` (`standard` o `priority`), `aspect`, `seconds`, `allowFuture`, `futureDay`, `allowPurchased` y `sourceJobId`. Para una extensión solicita sesión y añade la duración original, adicional y total. Con sesión, `allocation` muestra los orígenes autorizados y `allocationDigest` identifica la selección. `POST /api/v1/jobs` admite los mismos campos, además de `prompt`, `seed` y `expectedAllocation`. Un cambio de lote devuelve 409 `ALLOCATION_CHANGED`. El identificador de idempotencia sigue siendo obligatorio para crear una generación. `GET /api/v1/jobs/:id` muestra sus asignaciones al titular.
+
+`GET /api/v1/account` incluye los saldos tipados y la membresía vigente, con su calendario. `GET /api/v1/packages` devuelve las ofertas de simulación disponibles con sus créditos, vigencia y versión. `POST /api/v1/payments` usa el mismo `packageId` para recargas y membresías. Las compras nuevas registran sus condiciones y la confirmación del simulador acredita u otorga el período una sola vez. Un nuevo pedido de membresía pendiente o no elegible devuelve 409.
+
+El propietario puede consultar `GET /api/v1/control/commercial-costs` y registrar una versión mediante `POST` con TOTP. `GET /api/v1/control/commercial-offer/:id` muestra el historial. `POST` en esa ruta versiona una oferta simulada con `amountMinor`, `reason`, `active`, `credits` para recargas o `plan` para condiciones de membresía, y `totp`. Los importes utilizan unidades menores y las tasas puntos básicos. `GET /api/v1/control/members?email=…` busca cuentas con el permiso de Seguridad. `GET /api/v1/account` devuelve `user.studioRole` como capacidad efectiva, mientras que los endpoints administrativos validan permisos por separado.
+
+[Configuración comercial y alcance](COMMERCIAL_CONSOLIDATION.md)

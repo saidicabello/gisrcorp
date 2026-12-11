@@ -128,3 +128,9 @@ node --test tests/postgres.integration.mjs
 ```
 
 Se comprobó en PostgreSQL 17 la aplicación del esquema, el arranque en modo de verificación, la idempotencia entre dos conexiones, la liquidación de créditos, la reversión de una transacción y el rechazo de acceso de otra cuenta. Un respaldo con `pg_dump` se restauró con `pg_restore` en otra base vacía y conservó las marcas de migración, los saldos, los trabajos completados y el historial de créditos. El rol restringido pudo operar la cola en esa copia y se verificó que carece de permiso para alterar el historial de créditos o de migraciones. La validación de un proveedor gestionado y de su continuidad ante fallos queda pendiente del entorno autorizado.
+
+## Migraciones de la consolidación comercial
+
+`012_commercial_wallet.sql` y `013_commercial_offers.sql` amplían el esquema con lotes, asignaciones, períodos de membresía, costos, permisos de personal y versiones de ofertas. Al iniciar con la opción de demo comercial se crea una marca persistente y se incorporan los saldos previos Standard, en la misma transacción. La escritura de PostgreSQL conserva su bloqueo transaccional, además de las restricciones de saldo y unicidad. Los movimientos anteriores, pagos, documentos y resultados permanecen en sus tablas de origen.
+
+Se probó PostgreSQL 18.7 de Debian x86_64, incluida la actualización desde 11 migraciones a 13, la operación con `gisrcorp_app`, una copia con `pg_dump` y la restauración en otra base usando `pg_restore`. El rol operativo continúa sin DDL. Vuelve a aplicar el script de permisos después de una restauración con `--no-privileges`. Mantén el arranque de Railway con `DATABASE_APPLY_MIGRATIONS=false`. [Procedimiento de Railway](RAILWAY_STAGING.md#actualización-de-la-consolidación-comercial)

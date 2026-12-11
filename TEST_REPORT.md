@@ -142,3 +142,16 @@ El motor Docker local agotó el espacio al duplicar el sistema de archivos para 
 | Secretos | Se comprobó el archivo privado de prueba con modo 0600 y valores de 32 bytes distintos. El frontend compilado quedó libre de las variables y valores sintéticos inspeccionados. El perfil rechaza claves ausentes o mal formadas, un rol propietario y adaptadores reales. |
 
 En los primeros intentos el disco local se agotó durante Docker y Chromium. La limpieza de artefactos regenerables permitió completar la compilación y las regresiones. La aserción inicial de redirección se ajustó al contrato existente HTTP 307. La cuenta Railway, sus referencias, la política del Bucket y las mediciones efectivas del Trial siguen pendientes de verificación. [Guía y fuentes de Railway](RAILWAY_STAGING.md)
+
+## Consolidación comercial
+
+| Entorno | Resultado |
+| --- | --- |
+| Línea base `9690dd7` | 75 pruebas aprobadas y una omitida por requerir PostgreSQL. |
+| Node.js 24.22.3 con SQLite | 83 aprobadas, una omitida por requerir PostgreSQL y ningún fallo. Se verificaron idempotencia, devolución, compra versionada, renovación anticipada, reserva rechazada si cambió la cotización, cola, caducidad, permisos, catálogo y lectura privada de archivos. |
+| PostgreSQL 18.7 Debian x86_64 | Nueve pruebas focalizadas aprobadas, incluida la regresión de staging con `gisrcorp_app` y transporte S3 emulado. Se omitió el caso de migración escrito para SQLite y se verificó la migración PostgreSQL por separado. |
+| Migraciones y recuperación | La base anterior registraba 11 migraciones. Tras aplicar 012 y 013 conservó el saldo, la reserva, una orden, un voucher y una generación en formato histórico. La cartera nueva operó con el rol restringido. `pg_dump` y `pg_restore` en otra base conservaron lotes, reservas, calendario, órdenes, vouchers y generaciones. Se comprobaron permisos de lectura y escritura mínimos y ausencia de DDL o actualización del libro de créditos por el rol. |
+| Payload para la terminal privada | La expansión de base64 y gzip produjo el mismo SQL. Se ejecutó el comando completo dos veces en una base local `railway`, con 13 migraciones verificadas en ambas ejecuciones. |
+| Chromium | 14 pruebas aprobadas con un build limpio. Se verificaron catálogo y calendario móvil, Control, personal, Billing, MFA, reproducción, descarga, vouchers y los tres niveles gráficos. |
+
+En el ensayo inicial de extensión, el archivo concatenado contenía 240 fotogramas pero su contenedor informaba 9,958 segundos. Se estabilizaron las marcas de tiempo a 24 FPS y se comprobó la extensión exacta de 10 segundos con FFprobe. En Control se reutilizó la configuración del mock y se añadió la dimensión de cada formato que la vista de Billing esperaba. El caso de navegador afectado pasó en la verificación final. El motor y el Bucket de Railway, así como el modelo de GPU, quedaron fuera de esta ejecución local. [Alcance y recuperación](COMMERCIAL_CONSOLIDATION.md)

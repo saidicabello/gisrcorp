@@ -6,6 +6,12 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Consolidación comercial
+
+Se integró un catálogo compartido para Studio y Control, con cartera Standard y Priority por lotes, recargas, membresías de 30 días, reservas por procedencia, consumo anticipado, renovación voluntaria, cola con prioridad y extensión simulada. Control versiona ofertas y costos con TOTP y separa facultades empresariales del acceso global de Studio. La cartera nueva se habilita explícitamente con `COMMERCIAL_DEMO_V2=true` y el proveedor mock. Las ventas reales permanecen bloqueadas.
+
+Se ensayaron las migraciones 012 y 013 desde la base anterior en PostgreSQL 18.7 y se restauró una copia en una base independiente. Queda pendiente la activación en Railway, así como las mediciones de GPU y las decisiones comerciales indicadas en el informe. [Alcance](COMMERCIAL_CONSOLIDATION.md) · [Pruebas](TEST_REPORT.md#consolidación-comercial) · [Actualización](RAILWAY_STAGING.md#actualización-de-la-consolidación-comercial)
+
 ## Fase 5 · Railway staging
 
 El Dockerfile de Railway transfiere los archivos de ejecución con `COPY --from` y usa instrucciones compatibles con la restricción de montajes reportada. La imagen se verificó en un entorno local aislado. El propietario confirmó las 11 migraciones aplicadas en PostgreSQL 18.7, el rol operativo configurado y 20 variables registradas en staging. [Prueba focalizada](TEST_REPORT.md#compatibilidad-del-dockerfile-con-railway)

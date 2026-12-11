@@ -112,3 +112,34 @@ Si falla el arranque, revisa la configuración de variables, permisos, migracion
 ## Evidencia y bloqueos
 
 La preparación se verificó con PostgreSQL 17 local, el SDK oficial AWS con un transporte S3 emulado y la vista privada de Codex. La versión, región, cuota, credenciales y conectividad de Railway quedan pendientes de comprobación en la cuenta. Para la validación futura se necesita acceso autorizado al proyecto y entorno **staging**, terminal privada de **Postgres**, configuración del Bucket y un origen privado HTTPS aprobado. Las páginas oficiales devolvieron HTTP 403 del proxy de este entorno. [Buckets](https://docs.railway.com/guides/storage-buckets) · [PostgreSQL](https://docs.railway.com/guides/postgresql) · [Red privada](https://docs.railway.com/guides/private-networking) · [Salud](https://docs.railway.com/guides/healthchecks) · [Predespliegue](https://docs.railway.com/guides/pre-deploy-command)
+
+## Actualización de la consolidación comercial
+
+Ejecuta estos pasos solo en una ventana autorizada de staging y confirma que Railway sigue con despliegues automáticos desactivados. El propietario confirmó PostgreSQL 18.7 y 11 migraciones antes de esta fase. Esta versión requiere las 13 migraciones. Para ensayar el nuevo catálogo sin afectar la demo vigente, utiliza primero una restauración independiente con datos sintéticos o debidamente protegidos.
+
+1. Registra el commit desplegado y conserva las referencias y secretos vigentes en sus mecanismos privados. Detén nuevas escrituras durante la ventana y genera un respaldo verificado del esquema a través de la terminal privada. Conserva por separado los documentos, claves de cifrado y la política de recuperación del Bucket. Usa el procedimiento de [respaldo PostgreSQL](POSTGRESQL.md#respaldo-y-restauración) con el rol y los accesos autorizados.
+2. En un checkout del commit de consolidación, genera el paquete. Copia la línea del segundo archivo a la terminal privada usando el bloque siguiente o utiliza el archivo de terminal generado para esta entrega.
+
+   ```sh
+   node scripts/railway-staging.mjs sql > gisrcorp-staging-013.sql
+   node scripts/railway-staging.mjs payload > gisrcorp-staging-013.base64
+   ```
+
+   ```bash
+   (
+     set -euo pipefail
+     base64 -d <<'GISRCORP_STAGING_013' | gzip -dc | psql -X -v ON_ERROR_STOP=1 -d railway
+   PEGA_AQUÍ_LA_LÍNEA_DE_gisrcorp-staging-013.base64
+   GISRCORP_STAGING_013
+   )
+   ```
+
+   El script aplica solo las migraciones faltantes, verifica las huellas y actualiza las concesiones del rol operativo. El resultado esperado es `13` y `013_commercial_offers.sql`. Copia el bloque completo sin espacios delante del delimitador al usarlo en Bash. La terminal debe conectarse con el rol autorizado para migrar. Mantén el acceso público desactivado.
+3. En el servicio de aplicación conserva `DATABASE_APPLY_MIGRATIONS=false`, `VIDEO_PROVIDER=mock`, el correo simulado, la protección de staging y el Bucket privado. Añade `COMMERCIAL_DEMO_V2=true` solo si se autoriza activar la cartera nueva en esa base. El primer arranque con la opción crea la marca persistente y clasifica los saldos previos. Desplegar las migraciones admite mantener el modo anterior hasta que se active la opción.
+4. Ejecuta manualmente el despliegue del commit aprobado. Comprueba `/api/v1/health/ready`, las 13 migraciones en Infraestructura, el acceso separado de propietario y cliente y una compra simulada con descarga de voucher. Para la cartera nueva verifica un cliente previo, un crédito Priority y el calendario de un plan aceptado. Revisa alertas y registro de errores sin exponer claves.
+
+### Reversión comprobable
+
+Si el SQL falla antes del `COMMIT`, PostgreSQL revierte el bloque y conserva el esquema previo. Después del `COMMIT`, el arranque del commit de 11 migraciones rechazará las huellas nuevas. No elimines huellas ni tablas para forzar el arranque. Si ya hubo escrituras, la opción que preserva los datos es corregir el binario y desplegar una versión compatible con las 13 migraciones. Tras activar la cartera, conserva su bandera durante esa recuperación.
+
+Si el propietario decide volver al commit anterior, restaura la copia previa en **otra base privada**, vuelve a aplicar las concesiones correspondientes con el script del commit anterior y verifica el arranque contra esa copia. Con autorización, cambia las referencias de la aplicación a esa base y despliega manualmente el commit anterior. Conserva intacta la base posterior y reconcilia las escrituras efectuadas después del respaldo. La restauración probada en esta fase usó otra base de PostgreSQL 18.7 y comparó lotes, reservas, calendario, órdenes, vouchers y generaciones. El Bucket necesita su propia prueba de recuperación.

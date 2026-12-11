@@ -31,3 +31,8 @@ La fase de demostración funciona con datos ficticios. Para el siguiente paso, c
 ## Primer despliegue privado de Railway
 
 Antes de autorizarlo, confirma el proyecto y el entorno staging, la versión de Postgres y su red privada, la resolución de las cinco referencias del Bucket y el origen privado HTTPS. Mantén desactivados los despliegues automáticos mientras las variables y el esquema estén pendientes. El propietario u operador autorizado aplica las migraciones, configura el rol limitado e instala los secretos desde su gestor. [Pantallas, variables y comandos](RAILWAY_STAGING.md)
+
+## Consolidación comercial
+
+- Autoriza una ventana de staging para respaldar el esquema, conservar las referencias privadas y aplicar las migraciones 012 y 013. Decide si la demo comercial se activa en una restauración independiente o en la base de staging. La activación etiqueta los saldos previos como Standard heredados y mantiene su historial. [Procedimiento y reversión](RAILWAY_STAGING.md#actualización-de-la-consolidación-comercial)
+- Antes de cualquier oferta real, aprueba los precios, el margen, los límites, el tratamiento contable y la política de descuentos con costos medidos. La capacidad y el catálogo de producción requieren validación autorizada de formatos, workflows y tiempos de la GPU. [Criterios y alcance](COMMERCIAL_CONSOLIDATION.md#alcance-pendiente-y-decisiones-del-propietario)
