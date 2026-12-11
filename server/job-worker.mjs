@@ -23,7 +23,7 @@ function validateMedia(path) {
 
 export function createJobWorker(db, {
   provider, providerMode, mediaStorage, privateDir, transaction, settle, onCompleted, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
-  maxAttempts, workerConcurrency, retentionMs, now,
+  maxAttempts, workerConcurrency, retentionMs, now, extend,
 }) {
   const controllers = new Set();
   const storageMode = mediaStorage ? 's3' : 'local';
@@ -42,13 +42,18 @@ export function createJobWorker(db, {
     SELECT j.*
     FROM generation_jobs j
     WHERE j.provider_mode = ? AND j.status = 'queued' AND j.available_at <= ?
-    ORDER BY COALESCE((
+    ORDER BY CASE WHEN j.created_at <= ? THEN 0
+                  WHEN j.credit_type = ? THEN 1 ELSE 2 END, COALESCE((
       SELECT MAX(a.started_at)
       FROM generation_jobs previous JOIN generation_attempts a ON a.job_id = previous.id
       WHERE previous.user_id = j.user_id
     ), -1), j.created_at, j.${db.dialect === 'postgres' ? 'creation_sequence' : 'rowid'}
     LIMIT 1
   `);
+  const queueState = db.prepare('SELECT priority_streak FROM commercial_queue_state WHERE provider_mode=?');
+  const updateQueue = db.prepare(`INSERT INTO commercial_queue_state(provider_mode,priority_streak) VALUES (?,?)
+    ON CONFLICT(provider_mode) DO UPDATE SET priority_streak=excluded.priority_streak`);
+  const priorityQuota = 3;
   const insertAttempt = db.prepare(`
     INSERT INTO generation_attempts (id, job_id, number, status, started_at, storage_mode)
     VALUES (?, ?, ?, 'running', ?, ?)
@@ -104,9 +109,14 @@ export function createJobWorker(db, {
       }
       const spareSlots = Math.max(0, workerConcurrency - (await countProcessing.get(providerMode)).total);
       const jobs = [];
+      let streak = spareSlots ? (await queueState.get(providerMode))?.priority_streak ?? 0 : 0;
       for (let slot = 0; slot < spareSlots; slot += 1) {
-        const job = await nextJob.get(providerMode, timestamp);
+        const job = await nextJob.get(providerMode, timestamp, timestamp - 15 * MINUTE_MS,
+          streak >= priorityQuota ? 'standard' : 'priority');
         if (!job) break;
+        const newStreak = job.credit_type === 'priority' ? Math.min(streak + 1, priorityQuota) : 0;
+        if (newStreak !== streak) await updateQueue.run(providerMode, newStreak);
+        streak = newStreak;
         const attemptId = randomUUID();
         await insertAttempt.run(attemptId, job.id, job.attempt_count + 1, timestamp, storageMode);
         jobs.push(await lockJob.get(attemptId, timestamp + leaseMs, timestamp, job.id));
@@ -182,7 +192,9 @@ export function createJobWorker(db, {
 
   const expireResults = db.prepare(`
     UPDATE generation_jobs SET deleted_at = ?
-    WHERE status = 'completed' AND updated_at <= ? AND deleted_at IS NULL
+    WHERE status = 'completed' AND updated_at + COALESCE(retention_ms, ?2) <= ?1 AND deleted_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM generation_jobs child WHERE child.source_job_id=generation_jobs.id
+        AND child.status IN ('queued','processing','validating'))
     RETURNING result_attempt_id
   `);
   const schedulePurge = db.prepare('UPDATE generation_attempts SET purge_after = ? WHERE id = ?');
@@ -206,7 +218,7 @@ export function createJobWorker(db, {
   async function purge() {
     const timestamp = now();
     await transaction(async () => {
-      for (const result of await expireResults.all(timestamp, timestamp - retentionMs)) {
+      for (const result of await expireResults.all(timestamp, retentionMs)) {
         await schedulePurge.run(timestamp, result.result_attempt_id);
       }
     });
@@ -270,7 +282,8 @@ export function createJobWorker(db, {
 
     try {
       mkdirSync(dirname(path), { mode: 0o700 });
-      await provider.render(publicJob(job), path, { signal });
+      if (job.source_job_id) await extend(job, path, signal);
+      else await provider.render(publicJob(job), path, { signal });
       signal.throwIfAborted();
       const timestamp = now();
       if (!(await markValidating.run(timestamp, job.id, attemptId, timestamp)).changes) return;

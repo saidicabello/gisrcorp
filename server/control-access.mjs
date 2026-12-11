@@ -9,11 +9,15 @@ export const controlRoles = {
   technical: ['costs','infra'],
   support: ['clients'],
   moderator: ['moderation'],
+  operator: [],
 };
 export const recoveryDigest = (id, code) => createHash('sha256').update(id+'\0'+code).digest('hex');
 
 export async function createControlAccess(db) {
   await controlSchema(db,'005_control_access.sql');
+  if (db.dialect==='sqlite') await db.exec(`CREATE TABLE IF NOT EXISTS control_staff_access (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), state TEXT NOT NULL CHECK (state IN ('operator','revoked'))
+  )`);
   const find = db.prepare('SELECT role FROM control_members WHERE user_id = ?');
   const insert = db.prepare('INSERT INTO control_audit VALUES (?,?,?,?,?,?)');
   const audit = (id,action,resource,outcome='ok') => insert.run(randomUUID(),id,action,resource,outcome,new Date().toISOString());
@@ -23,7 +27,15 @@ export async function createControlAccess(db) {
   const failedCount = db.prepare(`SELECT COUNT(*) AS count FROM control_audit
     WHERE actor_id=? AND action='login' AND outcome='denied' AND occurred_at>=?`);
   const member = db.prepare(`SELECT u.id FROM users u WHERE u.id=? AND u.role='administrator' AND u.verified_at IS NOT NULL AND u.mfa_secret IS NOT NULL`);
-  const members = db.prepare('SELECT user_id,role FROM control_members ORDER BY role,user_id');
+  const members = db.prepare(`SELECT u.id AS user_id,u.email,r.role FROM users u JOIN (
+    SELECT user_id,role FROM control_members UNION ALL SELECT user_id,state AS role FROM control_staff_access
+    WHERE state='operator') r ON r.user_id=u.id ORDER BY r.role,u.id`);
+  const readStaff = db.prepare('SELECT state FROM control_staff_access WHERE user_id=?');
+  const markStaff = db.prepare(`INSERT INTO control_staff_access(user_id,state) VALUES (?,?)
+    ON CONFLICT(user_id) DO UPDATE SET state=excluded.state`);
+  const lookup = db.prepare(`SELECT u.id,u.email,u.verified_at AS verified,m.role,s.state
+    FROM users u LEFT JOIN control_members m ON m.user_id=u.id LEFT JOIN control_staff_access s ON s.user_id=u.id
+    WHERE LOWER(u.email) LIKE ? ESCAPE '!' ORDER BY u.email LIMIT 20`);
   const firstOwner = db.prepare("SELECT user_id FROM control_members WHERE role = 'owner'");
   const addOwner = db.prepare("INSERT INTO control_members VALUES (?, 'owner')");
   const setRole = db.prepare('INSERT INTO control_members VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role');
@@ -41,6 +53,19 @@ export async function createControlAccess(db) {
 
   return {
     audit,
+    async studioRole(user) {
+      if (!user?.verified || user.role!=='administrator') return null;
+      const member = await find.get(user.id);
+      if (member?.role==='owner') return 'owner';
+      if (member) return null;
+      const staff = await readStaff.get(user.id);
+      if (staff) return staff.state==='operator'?'operator':null;
+      return await firstOwner.get() ? null : 'legacy';
+    },
+    async lookupMembers(value) {
+      if (typeof value!=='string' || value.trim().length<3 || value.length>254) throw problem(400,'control_search','Escribe al menos tres caracteres del correo.');
+      return lookup.all(`%${value.trim().toLowerCase().replace(/[!%_]/g,'!$&')}%`);
+    },
     async failedLogin(email, notify) {
       const account = typeof email==='string' && email.length<=254 && await adminByMail.get(email.trim().toLowerCase());
       await audit(account?.id ?? null,'login','control','denied');
@@ -74,8 +99,17 @@ export async function createControlAccess(db) {
         (role !== 'none' && (role === 'owner' || !Object.hasOwn(controlRoles,role)))) {
         throw problem(403,'control_roles','La asignación solicitada no está autorizada.');
       }
-      if (role === 'none') await removeRole.run(target);
-      else await setRole.run(target,role);
+      const oldRole = (await find.get(target))?.role ?? (await readStaff.get(target))?.state;
+      if (role==='none' || role==='operator') {
+        await removeRole.run(target);
+        await markStaff.run(target,role==='none'?'revoked':'operator');
+      } else {
+        await setRole.run(target,role);
+        if (oldRole==='operator') await markStaff.run(target,'revoked');
+      }
+      if (role==='none' || oldRole && oldRole!==role) {
+        await db.prepare('DELETE FROM user_sessions WHERE user_id=?').run(target);
+      }
       await audit(actor,'role_changed:'+role,target);
     },
     recoveryCodes: id => appTransaction(db, async () => {

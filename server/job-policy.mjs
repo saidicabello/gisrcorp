@@ -39,7 +39,7 @@ export function videoConfig() {
   };
 }
 
-export function parseVideoRequest(input, quoteFor = quoteVideo) {
+export function parseVideoRequest(input, quoteFor = quoteVideo, additionalFields = []) {
   const quote = quoteFor(input);
   const { prompt, seed } = input ?? {};
   if (typeof prompt !== 'string' || prompt.trim().length < 3 || prompt.length > 1500) {
@@ -48,7 +48,7 @@ export function parseVideoRequest(input, quoteFor = quoteVideo) {
   if (seed !== undefined && seed !== null && (!Number.isInteger(seed) || seed < 0 || seed > 4294967295)) {
     throw jobError(400, 'INVALID_SEED', 'La semilla debe ser un entero entre 0 y 4294967295.');
   }
-  const allowedFields = ['prompt', 'seed', 'aspect', 'seconds'];
+  const allowedFields = ['prompt', 'seed', 'aspect', 'seconds', ...additionalFields];
   if (Object.keys(input).some((field) => !allowedFields.includes(field))) {
     throw jobError(400, 'INVALID_VIDEO_SETTINGS', 'Solo se admite descripción, semilla, proporción y duración.');
   }

@@ -95,7 +95,7 @@ function integrityFailure() {
   });
 }
 
-async function verifyReadback(response, expected, signal) {
+async function verifyReadback(response, expected, signal, onChunk) {
   const { Body: body, ContentLength, ContentType, Metadata } = response;
   try {
     if (!body?.[Symbol.asyncIterator] || ContentLength !== expected.bytes || ContentType !== mp4
@@ -109,6 +109,7 @@ async function verifyReadback(response, expected, signal) {
       received += chunk.length;
       if (received > expected.bytes) throw integrityFailure();
       hash.update(chunk);
+      if (onChunk) await onChunk(chunk);
     }
     if (received !== expected.bytes || hash.digest('hex') !== expected.sha256) throw integrityFailure();
   } finally {
@@ -148,6 +149,19 @@ export function createS3MediaStorage(options, { client: suppliedClient, sign = g
     return record;
   }
 
+  async function read({ jobId, attemptId, path, bytes, sha256, signal: callerSignal }) {
+    const Key = keyFor(jobId, attemptId);
+    if (!Number.isInteger(bytes) || bytes < 12 || bytes > maxVideoBytes || !/^[a-f0-9]{64}$/.test(sha256)) throw integrityFailure();
+    const signal = timeLimit(callerSignal, 90_000);
+    const file = await open(path, 'wx', 0o600);
+    try {
+      const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key }), { abortSignal: signal });
+      await verifyReadback(response, { bytes, sha256 }, signal, chunk => file.writeFile(chunk));
+    } finally {
+      await file.close();
+    }
+  }
+
   async function remove({ jobId, attemptId, signal: callerSignal }) {
     const Key = keyFor(jobId, attemptId);
     try {
@@ -173,7 +187,7 @@ export function createS3MediaStorage(options, { client: suppliedClient, sign = g
   }
 
   return {
-    origin, publish, delete: remove, signRead,
+    origin, publish, read, delete: remove, signRead,
     close:()=>client.destroy?.(),
     async check() {
       await client.send(new HeadBucketCommand({ Bucket: bucket }), { abortSignal: timeLimit(undefined, 7_000) });

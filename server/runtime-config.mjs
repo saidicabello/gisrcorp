@@ -9,6 +9,8 @@ export function runtimeOptions(env = process.env) {
   if (!['mock', 'runpod-pod'].includes(providerMode)) {
     throw new Error('VIDEO_PROVIDER admite mock o runpod-pod.');
   }
+  const commercialEnabled = env.COMMERCIAL_DEMO_V2 === 'true';
+  if (commercialEnabled && providerMode !== 'mock') throw new Error('El catálogo provisional solo opera con mock.');
   const mailMode = env.MAIL_PROVIDER || 'mock';
   if (!['mock', 'resend'].includes(mailMode)) throw new Error('MAIL_PROVIDER admite mock o resend.');
   if (mailMode === 'resend' && (providerMode === 'mock' || !env.MAIL_TOKEN_KEY)) {
@@ -35,7 +37,7 @@ export function runtimeOptions(env = process.env) {
   };
   if (providerMode === 'mock') {
     if (configured) mail.mediaStorage = createS3MediaStorage(mediaOptions);
-    return {...mail,...stage};
+    return {...mail,...stage,commercialEnabled};
   }
   if (!configured || !env.DATABASE_URL || !env.APP_ORIGIN?.startsWith('https://')) {
     throw new Error('runpod-pod requiere PostgreSQL, Bucket privado y APP_ORIGIN HTTPS.');

@@ -36,3 +36,14 @@ GRANT INSERT ON gisrcorp.policy_acceptances,gisrcorp.privacy_requests,gisrcorp.s
   gisrcorp.control_costs,gisrcorp.control_tax_calendar,gisrcorp.billing_issuer_versions,gisrcorp.billing_rules,
   gisrcorp.billing_uit,gisrcorp.billing_buyer_profiles,gisrcorp.billing_choices,gisrcorp.billing_artifacts,
   gisrcorp.billing_events,gisrcorp.billing_expenses,gisrcorp.billing_tax_movements TO gisrcorp_app;
+
+-- Permisos operativos de la migración 012, cuando esté instalada.
+DO $gisrcorp_commercial$
+BEGIN
+  IF to_regclass('gisrcorp.commercial_credit_lots') IS NOT NULL THEN
+    GRANT INSERT ON gisrcorp.commercial_mode, gisrcorp.commercial_payment_terms, gisrcorp.commercial_cost_versions TO gisrcorp_app;
+    GRANT INSERT, UPDATE ON gisrcorp.commercial_memberships, gisrcorp.commercial_credit_lots,
+      gisrcorp.commercial_credit_allocations, gisrcorp.commercial_queue_state, gisrcorp.control_staff_access TO gisrcorp_app;
+  END IF;
+END
+$gisrcorp_commercial$;

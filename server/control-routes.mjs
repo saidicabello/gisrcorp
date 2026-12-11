@@ -5,7 +5,6 @@ import { objectBody, problem } from './errors.mjs';
 import { jsonBody, rawBody, sessionCookie, setSessionCookie } from './http.mjs';
 import { categories, pageNumber, reportFilters } from './control-ledger.mjs';
 import { controlRoles } from './control-access.mjs';
-import { createCommercialVideoPolicy } from './commercial-video.mjs';
 import { exportControl } from './control-report.mjs';
 
 const cleanId = /^[a-f0-9-]{36}$/;
@@ -58,7 +57,7 @@ async function reportRows(dataset,f,ledger,ops) {
   throw problem(404,'control_export','Reporte no disponible.');
 }
 
-export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure,demo,status}) {
+export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure,demo,status,jobs,payments,economics}) {
   return async ({req,res,url,apiPath,ip,user,send}) => {
     const path=apiPath.slice('/control'.length);
     const method=req.method;
@@ -109,6 +108,13 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,bil
       }
     }
 
+    if (path==='/commercial-costs' && economics) {
+      if (method==='GET') return read('settings',()=>economics.report());
+      if (method==='POST') {
+        const data=await input();
+        return write('settings','commercial_costs_saved','commercial',data,()=>economics.save(user.id,data));
+      }
+    }
     if (path.startsWith('/billing-')) return billingControl({path,req,res,params:url.searchParams,billing,reports:billingReports,
       read,write,input,access,user,send});
     const [section,id]=path.slice(1).split('/');
@@ -129,7 +135,7 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,bil
         }],
         accounts:['ledger',()=>ledger.accounts()],
         clients:['clients',()=>url.searchParams.has('page')?ops.insights.clientList(f,url.searchParams):ops.clients()],
-        members:['security',()=>access.members()],
+        members:['security',()=>url.searchParams.has('email') ? access.lookupMembers(url.searchParams.get('email')) : access.members()],
         sessions:['security',()=>auth.adminSessions(user.id,cookie)],
         audit:['security',()=>url.searchParams.has('page')?ops.insights.audit(f,page):access.events()],
         alerts:['security',async()=>demo ? (await mail.listDemo(user.id)).filter(row=>row.kind==='security_alert') : []],
@@ -146,10 +152,11 @@ export function controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,bil
           ],
         })],
         settings:['settings',async()=>{
-          const video=createCommercialVideoPolicy();
-          return {categories,roles:controlRoles,pricing:await db.prepare(`SELECT p.package_id,p.version,p.credits,p.amount_minor,p.currency
-            FROM payment_package_prices p WHERE NOT EXISTS(SELECT 1 FROM payment_package_prices n WHERE n.package_id=p.package_id AND n.version>p.version)
-            ORDER BY p.amount_minor LIMIT 100`).all(),video:{...video.config(),reference:video.quote(),maximumSeconds:30}};
+          const video=jobs.config();
+          const pricing=(await payments.packages()).map(({id,version,credits,amountMinor,currency,creditType,plan})=>({
+            package_id:id,version,credits,amount_minor:amountMinor,currency,creditType,plan,
+          }));
+          return {categories,roles:controlRoles,pricing,video:{...video,reference:jobs.quote(),maximumSeconds:Math.max(...video.durations)}};
         }],
       };
       if (section==='clients' && cleanId.test(id??'')) {

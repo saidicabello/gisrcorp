@@ -4,6 +4,7 @@ import { paymentAdapters, paymentIdentifier as isIdentifier } from './payment-ad
 import { limaDay } from './control-ledger.mjs';
 import { appTransaction } from './database.mjs';
 import { problem } from './errors.mjs';
+import { commercialVersion, demoPackages, nominalMinor } from './commercial-catalog.mjs';
 
 const currency = 'PEN';
 const mode = 'demo';
@@ -34,7 +35,7 @@ const orderColumns = `o.id, o.package_id AS "packageId", o.package_version AS "p
   (SELECT COUNT(*) FROM payment_adjustments a WHERE a.order_id=o.id AND a.kind='refund'
     AND a.state IN ('requested','requires_review')) AS "refundRequests"`;
 
-async function initialize(db, now) {
+async function initialize(db, now, commercialEnabled) {
   if (db.dialect === 'sqlite') await db.exec(`
     CREATE TABLE IF NOT EXISTS payment_package_prices (
       package_id TEXT NOT NULL,
@@ -92,10 +93,13 @@ async function initialize(db, now) {
     for (const [soles, credits] of referencePrices) {
       await seed.run(`pen-${soles}`, credits, soles * 100, currency, now());
     }
+    if (commercialEnabled) {
+      for (const item of demoPackages) await seed.run(item.id, item.credits, item.amountMinor, currency, now());
+    }
   });
 }
 
-export async function createPayments(db, { jobs, webhookSecret, onApproved = () => {}, onOrder = () => {}, clock = Date.now }) {
+export async function createPayments(db, { jobs, webhookSecret, onApproved = () => {}, onOrder = () => {}, clock = Date.now, commercialEnabled = false, getJobs = () => jobs }) {
   if ((typeof webhookSecret !== 'string' && !Buffer.isBuffer(webhookSecret))
     || Buffer.byteLength(webhookSecret) < 32) {
     throw new TypeError('El secreto local de pagos debe tener al menos 32 bytes.');
@@ -103,7 +107,7 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
   const secret = Buffer.from(webhookSecret);
   const now = () => new Date(clock()).toISOString();
   const adapters = paymentAdapters({ secret, clock });
-  await initialize(db, now);
+  await initialize(db, now, commercialEnabled);
 
   const selectOrder = db.prepare(`SELECT ${orderColumns} FROM ${orders} WHERE o.id = ?`);
   const selectOwnOrder = db.prepare(`SELECT ${orderColumns} FROM ${orders} WHERE o.id = ? AND o.user_id = ?`);
@@ -170,8 +174,24 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
   `);
   const settleOrder = db.prepare(`UPDATE payment_orders SET status = ?, updated_at = ? WHERE id = ?`);
 
-  function packages() {
-    return selectPackages.all();
+  const definitions = new Map(demoPackages.map(item => [item.id, item]));
+  function commercialPackage(price) {
+    const item = definitions.get(price.id);
+    if (item.plan) return { ...price, plan: { ...item.plan, amountMinor: price.amountMinor }, simulated: true };
+    const bonus = Math.max(0, price.credits - Math.floor(price.amountMinor / nominalMinor[item.creditType]));
+    return { ...price, creditType: item.creditType, bonus, approximateVideos: Math.floor(price.credits / 2), simulated: true };
+  }
+  async function packages() {
+    const rows = await selectPackages.all();
+    return commercialEnabled ? rows.filter(row => definitions.has(row.id)).map(commercialPackage) : rows;
+  }
+  // SQLite creates these tables with the wallet schema before any HTTP requests arrive.
+  const paymentTerms = (id) => db.prepare('SELECT terms_json FROM commercial_payment_terms WHERE order_id=?').get(id);
+  async function membershipOrderAvailable(userId) {
+    const pending = await db.prepare(`SELECT o.id FROM payment_orders o JOIN payment_checkout_sessions s ON s.order_id=o.id
+      WHERE o.user_id=? AND o.package_id LIKE 'membership-%' AND o.status='pending'
+        AND s.state NOT IN ('cancelled','expired') AND (s.expires_at>? OR s.provider_state='captured') LIMIT 1`).get(userId, now());
+    return !pending && await getJobs().commercial.membershipAvailable(userId);
   }
 
   async function create(userId, input, idempotencyKey) {
@@ -195,11 +215,17 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
         return visible(existing);
       }
       const price = await selectPackage.get(packageId);
-      if (!price) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
+      if (!price || commercialEnabled && !definitions.has(packageId)) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
+      const terms = commercialEnabled ? commercialPackage(price) : null;
+      if (terms?.plan && !await membershipOrderAvailable(userId)) {
+        throw problem(409,'membership_unavailable','Concluye el pago pendiente o agota el período vigente y sus reservas antes de renovar.');
+      }
       const id = randomUUID();
       const createdAt = now();
       await insertOrder.run(id, userId, idempotencyKey, packageId, price.version,
         price.credits, price.amountMinor, price.currency, mode, createdAt, createdAt);
+      if (terms) await db.prepare('INSERT INTO commercial_payment_terms(order_id,terms_json) VALUES (?,?)')
+        .run(id, JSON.stringify({ ...terms, termsVersion: commercialVersion }));
       await openSession.run(id,option.provider,method,new Date(clock()+30*60_000).toISOString(),createdAt);
       const rule = await feeRule.get(option.provider,method,price.currency,limaDay(new Date(createdAt)));
       if (rule) await quote.run(id,rule.id,estimate(rule,price.amountMinor));
@@ -257,7 +283,12 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
         event.status === 'approved' ? 'captured' : 'rejected',receivedAt,order.id);
       if (event.status === 'approved') {
         const { userId } = await selectOrderOwner.get(order.id);
-        await jobs.grantCreditsInTransaction(userId, order.credits, `payment:${order.id}`, { kind: 'purchase' });
+        const stored = commercialEnabled && await paymentTerms(order.id);
+        const terms = stored ? JSON.parse(stored.terms_json) : null;
+        await getJobs().grantCreditsInTransaction(userId, order.credits, `payment:${order.id}`, {
+          kind: 'purchase', orderId: order.id, creditType: terms?.creditType, membershipPlan: terms?.plan,
+          termsVersion: terms?.termsVersion,
+        });
         await onApproved(userId, order.id);
       }
     }
@@ -363,6 +394,9 @@ export async function createPayments(db, { jobs, webhookSecret, onApproved = () 
     return appTransaction(db, async () => {
       await authorize();
       const price = await selectPackage.get(packageId);
+      if (commercialEnabled && (!definitions.has(packageId) || (definitions.get(packageId).plan && credits !== price?.credits))) {
+        throw problem(400,'invalid_package_price','Conserva las asignaciones de membresía de esta versión.');
+      }
       if (!price) throw problem(404, 'payment_package_not_found', 'No se encontró el paquete de créditos.');
       await insertPrice.run(packageId, price.version + 1, credits, amountMinor, price.currency, now(), actorId, reason.trim());
       return selectPackage.get(packageId);

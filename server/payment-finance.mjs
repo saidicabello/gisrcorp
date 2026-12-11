@@ -100,12 +100,15 @@ export function createPaymentFinance(db,{ledger,jobs,demo,clock=Date.now,refundD
     const remove = Number(target)-total.removed;
     const grantRef = `payment:${orderId}`;
     const funds = await wallet.get(order.user_id);
-    if (!funds || funds.reserved || funds.available<remove || !await purchase.get(order.user_id,grantRef) ||
-      await debitActivity.get(order.user_id,grantRef)) return complete('requires_review');
+    const refundable = jobs.commercial
+      ? await jobs.commercial.refundable(order.user_id,orderId,remove)
+      : funds && !funds.reserved && funds.available>=remove && await purchase.get(order.user_id,grantRef)
+        && !await debitActivity.get(order.user_id,grantRef);
+    if (!refundable) return complete('requires_review');
     const row = await ledger.manual(actor,{kind:kind==='refund'?'money_refund':'chargeback',source:'demo',
       currency:order.currency,date:limaDay(new Date(now())),amountMinor:amount,reference:order.transaction_id,
       method:paymentMethods[order.method],supplier:order.adapter,description:reason.trim()},'payments:'+id,{demo:true});
-    if (remove) await jobs.reversePurchaseInTransaction(order.user_id,remove,id);
+    if (remove) await jobs.reversePurchaseInTransaction(order.user_id,remove,id,orderId);
     const done=await complete('approved',remove,row.id);
     await onRefund(done);
     return done;

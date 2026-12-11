@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import { appTransaction } from './database.mjs';
 import { problem as jobError } from './errors.mjs';
 import { createJobSchema } from './job-schema.mjs';
+import { commercialVersion } from './commercial-catalog.mjs';
+import { createCommercialWallet, dayMs } from './commercial-wallet.mjs';
 import { parseVideoRequest, quoteVideo, screenPrompt, videoConfig } from './job-policy.mjs';
 import { createJobWorker } from './job-worker.mjs';
 import { createJobModeration } from './job-moderation.mjs';
@@ -34,6 +36,7 @@ function publicJob(row) {
     updatedAt: new Date(row.updated_at).toISOString(),
     failureCode: row.failure_code,
     providerMode: row.provider_mode,
+    ...(row.price_version === commercialVersion ? { creditType: row.credit_type, sourceJobId: row.source_job_id } : {}),
     resultAvailable: row.status === 'completed' && row.deleted_at === null,
   };
 }
@@ -45,6 +48,7 @@ export async function createJobs(db, {
   onRefund = () => {},
   onCompleted = () => {},
   videoPolicy = defaultVideoPolicy,
+  commercialEnabled = false,
   leaseMs = 15_000,
   jobTimeoutMs = 120_000,
   retryBaseMs = 1_000,
@@ -72,11 +76,12 @@ export async function createJobs(db, {
   const privateDir = resolve(mediaDir);
   mkdirSync(privateDir, { recursive: true, mode: 0o700 });
   await createJobSchema(db);
+  const commercial = await createCommercialWallet(db, { enabled: commercialEnabled, now });
 
   const transact = (callback) => appTransaction(db, callback);
 
   function mediaExpired(row) {
-    return row.status === 'completed' && row.updated_at <= now() - retentionMs;
+    return row.status === 'completed' && row.updated_at + (row.retention_ms ?? retentionMs) <= now();
   }
 
   const findOwned = db.prepare('SELECT * FROM generation_jobs WHERE id = ? AND user_id = ?');
@@ -139,10 +144,13 @@ export async function createJobs(db, {
       availableDelta: kind === 'refund' ? job.credits : 0,
       reservedDelta: -job.credits,
     });
+    if (commercial) await commercial.settle(job, kind);
     if (kind === 'refund') await onRefund(job.user_id, job.id, job.credits);
   }
 
-  async function grantCreditsInTransaction(userId, credits, reference, { kind = 'promotion' } = {}) {
+  async function grantCreditsInTransaction(userId, credits, reference, {
+    kind = 'promotion', creditType = 'standard', orderId, membershipPlan, termsVersion,
+  } = {}) {
     if (!db.isTransaction) throw new Error('La acreditación requiere una transacción abierta.');
     if (!Number.isSafeInteger(credits) || credits < 1
       || typeof reference !== 'string' || !/^[A-Za-z0-9._:-]{1,160}$/.test(reference)
@@ -150,13 +158,25 @@ export async function createJobs(db, {
       || ['reserve', 'capture', 'refund'].includes(kind)) {
       throw jobError(400, 'INVALID_CREDIT_GRANT', 'La acreditación de créditos no es válida.');
     }
-    return recordBalance(userId, { kind, reference, availableDelta: credits, reservedDelta: 0 });
+    const existing = await findLedgerEntry.get(userId, reference);
+    const balance = await recordBalance(userId, { kind, reference, availableDelta: credits, reservedDelta: 0 });
+    if (commercial && !existing) {
+      if (membershipPlan) await commercial.activate(userId, orderId, membershipPlan);
+      else await commercial.grant(userId, reference, credits, {
+        creditType, orderId, version: termsVersion, source: kind === 'purchase' ? 'purchase' : 'promotion',
+      });
+    }
+    return balance;
   }
 
-  function reversePurchaseInTransaction(userId,credits,adjustmentId) {
+  async function reversePurchaseInTransaction(userId,credits,adjustmentId,orderId) {
     if (!db.isTransaction) throw new Error('La devolución requiere una transacción abierta.');
     if (!Number.isSafeInteger(credits) || credits < 1) throw jobError(400,'INVALID_CREDIT_GRANT','Créditos inválidos.');
-    return recordBalance(userId,{kind:'purchase_reversal',reference:`payment-adjustment:${adjustmentId}`,availableDelta:-credits,reservedDelta:0});
+    const reference = `payment-adjustment:${adjustmentId}`;
+    if (commercial && !await findLedgerEntry.get(userId, reference) && !await commercial.reverse(userId, orderId, credits)) {
+      throw jobError(409, 'CREDIT_LIMIT', 'La compra requiere revisión antes de devolver sus créditos.');
+    }
+    return recordBalance(userId,{kind:'purchase_reversal',reference,availableDelta:-credits,reservedDelta:0});
   }
 
   function grantCredits(userId, credits, reference, options) {
@@ -184,8 +204,11 @@ export async function createJobs(db, {
   async function wallet(userId) {
     const rows = await readWallet.all(userId);
     const { available, reserved, purchased, promotional, consumed, refunded } = rows[0];
+    const details = commercial && await commercial.details(userId);
     return {
-      available, reserved, purchased, promotional, consumed, refunded,
+      available: details ? details.types.standard.available + details.types.priority.available : available,
+      reserved, purchased, promotional, consumed, refunded,
+      ...(details ? { commercial: details } : {}),
       ledger: rows.filter((row) => row.id !== null).map((row) => ({
         id: row.id,
         jobId: row.job_id,
@@ -208,8 +231,9 @@ export async function createJobs(db, {
   const insertJob = db.prepare(`
     INSERT INTO generation_jobs (
       id, user_id, idempotency_key, request_hash, provider_mode, prompt, aspect, seconds, width, height, fps, seed, credits,
-      amount_minor, currency, price_version, status, progress, available_at, created_at, updated_at, failure_code
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+      amount_minor, currency, price_version, status, progress, available_at, created_at, updated_at, failure_code,
+      credit_type, source_job_id, retention_ms
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertDecision = db.prepare(`
     INSERT INTO job_moderation_decisions (job_id, decision, reason, policy_version, created_at) VALUES (?, ?, ?, ?, ?)
@@ -219,11 +243,14 @@ export async function createJobs(db, {
     if (typeof idempotencyKey !== 'string' || !IDEMPOTENCY_KEY.test(idempotencyKey)) {
       throw jobError(400, 'INVALID_IDEMPOTENCY_KEY', 'Envía una clave de idempotencia válida para crear el video.');
     }
-    const request = videoPolicy.parse(input);
-    const { prompt, aspect, seconds, seed } = request;
-    const requestHash = createHash('sha256').update(JSON.stringify({ prompt, aspect, seconds, seed })).digest('hex');
     return transact(async () => {
       const existing = await findExisting.get(userId, idempotencyKey);
+      const request = existing && commercial && existing.price_version !== commercialVersion
+        ? parseVideoRequest(input) : videoPolicy.parse(input);
+      const { prompt, aspect, seconds, seed, creditType, allowFuture, allowPurchased, futureDay, sourceJobId } = request;
+      const requestHash = createHash('sha256').update(JSON.stringify({
+        prompt, aspect, seconds, seed, creditType, allowFuture, allowPurchased, futureDay, sourceJobId,
+      })).digest('hex');
       if (existing) {
         if (existing.request_hash !== requestHash || existing.provider_mode !== providerMode) {
           throw jobError(409, 'IDEMPOTENCY_CONFLICT', 'La clave de idempotencia pertenece a otra solicitud.');
@@ -233,10 +260,13 @@ export async function createJobs(db, {
         }
         return publicJob(existing);
       }
+      const membership = commercial && await commercial.active(userId);
+      const terms = membership && JSON.parse(membership.terms_json);
+      const extension = sourceJobId ? await extensionDetails(userId, request) : null;
 
       const decision = screenPrompt(request.prompt);
       if (decision.decision === 'allow') {
-        if ((await countUserJobs.get(userId)).total >= maxActivePerUser) {
+        if ((await countUserJobs.get(userId)).total >= (terms?.pendingLimit ?? (commercial ? 1 : maxActivePerUser))) {
           throw jobError(429, 'USER_QUEUE_LIMIT', 'Espera a que termine una de tus generaciones activas.');
         }
         if ((await countActiveJobs.get()).total >= maxActive) {
@@ -248,13 +278,15 @@ export async function createJobs(db, {
       const status = { allow: 'queued', reject: 'rejected', review: 'in_review' }[decision.decision];
       const failureCode = { allow: null, reject: 'policy_rejected', review: 'policy_review' }[decision.decision];
       await insertJob.run(
-        id, userId, idempotencyKey, requestHash, providerMode, request.prompt, request.aspect, request.seconds,
+        id, userId, idempotencyKey, requestHash, providerMode, request.prompt, request.aspect, extension?.totalSeconds ?? request.seconds,
         request.width, request.height, request.fps, request.seed ?? randomInt(2 ** 32),
         request.credits, request.amountMinor, request.currency, request.priceVersion, status,
-        timestamp, timestamp, timestamp, failureCode,
+        timestamp, timestamp, timestamp, failureCode, creditType ?? 'standard', sourceJobId ?? null,
+        terms ? terms.retentionDays * dayMs : null,
       );
       await insertDecision.run(id, decision.decision, decision.reason, decision.policyVersion, timestamp);
       if (status === 'queued') {
+        if (commercial) await commercial.reserve(userId, id, request);
         await recordBalance(userId, {
           kind: 'reserve', reference: `job:${id}:reserve`, jobId: id,
           availableDelta: -request.credits, reservedDelta: request.credits,
@@ -266,7 +298,7 @@ export async function createJobs(db, {
 
   const fetchJobs = db.prepare(`
     SELECT * FROM generation_jobs WHERE user_id = ? AND deleted_at IS NULL
-      AND (status <> 'completed' OR updated_at > ?)
+      AND (status <> 'completed' OR updated_at + COALESCE(retention_ms, ?) > ?)
     ORDER BY created_at DESC, ${db.dialect === 'postgres' ? 'creation_sequence' : 'rowid'} DESC LIMIT 100
   `);
   const updateCancelled = db.prepare(`
@@ -292,7 +324,7 @@ export async function createJobs(db, {
 
   const worker = createJobWorker(db, {
     provider, providerMode, mediaStorage, privateDir, transaction: transact, settle, onCompleted, publicJob, leaseMs, jobTimeoutMs, retryBaseMs,
-    maxAttempts, workerConcurrency, retentionMs, now,
+    maxAttempts, workerConcurrency, retentionMs, now, extend: renderExtension,
   });
 
   async function remove(userId, id) {
@@ -302,6 +334,8 @@ export async function createJobs(db, {
         throw jobError(409, 'JOB_NOT_REMOVABLE', 'Solo se pueden eliminar los resultados de generaciones completadas.');
       }
       if (job.deleted_at === null) {
+        const dependent = await db.prepare(`SELECT id FROM generation_jobs WHERE source_job_id=? AND status IN (${ACTIVE_STATUSES}) LIMIT 1`).get(id);
+        if (dependent) throw jobError(409,'EXTENSION_ACTIVE','Espera a que termine la extensión antes de eliminar su video original.');
         const timestamp = now();
         await markDeleted.run(timestamp, job.id);
         await schedulePurge.run(timestamp, job.result_attempt_id);
@@ -312,7 +346,50 @@ export async function createJobs(db, {
     return { id, deleted: true };
   }
 
-  const findStorage = db.prepare('SELECT storage_mode FROM generation_attempts WHERE id = ?');
+  const findStorage = db.prepare('SELECT storage_mode,media_sha256,media_bytes FROM generation_attempts WHERE id = ?');
+  async function extensionDetails(userId, request) {
+    if (!userId || typeof provider.extend !== 'function') throw jobError(409,'EXTENSION_UNAVAILABLE','La extensión requiere sesión y un proveedor compatible.');
+    const source = await owned(userId, request.sourceJobId);
+    const totalSeconds = source.seconds + request.seconds;
+    if (source.status !== 'completed' || source.aspect !== request.aspect || totalSeconds > videoPolicy.config().extensionMaximumSeconds) {
+      throw jobError(409,'EXTENSION_UNAVAILABLE','Elige un video disponible de la misma proporción y una duración total admitida.');
+    }
+    const storage = await findStorage.get(source.result_attempt_id);
+    if (storage?.storage_mode === 's3' && (!mediaStorage?.read || !storage.media_sha256 || !storage.media_bytes)) {
+      throw jobError(409,'EXTENSION_UNAVAILABLE','El video no tiene una copia verificable para la extensión.');
+    }
+    await media(userId, source.id);
+    return { sourceSeconds: source.seconds, additionalSeconds: request.seconds, totalSeconds };
+  }
+
+  async function renderExtension(job, path, signal) {
+    const source = await owned(job.user_id, job.source_job_id, true);
+    if (source.deleted_at !== null || source.status !== 'completed') throw new Error('No está disponible el video original.');
+    const stored = await findStorage.get(source.result_attempt_id);
+    let sourcePath = worker.attemptPath(source.id, source.result_attempt_id);
+    if (stored?.storage_mode === 's3') {
+      sourcePath = resolve(path, '..', 'source.mp4');
+      await mediaStorage.read({ jobId: source.id, attemptId: source.result_attempt_id, path: sourcePath,
+        sha256: stored.media_sha256, bytes: stored.media_bytes, signal });
+    }
+    await provider.extend(publicJob(job), path, { signal, sourcePath, sourceSeconds: source.seconds });
+  }
+
+  async function commercialQuote(userId, input) {
+    const quote = videoPolicy.quote(input);
+    if (!commercial) return quote;
+    const request = videoPolicy.parse({ ...input, prompt: 'Cotización' });
+    const extension = quote.sourceJobId && await extensionDetails(userId, quote);
+    if (extension) Object.assign(quote, extension);
+    if (userId) {
+      try { quote.allocation = await commercial.allocation(userId, request); }
+      catch (error) {
+        if (error.code !== 'INSUFFICIENT_CREDITS') throw error;
+        quote.allocation = null;
+      }
+    }
+    return quote;
+  }
   async function media(userId, id) {
     const job = await owned(userId, id);
     if (job.status !== 'completed') {
@@ -354,9 +431,11 @@ export async function createJobs(db, {
   }
 
   return {
-    config: videoPolicy.config, quote: videoPolicy.quote, create,
-    list: async (userId) => (await fetchJobs.all(userId, now() - retentionMs)).map(publicJob),
-    get: async (userId, id) => publicJob(await owned(userId, id)),
+    config: videoPolicy.config, quote: videoPolicy.quote, commercialQuote, commercial, create,
+    list: async (userId) => (await fetchJobs.all(userId, retentionMs, now())).map(publicJob),
+    get: async (userId, id) => ({ ...publicJob(await owned(userId, id)), ...(commercial ? {
+      creditAllocations: (await commercial.readAllocations.all(id)).map(({source, day_number, credits, status})=>({source,day:day_number,credits,status})),
+    } : {}) }),
     cancel, remove, media, ...moderation, wallet, grantCredits, grantCreditsInTransaction, reversePurchaseInTransaction,
     tick: worker.tick, close: worker.close, stats,
   };

@@ -212,8 +212,8 @@ test('staging runs the private lifecycle using a restricted PostgreSQL role and 
   await rm(dataDir,{recursive:true,force:true}); // Railway's local filesystem may be replaced on deploy.
   await start();
   const metrics=await body(get('/api/v1/control/infrastructure',owner));
-  assert.ok(metrics.connection.database.version.startsWith('17'));
-  assert.equal(metrics.connection.database.migrations,11);
+  assert.match(metrics.connection.database.version, /^(17|18)\./);
+  assert.equal(metrics.connection.database.migrations,12);
   assert.equal(metrics.connection.storage.state,'ok');
   assert.deepEqual(metrics.objects,{count:1,measured_count:1,bytes:[...local.objects.values()][0].bytes.length});
   assert.equal(metrics.backup.lastSuccessfulAt,null);

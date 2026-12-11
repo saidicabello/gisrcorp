@@ -14,6 +14,8 @@ import {
   sessionCookie, setSecurityHeaders, setSessionCookie
 } from './http.mjs';
 import { createJobs } from './jobs.mjs';
+import { createEconomics } from './commercial-economics.mjs';
+import { createDemoCommercialPolicy } from './commercial-catalog.mjs';
 import { createTransactionalMail } from './mail.mjs';
 import { createMockMailProvider } from './mail-provider.mjs';
 import { createPaymentFinance } from './payment-finance.mjs';
@@ -67,6 +69,7 @@ export async function createApp({
   websiteGate,
   mediaStorage,
   videoPolicy,
+  commercialEnabled = false,
   jobTimeoutMs,
   mailProvider = createMockMailProvider(),
   mailTokenKey,
@@ -86,6 +89,7 @@ export async function createApp({
   dataDir = privateDirectory(dataDir, staticRoot);
   const retentionMs = integerSetting('MEDIA_RETENTION_DAYS', retentionDays, 30, 365) * 86_400_000;
   const demo = providerMode === 'mock';
+  if (commercialEnabled && (!demo || videoPolicy)) throw new Error('El catálogo comercial provisional requiere el simulador.');
   if (demo && mailProvider.mode !== 'mock') throw new Error('La demostración requiere correo simulado.');
   const concurrency = integerSetting('VIDEO_WORKERS', workerConcurrency, 1, demo ? 4 : 2);
   const mediaDir = resolve(dataDir, 'media');
@@ -113,14 +117,8 @@ export async function createApp({
       onTokenIssued: (...args) => mail.issuedAuthToken(...args),
       onTokenClosed: (...args) => mail.closeAuthToken(...args),
     });
-    access = await createControlAccess(db);
-    jobs = await createJobs(db, {
-      provider, mediaDir, retentionMs, now:operationClock, workerConcurrency: concurrency, mediaStorage, videoPolicy, jobTimeoutMs,
-      onRefund: (...args) => mail.refund(...args),
-      onCompleted: (...args) => mail.generation(...args),
-    });
     payments = await createPayments(db, {
-      jobs, webhookSecret, clock:operationClock,
+      getJobs:()=>jobs, webhookSecret, clock:operationClock, commercialEnabled,
       onOrder:(...args)=>billing.orderChoice(...args),
       onApproved: async (userId, orderId) => {
         await ledger.recharge(orderId);
@@ -129,6 +127,13 @@ export async function createApp({
         await billing.paymentConfirmed(orderId);
       },
     });
+    jobs = await createJobs(db, {
+      provider, mediaDir, retentionMs, now:operationClock, workerConcurrency: concurrency, mediaStorage,
+      videoPolicy: commercialEnabled ? createDemoCommercialPolicy() : videoPolicy, commercialEnabled, jobTimeoutMs,
+      onRefund: (...args) => mail.refund(...args),
+      onCompleted: (...args) => mail.generation(...args),
+    });
+    access = await createControlAccess(db);
     vouchers = await createVouchers(db);
     ledger = await createControlLedger(db);
     mail = await createTransactionalMail(db, { dataDir, tokenKey: mailTokenKey, provider: mailProvider, vouchers, origin: appOrigin });
@@ -146,7 +151,8 @@ export async function createApp({
   const useSecureCookie = appOrigin?.startsWith('https://') ?? false;
 
   const status=infrastructure(db,{mediaStorage,profile,demo});
-  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure:useSecureCookie,demo,status});
+  const economics = commercialEnabled ? createEconomics(db, { jobs, payments, now: operationClock }) : null;
+  const handleControl = controlRoutes({db,auth,access,ledger,ops,mail,paymentFinance,billing,billingReports,secure:useSecureCookie,demo,status,jobs,payments,economics});
 
   async function handleApi(req, res, url) {
     const apiPath = url.pathname.slice(prefix.length);
@@ -167,7 +173,9 @@ export async function createApp({
     };
     const requireAdmin = async (action) => {
       const userId = requireUser();
-      if (user.role !== 'administrator') throw problem(403, 'forbidden', 'Esta operación requiere permisos administrativos.');
+      const scope = await access.studioRole(user);
+      const operational = action==='admin_overview_read' || action.startsWith('admin_moderation_');
+      if (!scope || scope==='operator' && !operational) throw problem(403, 'forbidden', 'Esta operación requiere permisos administrativos.');
       await auth.audit(userId, action);
       return userId;
     };
@@ -206,7 +214,10 @@ export async function createApp({
       await auth.revokeSessions(requireUser(), token);
       return send({ revoked: true });
     }
-    if (apiPath === '/account' && method === 'GET') return send({ user, wallet: await jobs.wallet(requireUser()) });
+    if (apiPath === '/account' && method === 'GET') {
+      const userId = requireUser();
+      return send({ user: { ...user, studioRole: await access.studioRole(user) }, wallet: await jobs.wallet(userId) });
+    }
     if (apiPath === '/vouchers' && method === 'GET') return send(await vouchers.list(requireUser(), url.searchParams.get('before')));
     if (apiPath.startsWith('/vouchers/') && ['GET', 'HEAD'].includes(method)) {
       const userId = requireUser();
@@ -230,7 +241,7 @@ export async function createApp({
       return send({ request: await auth.requestPrivacy(requireUser(), await body()) }, 201);
     }
 
-    if (apiPath === '/quote' && method === 'POST') return send(jobs.quote(objectBody(await body())));
+    if (apiPath === '/quote' && method === 'POST') return send(await jobs.commercialQuote(user?.id,objectBody(await body())));
     if (apiPath === '/config' && method === 'GET') return send(jobs.config());
     if (apiPath==='/billing/options'&&method==='GET') return send(await billing.checkout());
     if (apiPath==='/billing/profiles'&&method==='GET') return send(await billing.buyers(requireUser()));
@@ -325,6 +336,10 @@ export async function createApp({
     if (apiPath === '/admin/overview' && method === 'GET') {
       await requireAdmin('admin_overview_read');
       const stats = await jobs.stats();
+      if (await access.studioRole(user)==='operator') {
+        const { availableCredits, reservedCredits, ...operational } = stats;
+        return send({ jobs: operational });
+      }
       return send({
         jobs: stats, wallets: { available: stats.availableCredits, reserved: stats.reservedCredits },
         payments: await payments.stats(), privacyRequests: await auth.outstandingPrivacy()
@@ -358,7 +373,7 @@ export async function createApp({
       const input=objectBody(await body());
       await auth.stepUp(actorId,input.totp);
       return send({ package: await payments.setPackagePrice(actorId,creditPackage[1],input,async()=>{
-        if ((await auth.current(token))?.role!=='administrator') throw problem(403,'forbidden','Se requiere una sesión administrativa vigente.');
+        if (!['owner','legacy'].includes(await access.studioRole(await auth.current(token)))) throw problem(403,'forbidden','Se requiere una sesión administrativa vigente.');
         await auth.audit(actorId,'admin_price_change_confirmed');
       }) });
     }
