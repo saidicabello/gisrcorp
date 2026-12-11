@@ -6,6 +6,12 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Fase 4 · GISRCORP Billing
+
+Facturación de prueba integrada al Estudio, Payments y Control. Se implementaron perfiles fiscales cifrados e independientes, versiones, series, correlativos, reglas RMT, UIT, cola y documentos PDF/XML internos, notas vinculadas, solicitudes de corrección, gastos, calendario y reportes. La vista privada preserva la demo previa y añade 18 documentos sintéticos. La migración 010 conserva las órdenes, vouchers y asientos históricos.
+
+La situación del propietario sigue registrada como una decisión pendiente de formalizar. El software mantiene bloqueada la emisión real. Las fuentes SUNAT y oficiales no pudieron abrirse por el proxy de la sesión. La autoridad, el contador y el canal elegido deberán verificar acogimiento, tasas, momento de emisión, firma, catálogos, CDR y registros exigidos. [Guía de Billing](BILLING_GUIDE.md) · [Matriz de fuentes](BILLING_SOURCES.md)
+
 ## Fase 3 · GISRCORP Payments
 
 El Estudio ofrece checkout simulado con los seis paquetes existentes y tres métodos ficticios. Payments conserva la cotización del servidor, verifica el ciclo de pago y confirma cartera, asiento, voucher, correo en cola y auditoría en una sola transacción. Control integra órdenes, estados, gráficos, eventos, conciliación, devoluciones y configuración de comisiones en Finanzas. La migración 009 amplía SQLite y PostgreSQL sin reasignar operaciones históricas.

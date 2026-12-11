@@ -37,6 +37,7 @@ El servidor lee las variables de su proceso. Usa el archivo de ejemplo para prep
 | `VIDEO_PRICE_CENTS_JSON` | Tabla de precios entera en céntimos de PEN, por ejemplo `{"5":200}`. Debe incluir cinco segundos y admite claves entre 5 y 30. Antes de habilitar una duración, comprueba que el gateway esté listo y la declare para las cinco proporciones que ofrece el estudio. |
 | `DEMO_WEBHOOK_SECRET` | Secreto del webhook de pagos simulados de al menos 32 bytes. Si se omite, se genera una clave local temporal. Usa una clave persistente para pruebas que crucen reinicios. |
 | `DEMO_REFUND_DAYS` | Ventana de solicitud de devolución de prueba. Admite 1–365 días y usa 30 de forma predeterminada. |
+| `BILLING_DATA_KEY` | Clave de 32 bytes en base64url para cifrar los registros y documentos de Billing. La demo local puede generar `billing.key` en `DATA_DIR`. Configúrala mediante el gestor de secretos para los perfiles privados en otros modos o cuando varias réplicas comparten la base. |
 | `MAIL_PROVIDER` | `mock` de forma predeterminada. El estudio de demostración usa siempre el proveedor simulado. `resend` está preparado para un entorno de operación autorizado. |
 | `MAIL_TOKEN_KEY` | Clave de 32 bytes en base64url para cifrar enlaces en la cola. El simulador puede generar una clave local en `DATA_DIR`. Para Resend y réplicas que usan el mismo entorno, configura una clave común desde el gestor de secretos. |
 | `MAIL_FROM`, `RESEND_API_KEY` | Remitente autorizado y clave de acceso futura. El simulador funciona sin estos valores. |
@@ -115,3 +116,10 @@ El agente local incluye una prueba en seco y un diagnóstico de disponibilidad d
 Arranca la compilación actual con `VIDEO_PROVIDER=mock`, `MAIL_PROVIDER=mock`, un `DATA_DIR` exclusivo de datos sintéticos y el `APP_ORIGIN` HTTPS exacto del portal. Para una vista privada de Cloud, usa el puerto 3000 y el enlace autenticado del entorno. Verifica `/api/v1/health/ready`, `/studio/` y `/control/`. Mantén las claves de acceso de la demo en archivos privados externos al repositorio.
 
 En PostgreSQL aplica primero la migración 009 y las concesiones de Payments. Antes de cambiar de versión, conserva una copia de la base y su material de cifrado separado. Tras restaurar, verifica una captura simulada pendiente, un voucher existente y una exportación del libro. El adaptador sandbox de Mercado Pago se probó con un transporte local y se mantiene fuera de la configuración de ejecución. [Guía de Payments](PAYMENTS_GUIDE.md) · [Permisos y recuperación](POSTGRESQL.md)
+
+
+## Operación privada de Billing
+
+Aplica la migración 010 y sus permisos. Para la demo usa el proveedor de video y el correo simulados y una base con datos sintéticos. En el propietario de Control configura un emisor de propósito demo, regla vigente, UIT ficticia y una serie por tipo. La UI ofrece comprobantes cuando hay un emisor habilitado para simulación con moneda PEN y series. El modo de emisión real permanece bloqueado.
+
+El respaldo debe abarcar la base cifrada y una copia separada de `billing.key` o de la versión de secreto de `BILLING_DATA_KEY`. Restáuralos en un entorno aislado, verifica el hash de un PDF y XML histórico y recupera una orden pendiente con el mismo correlativo. La pérdida de la clave impide leer perfiles, documentos y solicitudes, por lo que debes proteger y probar la recuperación de la misma clave. [Guía](BILLING_GUIDE.md) · [PostgreSQL](POSTGRESQL.md)

@@ -69,6 +69,21 @@ GRANT INSERT ON gisrcorp.payment_delivery_log, gisrcorp.payment_fee_rules,
   gisrcorp.payment_fee_quotes, gisrcorp.payment_settlements TO gisrcorp_app;
 ```
 
+## Permisos de Billing
+
+Aplica la migración 010 con el propietario del esquema. Concede acceso al rol del servicio según estas operaciones. Los artefactos, versiones y eventos se conservan sin permisos de actualización ni borrado para ese rol.
+
+```sql
+GRANT SELECT ON ALL TABLES IN SCHEMA gisrcorp TO gisrcorp_app;
+GRANT INSERT, UPDATE ON gisrcorp.billing_issuers, gisrcorp.billing_series, gisrcorp.billing_documents,
+  gisrcorp.billing_requests, gisrcorp.billing_obligations TO gisrcorp_app;
+GRANT INSERT ON gisrcorp.billing_issuer_versions, gisrcorp.billing_rules, gisrcorp.billing_uit,
+  gisrcorp.billing_buyer_profiles, gisrcorp.billing_choices, gisrcorp.billing_artifacts, gisrcorp.billing_events,
+  gisrcorp.billing_expenses, gisrcorp.billing_tax_movements TO gisrcorp_app;
+```
+
+La base contiene metadatos e importes y conserva cifrados perfiles, datos del adquirente, solicitudes y archivos de prueba. Respalda `BILLING_DATA_KEY` por separado y usa el mismo secreto para restaurar y para todas las instancias del entorno. Verifica accesos de documento y hashes después de restaurar.
+
 ## Respaldo y restauración
 
 Programa una ventana de mantenimiento para un punto de recuperación que incluya la base y los videos. Detén las escrituras de la API y el worker, toma un inventario de objetos privados y respalda sus versiones o una copia cifrada. Si alguna generación todavía está en curso en un proveedor, registra su estado y verifica la cola antes de volver a abrir el servicio.

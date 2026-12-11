@@ -21,3 +21,8 @@ Usa invitaciones de acceso y mecanismos de autenticación del servicio. Guarda l
 3. **Hugging Face.** La consulta pública a `saidi123zxc/mis-modelos-comfy` recibió un 403 del túnel antes de llegar al servicio. Para inventariarlo se requiere acceso de red autorizado o una exportación de metadatos. Solo si el repositorio pide autenticación, configura `GISRCORP_HF_READ_TOKEN` en el gestor de secretos con acceso de lectura a ese único repositorio. [Inventario de modelos](MODEL_INVENTORY.md)
 
 Si el panel carece de permisos suficientemente granulares, comparte una exportación o capturas redactadas. La revisión inicial requiere únicamente datos de consulta. El acceso de ejecución y el tope de gasto se aprueban en la fase de piloto.
+
+
+## Autorizaciones pendientes de Billing
+
+La fase de demostración funciona con datos ficticios. Para el siguiente paso, completa con tu contador la actualización de persona natural con negocio, la clasificación de actividad, la confirmación del RMT y la habilitación de comprobantes. Elige un canal autorizado y proporciona acceso de prueba con alcance mínimo a través de su gestor de secretos. La guía detalla los documentos y accesos que dependen del canal. [Trámites y accesos de Billing](BILLING_GUIDE.md#trámites-y-accesos-para-una-integración-futura) · [Matriz de fuentes](BILLING_SOURCES.md)

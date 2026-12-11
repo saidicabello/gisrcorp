@@ -204,11 +204,15 @@ test('private Billing connects purchases, queue retries, series, adjustments and
   shouldReject=true;
   await app.billing.tick();
   shouldReject=false;
-  const concurrent=await openAppDatabase(dataDir,{databaseUrl:dbUrl});
-  try {
-    const independent=await createBilling(concurrent,{dataDir,demo:true,clock:()=>now,adapter});
-    await Promise.all([app.billing.tick(),independent.tick()]);
-  } finally { await concurrent.close(); }
+  if (dbUrl) {
+    const concurrent=await openAppDatabase(dataDir,{databaseUrl:dbUrl});
+    try {
+      const independent=await createBilling(concurrent,{dataDir,demo:true,clock:()=>now,adapter});
+      await Promise.all([app.billing.tick(),independent.tick()]);
+    } finally { await concurrent.close(); }
+  } else {
+    await Promise.all([app.billing.tick(),app.billing.tick()]);
+  }
   const migrated=[...await app.billing.list(ana.id),...await app.billing.list(beto.id)].filter(row=>row.issuer_id===second.id);
   assert.deepEqual(migrated.map(row=>row.sequence_no).sort(),[1,2]);
   assert.ok(migrated.some(row=>row.state==='simulated_rejected'));

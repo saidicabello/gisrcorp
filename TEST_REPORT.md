@@ -109,3 +109,16 @@ Las primeras ejecuciones detectaron que SQLite preparaba una consulta antes de i
 | Mercado Pago | El adaptador aislado pasó las pruebas de transporte simulado, importe, moneda, comercio, referencia, captura y rechazo de respuesta de modo real. No se usó una cuenta de pasarela. |
 
 Las primeras ejecuciones detectaron una referencia de justificante incorrecta en SQLite, una regresión de compatibilidad del callback sin cuerpo, la falta de actualización inmediata de saldo en el Estudio y selectores Playwright ambiguos. Las correcciones pasaron las ejecuciones finales. Quedan por validar los webhooks, extractos y condiciones de un sandbox externo autorizado. [Guía y fuentes oficiales](PAYMENTS_GUIDE.md)
+
+## Fase 4 · GISRCORP Billing
+
+| Verificación | Resultado |
+| --- | --- |
+| SQLite y Node.js | 73 pruebas aprobadas. Billing probó boleta y factura, reglas por emisor y fecha, UIT histórica, límites exactos de 15, 300 y 1700 UIT, redondeo inclusivo y exclusivo, acceso privado y bloqueo de emisión real. |
+| PostgreSQL 17 local | Pasaron las tres pruebas del archivo de Billing. El flujo persistente usó PostgreSQL y comprobó numeración, reclamo de la cola desde conexiones independientes e integridad después de reiniciar la API. |
+| Navegador | Pasaron 13 casos en Chromium. Se comprobó la factura sintética en 390 px, el perfil guardado, XML, cálculo RMT y configuración en escritorio. Después de añadir alertas y accesos desde otras vistas se repitieron los dos casos focalizados de Billing y Control. |
+| Integridad y recuperación | La cola retomó un fallo simulado con el correlativo original. Una confirmación repetida creó un comprobante y un abono. El PDF y su SHA-256 se conservaron en una restauración SQLite con la clave aparte. |
+| Ajustes y privacidad | Pasaron la devolución parcial, revisión, notas de crédito y débito, rechazo simulado, separación de vouchers, acceso de terceros denegado, evolución por fecha y coincidencia CSV/XLSX. Se verificó que el recordatorio simulado se registra una vez. |
+| Vista privada | Se comprobaron las dos áreas en el puerto 3000 con sesión segura. La demo contiene 18 documentos sintéticos, estados favorables y rechazados, informes internos, gastos, notas y alertas. |
+
+Los primeros ensayos corrigieron el conteo de campos de gastos y calendario y la secuencia de cierre para el respaldo de SQLite. La prueba entre dos conexiones síncronas SQLite en un mismo proceso provocó un bloqueo; la demo utiliza una sola conexión escritora y la concurrencia entre instancias se comprobó con PostgreSQL. La normativa y el canal fiscal permanecen pendientes de validación. [Guía de Billing](BILLING_GUIDE.md) · [Matriz de fuentes](BILLING_SOURCES.md)

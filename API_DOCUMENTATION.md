@@ -124,3 +124,24 @@ Las rutas bajo `/api/v1/control` exigen la sesión y el permiso explícito de Co
 - `GET /payments?page=1` y `GET /vouchers?page=1` devuelven páginas y totales. `GET /payments/{id}` consulta una operación. `GET /voucher/{id}?view=inline` presenta un PDF privado al lector del cliente.
 - `GET /costs?basis=estimated|measured|invoiced` limita comparaciones y exportaciones a la fuente solicitada.
 - `GET /audit?page=1` devuelve auditoría paginada y agregaciones por período. `POST /tax/calendar` añade un recordatorio del propietario con TOTP vigente.
+
+
+## Billing
+
+Billing utiliza el mismo origen y la misma sesión privada. Los documentos y perfiles de cliente se autorizan por propietario. La simulación funciona en el modo mock. El sistema de emisión externo no se activa desde la API.
+
+| Ruta | Uso |
+| --- | --- |
+| `GET /billing/options` | Tipos de prueba disponibles según el emisor y sus series. |
+| `GET/POST /billing/profiles` | Lista privada y alta de un perfil de facturación. Para factura incluye nombre fiscal y RUC validado localmente. |
+| `POST /payments` | Acepta `billing: {kind, profileId}` o datos explícitos del adquirente. La boleta de prueba admite `{kind: "receipt"}`. El servidor conserva la selección en la orden y comprueba la idempotencia. |
+| `GET /billing/documents` | Historial privado con tipo, estado, correlativo, base, impuesto y total. |
+| `GET/HEAD /billing/documents/{id}/{pdf\|xml}` | Archivo privado con ETag SHA-256. `?view=inline` admite vista PDF. |
+| `POST /billing/documents/{id}/correction` | Solicitud de revisión con `reason` e `Idempotency-Key` UUID. |
+| `GET /control/billing-config` y `/control/billing-config/{id}` | Configuración y versiones privadas del emisor. |
+| `GET /control/billing-document/{id}` | Metadatos, eventos y solicitudes. Las rutas `/pdf` y `/xml` requieren permiso documental. |
+| `GET /control/billing-documents`, `/control/billing-tax`, `/control/billing-expenses` | Reportes por emisor opcional, fecha, moneda y página; el listado fiscal acepta estado. |
+| `GET /control/billing-export/{sales\|purchases\|tax\|balances}` | Informes internos con `format=csv` o `xlsx`. |
+| `POST /control/billing-calculate` | Escenario RMT en céntimos, con permiso de tributación. |
+
+Los cambios de perfil, cierre, series, reglas, UIT, clasificación de gastos, referencias, calendario, notas y reintentos requieren permiso de aprobación y un `totp` nuevo. Las rutas son `/control/billing-config`, `/billing-close/{id}`, `/billing-series`, `/billing-rule`, `/billing-uit`, `/billing-expenses`, `/billing-movements`, `/billing-obligations`, `/billing-obligation-close/{id}`, `/billing-note/{id}`, `/billing-retry/{id}` y `/billing-correction-close/{id}` bajo Control. Las notas requieren UUID de idempotencia. [Guía de Billing](BILLING_GUIDE.md)
