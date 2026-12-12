@@ -1,0 +1,70 @@
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+import { createApp } from '../../server/app.mjs';
+
+test('visual choices retain the current quote and require explicit consent before reserving future credits', async ({ page }) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'gisr-visual-browser-'));
+  const app = await createApp({ dataDir, databaseUrl: null, staticRoot: process.env.TEST_STATIC_ROOT, commercialEnabled: true, runWorker: false });
+  try {
+    await once(app.server.listen(0, '127.0.0.1'), 'listening');
+    const origin = `http://127.0.0.1:${app.server.address().port}`;
+    const registration = await app.auth.register({ email: 'design-customer@example.test', password: 'Synthetic design customer password', acceptedPolicy: true });
+    const { user, session } = await app.auth.verify({ token: new URL(registration.verificationPath, origin).searchParams.get('verify') });
+    const order = await app.payments.create(user.id, { packageId: 'membership-pro' }, 'design-browser-plan');
+    await app.payments.completeDemo(user.id, order.id);
+    const external = [];
+    page.on('request', request => { if (new URL(request.url()).origin !== origin) external.push(request.url()); });
+    await page.context().addCookies([{ name: 'gis_session', value: session, url: origin, httpOnly: true }]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(origin + '/studio/');
+    const priority = page.getByRole('button', { name: 'GISR Priority Prioridad en cola' });
+    await priority.click();
+    await expect(priority).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: '10 s · 5 créditos' }).click();
+    await expect(page.locator('#quote-value')).toContainText('5 créditos');
+    const future = page.getByRole('checkbox', { name: 'Autorizar consumo de días futuros' });
+    const outside = page.getByRole('checkbox', { name: 'Autorizar uso de créditos externos a la membresía' });
+    await expect(future).not.toBeChecked();
+    await expect(outside).not.toBeChecked();
+    await future.check();
+    await page.locator('#use-example').click();
+    await page.locator('#generate').click();
+    const dialog = page.locator('#generation-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('#generation-quote')).toContainText('futuro');
+    await expect(dialog.locator('#generation-quote')).toContainText('GISR Priority');
+    expect(await app.jobs.list(user.id)).toEqual([]);
+    await dialog.locator('[value="generate"]').click();
+    await expect.poll(async () => (await app.jobs.list(user.id)).length).toBe(1);
+    const [job] = await app.jobs.list(user.id);
+    expect(job).toMatchObject({ seconds: 10, credits: 5, creditType: 'priority' });
+    const detail = await app.jobs.get(user.id, job.id);
+    expect(detail.creditAllocations.map(row => [row.day, row.credits])).toEqual([[1, 2], [2, 2], [3, 1]]);
+
+    await page.locator('#nav-wallet').click();
+    await page.getByRole('button', { name: 'Mi calendario', exact: true }).click();
+    await expect(page.locator('.membership-day')).toHaveCount(30);
+    await expect(page.locator('.membership-day').first()).toContainText('Con reserva');
+    await expect(page.locator('#wallet-ledger')).toBeHidden();
+    await page.getByRole('button', { name: 'Recargar créditos', exact: true }).click();
+    await page.locator('#wallet-credit-filter').getByRole('button', { name: 'GISR Priority' }).click();
+    await expect(page.locator('#credit-packages [data-tier="priority"][data-offer-kind]').first()).toBeVisible();
+    await expect(page.locator('#credit-packages [data-tier="standard"][data-offer-kind]').first()).toBeHidden();
+    await page.getByRole('button', { name: 'Membresías', exact: true }).click();
+    await expect(page.locator('#credit-packages [data-offer-kind="plan"]')).toHaveCount(5);
+    await expect(page.getByRole('heading', { name: 'Membresía Free' })).toBeVisible();
+    await expect(page.locator('#credit-packages [data-tier="priority"][data-offer-kind]').first()).toBeHidden();
+    await page.getByRole('button', { name: 'Switch to English' }).click();
+    await expect(page.getByRole('button', { name: 'My calendar' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Membership Free' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+    expect(external).toEqual([]);
+  } finally {
+    await app.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});

@@ -4,7 +4,8 @@ import { expect, test } from '@playwright/test';
 const manifest = JSON.parse(readFileSync(new URL('../../VISUAL_ASSETS.json', import.meta.url), 'utf8'));
 const restoredImages = JSON.parse(readFileSync(new URL('../../src/data/restored-images.json', import.meta.url), 'utf8'));
 const logoPath = bundledJpegPath('logo-oso-gisr.jpg');
-const approvedImagePaths = [logoPath, ...Object.values(restoredImages).map(image => bundledJpegPath(image.filename))];
+const heroArtPath = /^\/assets\/orbita(?:-movil)?-[\w-]+\.webp$/;
+const approvedImagePaths = [logoPath, heroArtPath, ...Object.values(restoredImages).map(image => bundledJpegPath(image.filename))];
 const vertical = '#paisajes-track';
 const horizontal = '#sfw-horizontal-track';
 const control = '#graphics-quality';
@@ -288,6 +289,7 @@ test('the restored public artwork and logo load while the age-gated galleries st
   });
 
   expect(imageRequests.some(url => logoPath.test(url.pathname))).toBe(true);
+  expect(imageRequests.some(url => heroArtPath.test(url.pathname))).toBe(true);
   expect(imageRequests.length).toBeGreaterThanOrEqual(5);
   for (const url of imageRequests) {
     expect(url.origin).toBe(origin);

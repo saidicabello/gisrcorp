@@ -6,6 +6,10 @@ Demostración verificada en `development/gisrcorp`, con la recuperación visual 
 
 La restauración visual y la optimización del rendimiento están aprobadas. `development/gisrcorp` es la base principal de desarrollo e incorpora `e633db1` mediante avance rápido. La portada incluye 24 imágenes restauradas y el logotipo. Los recursos gráficos pendientes se revisarán al final del proyecto. [Inventario de restauración](ASSET_RESTORATION_REPORT.md)
 
+## Diseño visual V2 · Rama independiente
+
+`design/gisrcorp-visual-v2` integra la portada cinematográfica, los controles gráficos de Studio, la navegación comercial por vistas, el calendario rediseñado, la biblioteca y el tratamiento empresarial de Control. El catálogo y los datos siguen viniendo de los servicios existentes. Las comprobaciones se ejecutaron localmente con datos sintéticos. [Propuesta e inventario](VISUAL_V2_REVIEW.md) · [Validación](TEST_REPORT.md#rediseño-visual-v2)
+
 ## Consolidación comercial
 
 Se integró un catálogo compartido para Studio y Control, con cartera Standard y Priority por lotes, recargas, membresías de 30 días, reservas por procedencia, consumo anticipado, renovación voluntaria, cola con prioridad y extensión simulada. Control versiona ofertas y costos con TOTP y separa facultades empresariales del acceso global de Studio. La cartera nueva se habilita explícitamente con `COMMERCIAL_DEMO_V2=true` y el proveedor mock. Las ventas reales permanecen bloqueadas.

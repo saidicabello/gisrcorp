@@ -155,3 +155,28 @@ En los primeros intentos el disco local se agotó durante Docker y Chromium. La 
 | Chromium | 14 pruebas aprobadas con un build limpio. Se verificaron catálogo y calendario móvil, Control, personal, Billing, MFA, reproducción, descarga, vouchers y los tres niveles gráficos. |
 
 En el ensayo inicial de extensión, el archivo concatenado contenía 240 fotogramas pero su contenedor informaba 9,958 segundos. Se estabilizaron las marcas de tiempo a 24 FPS y se comprobó la extensión exacta de 10 segundos con FFprobe. En Control se reutilizó la configuración del mock y se añadió la dimensión de cada formato que la vista de Billing esperaba. El caso de navegador afectado pasó en la verificación final. El motor y el Bucket de Railway, así como el modelo de GPU, quedaron fuera de esta ejecución local. [Alcance y recuperación](COMMERCIAL_CONSOLIDATION.md)
+
+## Rediseño visual V2
+
+| Verificación | Resultado |
+| --- | --- |
+| Referencia `64b4d00` | Compilación correcta y 14 pruebas de navegador aprobadas antes de editar. |
+| Compilación del diseño | Vite compiló las tres entradas. Cero dependencias nuevas. |
+| Chromium 156 en Debian | 15 pruebas aprobadas. Se preservaron las 14 existentes y el caso nuevo aprobó la selección visual de Priority, la cotización de 10 s con cinco créditos, la confirmación y la reserva repartida entre tres días, así como calendario, planes, filtros e inglés. La prueba nueva pasó también contra la compilación final tras una limpieza interna de presentación. |
+| Node.js 24 | 83 pruebas aprobadas. El caso dependiente de una base PostgreSQL de staging se omitió en esta ejecución local. |
+| Adaptación | Revisiones a 320, 360, 390, 768, 1024, 1440, 1920, 2560 y 3840 px. Se verificaron portada, Studio y Control en perfiles táctiles y de escritorio. El perfil iPhone 13 se emuló con Chromium. WebKit no estaba disponible y su descarga recibió HTTP 403. Safari nativo y teléfonos físicos quedan pendientes de verificación. |
+| Activos y movimiento | Capturas locales sin solicitudes a otros orígenes ni errores de JavaScript. La prueba de galería validó el logo y el manifiesto, acotó las partículas de Alto y comprobó la pausa de carruseles y movimiento reducido. |
+| Integridad de Git | Sin diferencias en backend, migraciones, dependencias, medios originales, Docker o Railway frente al commit base. |
+
+### Transferencia inicial medida
+
+Se midió `PerformanceResourceTiming.transferSize` para recursos de `/assets/` en Chromium al cargar cada vista desde el servidor local con una sesión sintética. Las cifras incluyen las cabeceras de esos recursos. El resultado corresponde al primer encuadre y a la carga diferida del navegador. El peso de la galería al recorrerla completa, la transferencia en Railway y los FPS en dispositivos físicos no se midieron.
+
+| Vista | Antes | Después |
+| --- | ---: | ---: |
+| Portada, 1440 px | 2 096 011 B | 455 626 B |
+| Portada, 390 px | 417 499 B | 445 836 B |
+| Studio | 86 935 B | 113 650 B |
+| Control | 275 315 B | 280 583 B |
+
+La mayor reducción se observa en escritorio porque la galería queda debajo de las primeras secciones y sus imágenes conservan la carga diferida. En móvil la portada creció aproximadamente 28 kB con la nueva ilustración y la composición. Los WebP y SVG del rediseño suman 58 352 B y se cargan según la vista. La primera corrida posterior al rediseño detectó que la lista de prueba de la galería todavía desconocía las variantes de portada. Se añadieron sus dos rutas acotadas y la comprobación original pasó. [Inventario y comparación](VISUAL_V2_REVIEW.md)
