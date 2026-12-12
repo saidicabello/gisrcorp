@@ -12,7 +12,7 @@
   <div class="studio-shell">
     <aside class="sidebar">
       <a class="brand" href="/" aria-label="GISR Corp">
-        <span class="brand-mark" aria-hidden="true">G<span>.</span></span>
+        <span class="brand-mark" aria-hidden="true"><img src="/src/restored-assets/logo-oso-gisr.jpg" width="36" height="36" alt="" decoding="async"></span>
         <span>GISR<span class="brand-light">Corp</span></span>
       </a>
       <nav class="navigation" aria-label="Estudio" data-i18n-label="workspace">
@@ -108,15 +108,19 @@
                   <div><span data-i18n="resolution">Resolución final</span><strong id="resolution">1280 × 720</strong></div>
                   <div><span data-i18n="frameRate">Fotogramas</span><strong id="frame-rate">24 FPS</strong></div>
                 </div>
+                <div class="duration-cards" id="duration-options" role="group" aria-labelledby="duration-label" hidden></div>
                 <fieldset id="commercial-credits" class="field" hidden>
-                  <legend>Créditos de la generación</legend>
-                  <label for="generation-credit-type">Tipo de crédito</label>
-                  <select id="generation-credit-type" name="creditType"><option value="standard">GISR Standard</option><option value="priority">GISR Priority</option></select>
-                  <label><input type="checkbox" name="allowFuture"> Autorizar consumo de días futuros</label>
-                  <label id="future-day-label" hidden>Día futuro <select name="futureDay"><option value="">Del más próximo al más lejano</option></select></label>
-                  <label><input type="checkbox" name="allowPurchased"> Autorizar uso de créditos externos a la membresía</label>
+                  <legend data-i18n="generationCredits">Créditos de la generación</legend>
+                  <label for="generation-credit-type" class="native-choice-label" data-i18n="creditType">Tipo de crédito</label>
+                  <select id="generation-credit-type" name="creditType" class="native-choice" tabindex="-1" aria-hidden="true"><option value="standard">GISR Standard</option><option value="priority">GISR Priority</option></select>
+                  <div id="credit-type-options" class="credit-type-options" role="group" aria-label="Tipo de crédito" data-i18n-label="creditType"></div>
+                  <div class="generation-permissions">
+                    <label><input type="checkbox" name="allowFuture"><span data-i18n="allowFutureCredits">Autorizar consumo de días futuros</span></label>
+                    <label id="future-day-label" hidden><span data-i18n="futureDay">Día futuro</span><select name="futureDay"><option value="" data-i18n="futureNext">Del más próximo al más lejano</option></select></label>
+                    <label><input type="checkbox" name="allowPurchased"><span data-i18n="allowPurchasedCredits">Autorizar uso de créditos externos a la membresía</span></label>
+                  </div>
                   <p id="extension-summary" class="field-note" hidden></p>
-                  <button id="extension-clear" type="button" class="text-button" hidden>Volver a video nuevo</button>
+                  <button id="extension-clear" type="button" class="text-button" data-i18n="clearExtension" hidden>Volver a video nuevo</button>
                 </fieldset>
                 <details class="advanced">
                   <summary data-i18n="advanced">Opciones avanzadas</summary>
@@ -150,7 +154,7 @@
                   <span class="bracket bracket-bl" aria-hidden="true"></span>
                   <span class="bracket bracket-br" aria-hidden="true"></span>
                   <div class="empty-preview" id="empty-preview">
-                    <span class="screen-icon icon" data-icon="screen" aria-hidden="true"></span>
+                    <span class="screen-art" aria-hidden="true"></span><span class="render-orbit" aria-hidden="true"></span>
                     <strong id="empty-preview-title" data-i18n="previewEmpty">Aquí aparecerá tu video</strong>
                     <span id="empty-preview-detail" data-i18n="previewEmptyDetail">Cuando termine la generación de prueba.</span>
                     <progress id="preview-progress" max="100" aria-label="Progreso del video" data-i18n-label="progress" hidden></progress>
@@ -160,7 +164,8 @@
               </div>
               <div class="preview-foot">
                 <span><span class="icon" data-icon="shield" aria-hidden="true"></span><span id="preview-output-kind">Video simulado · Sin inferencia IA</span></span>
-                <a class="button button-secondary button-small" id="download-video" data-i18n="download" hidden>Descargar</a>
+                <div class="preview-actions"><a class="button button-secondary button-small" id="download-video" data-i18n="download" hidden>Descargar</a>
+                  <button type="button" class="button button-secondary button-small" id="extend-video" data-action="extend" data-i18n="extendVideo" hidden>Extender video</button></div>
               </div>
               <section class="current-job" aria-labelledby="latest-title">
                 <div class="panel-heading compact">
@@ -186,40 +191,56 @@
             <h1 id="wallet-title" tabindex="-1" data-i18n="credits">Créditos</h1>
             <p data-i18n="walletIntro">Revisa el saldo y los movimientos del entorno de prueba.</p>
           </div></div>
-          <div class="wallet-summary">
+          <nav id="wallet-tabs" class="wallet-tabs" aria-label="Navegación de créditos" data-i18n-label="walletNavigation" hidden>
+            <button type="button" data-wallet-tab="balance" aria-pressed="true" data-i18n="walletBalanceTab">Mi billetera</button>
+            <button type="button" data-wallet-tab="topup" aria-pressed="false" data-i18n="walletTopupTab">Recargar créditos</button>
+            <button type="button" data-wallet-tab="plans" aria-pressed="false" data-i18n="walletPlansTab">Membresías</button>
+            <button type="button" data-wallet-tab="calendar" aria-pressed="false" data-i18n="walletCalendarTab">Mi calendario</button>
+            <button type="button" data-wallet-tab="purchases" aria-pressed="false" data-i18n="walletPurchasesTab">Mis compras</button>
+            <button type="button" data-wallet-tab="documents" aria-pressed="false" data-i18n="walletDocumentsTab">Comprobantes</button>
+            <button type="button" data-wallet-tab="emails" aria-pressed="false" data-i18n="walletEmailsTab">Correos</button>
+          </nav>
+          <div class="panel list-panel" id="wallet-no-calendar" data-wallet-panel="calendar" hidden>
+            <h2 data-i18n="walletCalendarTab">Mi calendario</h2><p data-i18n="walletNoMembership">El calendario estará disponible cuando tengas una membresía activa.</p>
+          </div>
+          <div class="wallet-summary" data-wallet-panel="balance" data-legacy-balance>
             <div class="panel metric"><span data-i18n="available">Disponibles</span><strong id="wallet-available">—</strong></div>
             <div class="panel metric"><span data-i18n="reserved">Reservados</span><strong id="wallet-reserved">—</strong></div>
           </div>
-          <section class="panel list-panel" aria-labelledby="ledger-title">
+          <section class="panel list-panel" data-wallet-panel="balance" aria-labelledby="ledger-title">
             <div class="panel-heading compact"><h2 id="ledger-title" data-i18n="movements">Movimientos de créditos</h2></div>
             <div id="wallet-ledger"></div>
           </section>
           <section id="commercial-wallet" class="wallet-section" aria-label="Billetera y membresía" hidden></section>
-          <section id="wallet-payments" class="wallet-section" aria-labelledby="package-title" hidden>
-            <div class="panel-heading compact">
+          <section id="wallet-payments" class="wallet-section" hidden>
+            <div class="offers-heading" data-wallet-panel="topup plans">
               <div><h2 id="package-title" data-i18n="packages">Paquetes de prueba</h2><p data-i18n="packagesIntro">Simula un pedido y acredita el saldo sin hacer un pago real.</p></div>
             </div>
-            <div id="credit-packages" class="package-grid"></div>
-            <div class="panel list-panel payment-panel">
+            <div id="wallet-credit-filter" class="credit-filter" data-wallet-panel="topup" role="group" aria-label="Tipo de crédito" data-i18n-label="creditType" hidden>
+              <button type="button" data-credit-filter="standard" aria-pressed="true">GISR Standard</button>
+              <button type="button" data-credit-filter="priority" aria-pressed="false">GISR Priority</button>
+            </div>
+            <div id="credit-packages" class="package-grid" data-wallet-panel="topup plans" data-credit-filter="standard"></div>
+            <div class="panel list-panel payment-panel" data-wallet-panel="purchases">
               <div class="panel-heading compact"><h2 data-i18n="paymentOrders">Pedidos simulados</h2></div>
               <div id="payment-orders"></div>
             </div>
           </section>
-          <section id="wallet-vouchers" class="panel list-panel wallet-section" aria-labelledby="vouchers-title" hidden>
+          <section id="wallet-vouchers" data-wallet-panel="documents" class="panel list-panel wallet-section" aria-labelledby="vouchers-title" hidden>
             <div class="panel-heading compact">
               <div><h2 id="vouchers-title" data-i18n="vouchers">Vouchers internos</h2><p data-i18n="voucherLegal">Documentos internos sin validez tributaria.</p></div>
             </div>
             <div id="voucher-list"></div>
             <button type="button" id="voucher-more" class="button button-secondary button-small finance-more" data-action="more-vouchers" data-i18n="olderVouchers" hidden>Ver anteriores</button>
           </section>
-          <section id="wallet-billing" class="panel list-panel wallet-section" aria-labelledby="billing-title" hidden>
+          <section id="wallet-billing" data-wallet-panel="documents" class="panel list-panel wallet-section" aria-labelledby="billing-title" hidden>
             <div class="panel-heading compact finance-heading">
               <div><h2 id="billing-title" data-i18n="billingDocs">Comprobantes de prueba</h2><p data-i18n="billingLegend">Documentos de prueba sin validez tributaria.</p></div>
               <button type="button" class="button button-secondary button-small" data-action="billing-refresh" data-i18n="billingRefresh">Actualizar comprobantes</button>
             </div>
             <div id="billing-list"></div>
           </section>
-          <section id="wallet-mail" class="panel list-panel wallet-section" aria-labelledby="mail-title" hidden>
+          <section id="wallet-mail" data-wallet-panel="emails" class="panel list-panel wallet-section" aria-labelledby="mail-title" hidden>
             <div class="panel-heading compact finance-heading">
               <div><h2 id="mail-title" data-i18n="demoMail">Correos de demostración</h2><p data-i18n="demoMailIntro">Bandeja privada de mensajes simulados para tu cuenta.</p></div>
               <button type="button" class="button button-secondary button-small" data-action="refresh-mail" data-i18n="refreshMail">Actualizar</button>

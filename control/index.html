@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>GISRCORP Control</title><script type="module" src="/src/control/main.js"></script></head>
 <body>
-  <main id="login-view"><form id="login" class="login-card">
+  <main id="login-view"><div class="control-login-art" aria-hidden="true"></div><form id="login" class="login-card">
     <div class="brand"><img src="/src/restored-assets/logo-oso-gisr.jpg" alt=""><strong>GISRCORP <span>Control</span></strong></div>
     <h1>Acceso administrativo</h1>
     <label>Correo<input name="email" type="email" required autocomplete="username"></label>
@@ -17,7 +17,7 @@
       <nav id="navigation" aria-label="Áreas de Control"></nav><button id="logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Cerrar sesión</span></button>
     </aside>
     <main id="main">
-      <header><div><span class="environment">Control interno</span><h1 id="title"></h1></div><button id="reload"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualizar</button></header>
+      <header class="control-heading"><div><span class="environment">Control interno</span><h1 id="title"></h1></div><button id="reload"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualizar</button></header>
       <form id="filters">
         <label>Período<select name="period"><option value="month">Este mes</option><option value="day">Hoy</option><option value="week">Esta semana</option><option value="year">Este año</option><option value="custom">Personalizado</option></select></label>
         <label>Agrupar<select name="group"><option value="">Automático</option><option value="day">Días</option><option value="week">Semanas</option><option value="month">Meses</option><option value="year">Años</option></select></label>
@@ -36,6 +36,7 @@
       <output id="status" aria-live="polite"></output><div id="content"></div>
     </main>
   </div>
+  <template id="control-loading"><div class="control-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></template>
   <dialog id="record" aria-labelledby="record-title"><header><h2 id="record-title"></h2><form method="dialog"><button>Cerrar</button></form></header><div id="record-body"></div></dialog>
   <dialog id="operation" aria-labelledby="operation-title"><header><h2 id="operation-title"></h2><form method="dialog"><button>Cerrar</button></form></header>
     <form id="operation-form"><div id="operation-fields"></div><output id="operation-status" aria-live="polite"></output><button class="primary" id="operation-submit">Confirmar</button></form>

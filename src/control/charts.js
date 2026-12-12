@@ -7,7 +7,7 @@ Chart.defaults.color='#a9b9c4';
 Chart.defaults.font.family='"Inter Variable",system-ui,sans-serif';
 Chart.defaults.animation=false;
 
-const palette=['#45e8c1','#70aaff','#f5bc66','#c797ff','#f48090','#8dd2e8','#a2b7c5'];
+const palette=['#63e9c9','#89b8ff','#f1cc87','#c8a4f7','#f7a6b3','#9ee6e8','#b5cad5'];
 const mounted=new Set();
 const element=(tag,className)=>Object.assign(document.createElement(tag),{className});
 export function disposeCharts() {
@@ -66,9 +66,9 @@ export function chart(title,labels,series,{type='line',format=String,horizontal=
         barPercentage:.66,maxBarThickness:38,
       };
     });
-    const category={type:'category',grid:{color:'transparent'},ticks:{autoSkip:true,maxTicksLimit:8,
+    const category={type:'category',grid:{color:'transparent'},ticks:{autoSkip:true,maxTicksLimit:8,maxRotation:32,font:{size:11},
       callback(value) { return this.getLabelForValue(value); }}};
-    const value={type:'linear',grid:{color:'#263740'},ticks:{maxTicksLimit:6,callback:tick=>format(tick)}};
+    const value={type:'linear',grid:{color:'#2d434c'},ticks:{maxTicksLimit:6,callback:tick=>format(tick)}};
     const axes=horizontal?{x:value,y:category}:{x:category,y:value};
     const instance=new Chart(canvas,{
       type,data:{labels,datasets},

@@ -1,4 +1,6 @@
 import './style.css';
+import './visual-v2.css';
+import { bindPresentation, configureWalletNavigation, decorateChoices, durationCards } from './presentation.js';
 import { localize, translate } from './i18n.js';
 import {
   $, apiBase, credits, jobPath, paintIcon, price,
@@ -168,6 +170,7 @@ function setVideoControls() {
   duration.hidden = durations.length === 1;
   $('#fixed-duration').hidden = durations.length !== 1;
   $('#fixed-duration').textContent = `${durations[0]} s`;
+  durationCards(state.videoConfig, durations);
 }
 
 async function loadVideoConfig() {
@@ -210,16 +213,22 @@ function render() {
   const futureSelect = generator.elements.futureDay;
   const future = calendar.filter(day=>day.status==='future');
   const chosenDay = futureSelect.value;
-  if (future.map(day=>day.day).join() !== futureSelect.dataset.days) {
-    futureSelect.dataset.days = future.map(day=>day.day).join();
-    futureSelect.replaceChildren(new Option('Del más próximo al más lejano',''),...future.map(day=>new Option('Día '+day.day,day.day)));
+  const availableDays = state.language + ':' + future.map(day=>day.day).join();
+  if (availableDays !== futureSelect.dataset.days) {
+    futureSelect.dataset.days = availableDays;
+    futureSelect.replaceChildren(new Option(t('futureNext'),''),...future.map(day=>new Option(t('walletDay')+' '+day.day,day.day)));
     if (future.some(day=>String(day.day)===chosenDay)) futureSelect.value = chosenDay;
   }
   $('#future-day-label').hidden = !future.length || !generator.elements.allowFuture.checked;
   $('#extension-clear').hidden = !state.extension;
-  renderPayments(state.packages, state.payments, signedIn && demoMode(), state.language);
+  renderPayments(state.packages, state.payments, signedIn && demoMode(), state.language, state.videoConfig);
   renderBilling(signedIn?state.billingDocs:[],signedIn&&state.billingOptions?.enabled,state.language);
   renderFinance(state.voucherPage, state.mail, { signedIn, previewMail: signedIn && allowsDemoAuth(), language: state.language });
+  configureWalletNavigation({ available: Boolean(state.account?.wallet.commercial), hasMembership: Boolean(state.account?.wallet.commercial?.membership), language: state.language });
+  const extend = $('#extend-video');
+  extend.hidden = !selected?.resultAvailable || !state.videoConfig.extensionMaximumSeconds
+    || !state.videoConfig.aspects.includes(selected.aspect) || selected.seconds + 5 > state.videoConfig.extensionMaximumSeconds;
+  extend.dataset.id = selected?.id ?? '';
   renderAdmin(isAdmin() ? state.overview : null, isAdmin() && !state.adminError, state.language, providerMode());
   renderAdminTools(isAdmin() ? state.moderation : null, isAdmin() && demoMode() ? state.adminPackages : null, state.language);
   $('#demo-reconciliation').hidden = !state.configReady || !demoMode() || !managesPricing();
@@ -240,6 +249,7 @@ function updateQuoteLabel(settings = videoSettings()) {
   $('#resolution').textContent = dimensions?.join(' × ') ?? '—';
   $('#frame-rate').textContent = `${quote?.fps ?? state.videoConfig.fps} FPS`;
   $('#quote-value').textContent = quote ? quoteAmount(quote) : '—';
+  decorateChoices(state.videoConfig, settings, state.language);
   const extension = $('#extension-summary');
   extension.hidden = !state.extension;
   if (state.extension) extension.textContent = `${state.extension.seconds} s originales + ${seconds} s adicionales = ${state.extension.seconds + seconds} s finales`;
@@ -1149,6 +1159,7 @@ function bindEvents() {
   $('#revoke-sessions').addEventListener('click', revokeSessions);
   $('#privacy-form').addEventListener('submit', submitPrivacy);
   generator.addEventListener('submit', submitGeneration);
+  bindPresentation(() => state.language);
   $('#extension-clear').addEventListener('click',endExtension);
   generator.addEventListener('change', (event) => {
     if (!['aspect', 'seconds', 'creditType', 'allowFuture', 'allowPurchased', 'futureDay'].includes(event.target.name)) return;

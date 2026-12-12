@@ -1,4 +1,5 @@
 import './style.css';
+import './visual-v2.css';
 import '@fortawesome/fontawesome-free/css/fontawesome.min.css';
 import '@fortawesome/fontawesome-free/css/solid.min.css';
 import { chart, disposeCharts, heatmap } from './charts.js';
@@ -1121,15 +1122,20 @@ const views = {
 async function load() {
   const version=++state.version;
   disposeCharts();
-  $('content').replaceChildren();
+  const contentPanel=$('content');
+  contentPanel.replaceChildren($('control-loading').content.cloneNode(true));
+  contentPanel.setAttribute('aria-busy','true');
   message('status','Cargando…');
   try {
     const content=await views[state.view]();
-    if (state.version===version) { $('content').replaceChildren(...content); message('status'); }
+    if (state.version===version) { contentPanel.replaceChildren(...content); message('status'); }
   } catch (error) {
     if (state.version!==version) return;
+    contentPanel.replaceChildren();
     if (error.status===401) return setIdentity(null);
     message('status',error.message,true);
+  } finally {
+    if (state.version===version) contentPanel.removeAttribute('aria-busy');
   }
 }
 
