@@ -4,56 +4,30 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>GISR Corp · Estudio de video</title>
+  <meta name="theme-color" content="#080c0a">
 
 </head>
-<body class="bg-[#09090b] text-white overflow-x-hidden">
+<body class="home-v2 bg-[#09090b] text-white overflow-x-hidden">
 
   <div class="fixed inset-0 dark-mesh subtle-grid z-0 pointer-events-none" aria-hidden="true"></div>
   <div class="orb orb-1 z-0" aria-hidden="true"></div>
   <div class="orb orb-2 z-0" aria-hidden="true"></div>
 
-  <!-- Logo fijo (link a la página principal) -->
-  <a href="/" class="fixed top-5 left-6 md:left-8 z-[400] flex items-center gap-x-3 pointer-events-auto" title="GISR Corp - Inicio">
-    <div class="logo-glass flex items-center gap-x-3 px-3 py-1.5 rounded-3xl">
-      <!-- Bear logo -->
-      <div class="relative w-9 h-9 flex items-center justify-center overflow-hidden rounded-full ring-1 ring-white/20" data-visual-slot="marca-01">
-        <span aria-hidden="true" class="grid w-9 h-9 place-items-center text-xs font-bold text-emerald-200">G</span>
-        <img class="absolute inset-0 h-full w-full scale-125 object-cover" src="/src/restored-assets/logo-oso-gisr.jpg" width="144" height="144" decoding="async" alt="">
-      </div>
-      <!-- Text -->
-      <div class="flex items-baseline">
-        <span class="font-semibold tracking-[-1.5px] text-2xl text-white">GISR Corp</span>
-      </div>
+  <header class="lobby-header">
+    <div class="lobby-header-inner">
+      <a href="/" class="lobby-brand" aria-label="GISR Corp · Inicio">
+        <span class="lobby-mark" data-visual-slot="marca-01"><img src="/src/restored-assets/logo-oso-gisr.jpg" width="144" height="144" decoding="async" alt=""></span>
+        <strong>GISR<span>Corp</span></strong>
+      </a>
+      <nav class="lobby-nav" aria-label="Navegación principal">
+        <button class="top-nav-icon" title="Inicio" id="home-icon" type="button">Inicio</button>
+        <a href="#flujo">Cómo funciona</a>
+        <a href="#membresias">Membresías</a>
+        <button class="top-nav-icon" title="Explorar" aria-label="Explorar" onclick="openExploreView()" type="button">Explorar</button>
+      </nav>
+      <a href="/studio/" class="lobby-access" aria-label="Cuenta del estudio"><span>Entrar a Studio</span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span id="profile-status-dot" class="hidden"></span></a>
     </div>
-  </a>
-
-  <!-- Icono de Perfil fijo -->
-  <div class="fixed top-5 right-6 md:right-8 z-[400]">
-    <a href="/studio/" aria-label="Cuenta del estudio"
-       class="relative w-10 h-10 flex items-center justify-center group">
-      <div class="absolute inset-0 rounded-full neon-profile-ring"></div>
-      <div class="relative w-9 h-9 rounded-full bg-zinc-900 flex items-center justify-center ring-1 ring-white/30 group-hover:ring-white/50 transition-all">
-        <i class="fa-solid fa-user text-lg text-white neon-user-icon"></i>
-        <div id="profile-status-dot" class="hidden absolute -top-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-[#0a0a0b] rounded-full"></div>
-      </div>
-    </a>
-  </div>
-
-  <!-- Top Navigation Icons - Centered -->
-  <div class="fixed top-5 left-1/2 -translate-x-1/2 z-[400] hidden md:flex items-center gap-x-1 px-3 py-1.5 rounded-3xl glass">
-    <button class="top-nav-icon" title="Inicio" id="home-icon">
-      <i class="fa-solid fa-house text-lg"></i>
-    </button>
-    <button class="top-nav-icon" title="Explorar" aria-label="Explorar" onclick="openExploreView()">
-      <i class="fa-solid fa-compass text-lg" aria-hidden="true"></i>
-    </button>
-    <a class="top-nav-icon" href="/studio/" title="Estudio de video" aria-label="Estudio de video">
-      <i class="fa-solid fa-pen text-lg"></i>
-    </a>
-    <button class="top-nav-icon" title="Planes de ejemplo" onclick="window.location.hash = '#suscripciones'">
-      <i class="fa-solid fa-fire text-lg"></i>
-    </button>
-  </div>
+  </header>
 
   <!-- Contenido principal -->
   <div id="main-content" class="relative z-10 min-h-screen flex flex-col">
@@ -81,118 +55,52 @@
       </div>
     </div>
 
-    <!-- ============================================
-         HERO / TITLE SECTION
-         Título principal + Botón + Beneficios (bullets)
-         ============================================ -->
-    <div id="hero" class="flex items-center justify-center px-6 pb-10 relative">
+    <section id="hero" aria-labelledby="hero-title">
+      <picture class="lobby-hero-art" aria-hidden="true">
+        <source media="(max-width: 640px)" srcset="/src/visual-v2/orbita-movil.webp">
+        <img src="/src/visual-v2/orbita.webp" alt="" width="1440" height="810" decoding="async" fetchpriority="high">
+      </picture>
       <div id="hero-particles" aria-hidden="true" class="absolute inset-0 pointer-events-none overflow-hidden z-[2]"></div>
-      <div class="max-w-[1120px] w-full">
-        <div class="flex justify-end mb-4">
-
-          <!-- Hero Content: Agrupado limpio (similar a .franjas-section) -->
-          <div class="hero-content w-full max-w-lg text-left lg:pr-8 xl:pr-12 mt-12 md:mt-16">
-
-            <!-- Título Principal -->
-            <h1 class="hero-title heading-font text-[2.7rem] md:text-[3.5rem] lg:text-[4.1rem] leading-[1.08] tracking-[-2.3px] font-semibold">
-              <span class="title-gradient">Estudio de video</span><br>
-              <span class="title-gradient">de GISR Corp</span>
-            </h1>
-
-            <!-- Botón principal -->
-            <a id="studio-cta" href="/studio/"
-               class="animated-purple-btn glass mt-7 px-6 py-3.5 rounded-2xl text-lg font-semibold flex items-center gap-x-3 w-fit cursor-pointer hover:scale-[1.02] active:scale-[0.985] transition-all duration-200">
-              <span>Abrir estudio de video</span>
-              <i class="fa-solid fa-arrow-right text-base"></i>
-            </a>
-            <button id="start-generate-btn" onclick="scrollToGenerator()" type="button"
-                    class="mt-4 px-4 py-2 rounded-xl text-sm font-semibold border border-white/20 hover:bg-white/10">
-              Probar la maqueta de imágenes
-            </button>
-
-            <p class="hero-bullets mt-5 text-sm text-white/75">
-              Prueba la cola de video, los créditos de demostración y la descarga privada de clips simulados.
-            </p>
-
-            <div class="mt-4 flex w-fit items-center gap-3 text-sm text-white/80">
-              <label for="graphics-quality">Calidad gráfica</label>
-              <select id="graphics-quality" class="rounded-lg border border-white/25 bg-zinc-900 px-3 py-2 text-white">
-                <option value="low">Bajo</option>
-                <option value="medium" selected>Medio</option>
-                <option value="high">Alto</option>
-              </select>
-            </div>
-
-            <!-- Promo de la semana - Modelos de PAGO gratis por tiempo limitado -->
-            <div id="free-promo-box" class="mt-5 w-full max-w-[460px] p-6 rounded-3xl border border-emerald-400/70 bg-gradient-to-br from-emerald-400/20 via-emerald-500/10 to-transparent shadow-[0_0_35px_rgba(52,211,153,0.3)] relative overflow-hidden group cursor-pointer transition-all hover:shadow-[0_0_55px_rgba(52,211,153,0.45)] active:scale-[0.985]">
-              <!-- Borde decorativo -->
-              <div class="absolute -inset-[2px] rounded-3xl bg-[conic-gradient(transparent,#34d399,#facc15,transparent)] opacity-30 group-hover:opacity-60 transition-all duration-500"></div>
-
-              <div class="relative z-10">
-                <!-- Top row -->
-                <div class="flex items-center justify-between mb-3">
-                  <div class="flex items-center gap-2">
-                    <div class="flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-300 text-black text-[10px] font-extrabold tracking-[1.5px] shadow-sm">
-                      <i class="fa-solid fa-fire text-sm"></i>
-                      <span>MAQUETA DE IMÁGENES</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Headline -->
-                <div class="text-[17px] font-extrabold text-white leading-[1.05] mb-1.5">
-                  Catálogo de modelos de ejemplo
-                </div>
-
-                <!-- Sub -->
-                <div class="flex items-center gap-2 text-sm text-emerald-300/90 mb-4">
-                  <i class="fa-solid fa-gift"></i>
-                  <span>Explora los ajustes disponibles en la interfaz recuperada.</span>
-                </div>
-
-                <!-- CTA hint -->
-                <button type="button" class="inline-flex items-center gap-2 text-xs bg-white/5 px-3 py-2 rounded-full border border-white/10 text-emerald-400/80 group-hover:bg-white/10 transition">
-                  <i class="fa-solid fa-mouse-pointer text-xs"></i>
-                  <span>Ver modelos de ejemplo</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- ============================================
-                 SECCIÓN DE ENCUESTAS (debajo del promo box)
-                 Interactiva, con votos en tiempo real, requiere correo
-                 ============================================ -->
-            <div id="encuestas-section" class="mt-5 w-full max-w-[460px] glass rounded-3xl p-3 border border-emerald-400/30 relative overflow-hidden">
-              <div class="flex items-center gap-x-2 mb-2">
-                <i class="fa-solid fa-poll-h text-emerald-400"></i>
-                <span class="font-semibold tracking-tight text-sm">Encuesta de ejemplo</span>
-              </div>
-
-              <div class="text-xs text-white/75 mb-2 leading-snug">
-                ¿Qué modelo te gustaría probar?
-              </div>
-
-              <!-- Poll options (populated by JS) -->
-              <div id="poll-options" class="space-y-1 mb-2"></div>
-
-              <p id="poll-feedback" class="text-[9px] text-white/50" role="status">Elige un modelo. El voto se guarda en este navegador.</p>
-
-              <div class="mt-2 text-[9px] text-white/40 flex items-center justify-between">
-                <span>Resultados de demostración</span>
-                <span><span id="poll-total-votes">243</span> votos</span>
-              </div>
-            </div>
-
-          </div>
-          <!-- /hero-content -->
-
+      <div class="lobby-hero-content">
+        <p class="lobby-kicker"><span></span> GISRCORP STUDIO</p>
+        <h1 id="hero-title">De una idea<br>a <em>video.</em></h1>
+        <p class="lobby-hero-intro">Describe una escena y elige su encuadre. Prueba el flujo de generación con créditos de demostración y descarga privada.</p>
+        <div class="lobby-actions">
+          <a id="studio-cta" class="lobby-button primary-lobby" href="/studio/">Abrir estudio de video <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          <a class="lobby-button secondary-lobby" href="#flujo">Cómo funciona</a>
         </div>
+        <p class="lobby-hero-notice">Clips simulados · Sin cobros reales</p>
       </div>
+      <div class="lobby-hero-controls">
+        <span class="lobby-art-caption">Ilustración original</span>
+        <label for="graphics-quality">Calidad gráfica</label>
+        <select id="graphics-quality"><option value="low">Bajo</option><option value="medium" selected>Medio</option><option value="high">Alto</option></select>
+      </div>
+    </section>
+
+    <div class="lobby-content">
+      <section id="flujo" class="lobby-section" aria-labelledby="flujo-title">
+        <div class="lobby-section-heading"><div><p class="lobby-kicker">FLUJO DE STUDIO</p><h2 id="flujo-title">De la escena al clip</h2></div></div>
+        <div class="lobby-process">
+          <article><i class="fa-solid fa-pen-nib" aria-hidden="true"></i><h3>Describe la escena</h3><p>Escribe el ambiente, la iluminación o el movimiento de cámara.</p></article>
+          <article><i class="fa-solid fa-sliders" aria-hidden="true"></i><h3>Define el encuadre</h3><p>Elige formato, duración y el tipo de crédito antes de enviar.</p></article>
+          <article><i class="fa-solid fa-film" aria-hidden="true"></i><h3>Revisa el resultado</h3><p>Abre el clip simulado en tu biblioteca y descárgalo de forma privada.</p></article>
+        </div>
+        <div class="lobby-formats"><h3>Formatos de Studio V2</h3><ul aria-label="Relaciones de aspecto"><li><i style="--ratio:16/9"></i>16:9</li><li><i style="--ratio:9/16"></i>9:16</li><li><i style="--ratio:3/4"></i>3:4</li><li><i style="--ratio:4/3"></i>4:3</li><li><i style="--ratio:1/1"></i>1:1</li></ul></div>
+      </section>
+      <section id="membresias" class="lobby-section" aria-labelledby="membresias-title">
+        <div class="lobby-section-heading"><div><p class="lobby-kicker">CRÉDITOS Y MEMBRESÍAS</p><h2 id="membresias-title">Elige cómo crear</h2></div><a class="lobby-button secondary-lobby" href="/studio/#wallet">Ver en Studio <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div>
+        <div class="lobby-credit-types">
+          <article><i class="fa-solid fa-layer-group" aria-hidden="true"></i><div><h3>GISR Standard</h3><p>Créditos para la cola estándar.</p></div></article>
+          <article><i class="fa-solid fa-bolt" aria-hidden="true"></i><div><h3>GISR Priority</h3><p>Créditos para trabajos con prioridad en la cola.</p></div></article>
+        </div>
+        <div class="lobby-calendar"><div><h3>Un calendario de 30 días</h3><p>Consulta los beneficios diarios del plan y autoriza el uso de créditos futuros cuando los necesites.</p></div><ul aria-label="Planes de demostración"><li>Free</li><li>Plus</li><li>Pro</li><li>Creator</li><li>Studio</li></ul></div>
+      </section>
     </div>
-    <!-- /HERO -->
 
     <!-- Galerías de ejemplo -->
-    <div class="franjas-section">
+    <div class="franjas-section" id="muestras">
+      <div class="lobby-section-heading gallery-section-heading"><div><p class="lobby-kicker">GALERÍA DE REFERENCIA</p><h2>Una mirada a GISRCORP</h2><p>Imágenes de la colección. Los clips de prueba se generan en Studio.</p></div><button class="lobby-button secondary-lobby" onclick="openExploreView()" type="button">Explorar muestras</button></div>
       <!-- Franja Horizontal + Letras -->
       <div class="relative z-10 pb-8 px-6 md:px-8">
         <div class="sfw-horizontal-container">
@@ -262,6 +170,88 @@
 
     </div>
     <!-- /FRANJAS SECTION -->
+    <div class="lobby-content">
+      <section class="lobby-section lobby-faq" aria-labelledby="faq-title">
+        <div><p class="lobby-kicker">PREGUNTAS FRECUENTES</p><h2 id="faq-title">Antes de empezar</h2></div>
+        <div class="lobby-faq-list">
+          <details><summary>¿Los clips de prueba usan el motor de IA?</summary><p>El entorno de demostración produce clips simulados para probar el flujo.</p></details>
+          <details><summary>¿La prueba realiza cargos?</summary><p>Las órdenes y recargas de este entorno son simuladas.</p></details>
+          <details><summary>¿Dónde reviso el saldo y los videos?</summary><p>Consulta Créditos o Biblioteca dentro de Studio. Puedes abrir los resultados disponibles de tu cuenta.</p></details>
+        </div>
+      </section>
+      <details class="lobby-legacy" id="maqueta" open>
+        <summary>Maqueta histórica de imágenes</summary>
+        <p>Interfaz de referencia. Los modelos, planes y compras de la maqueta son ejemplos históricos.</p>
+        <div class="lobby-actions">
+          <button id="start-generate-btn" onclick="scrollToGenerator()" type="button" class="lobby-button secondary-lobby">Probar la maqueta de imágenes</button>
+          <a href="#suscripciones" class="lobby-button secondary-lobby" title="Suscripciones">Planes de la maqueta</a>
+        </div>
+        <details class="lobby-legacy-extra"><summary>Modelos y encuesta de ejemplo</summary><div class="lobby-legacy-grid">
+            <!-- Promo de la semana - Modelos de PAGO gratis por tiempo limitado -->
+            <div id="free-promo-box" class="mt-5 w-full max-w-[460px] p-6 rounded-3xl border border-emerald-400/70 bg-gradient-to-br from-emerald-400/20 via-emerald-500/10 to-transparent shadow-[0_0_35px_rgba(52,211,153,0.3)] relative overflow-hidden group cursor-pointer transition-all hover:shadow-[0_0_55px_rgba(52,211,153,0.45)] active:scale-[0.985]">
+              <!-- Borde decorativo -->
+              <div class="absolute -inset-[2px] rounded-3xl bg-[conic-gradient(transparent,#34d399,#facc15,transparent)] opacity-30 group-hover:opacity-60 transition-all duration-500"></div>
+
+              <div class="relative z-10">
+                <!-- Top row -->
+                <div class="flex items-center justify-between mb-3">
+                  <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-300 text-black text-[10px] font-extrabold tracking-[1.5px] shadow-sm">
+                      <i class="fa-solid fa-fire text-sm"></i>
+                      <span>MAQUETA DE IMÁGENES</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Headline -->
+                <div class="text-[17px] font-extrabold text-white leading-[1.05] mb-1.5">
+                  Catálogo de modelos de ejemplo
+                </div>
+
+                <!-- Sub -->
+                <div class="flex items-center gap-2 text-sm text-emerald-300/90 mb-4">
+                  <i class="fa-solid fa-gift"></i>
+                  <span>Explora los ajustes disponibles en la interfaz recuperada.</span>
+                </div>
+
+                <!-- CTA hint -->
+                <button type="button" class="inline-flex items-center gap-2 text-xs bg-white/5 px-3 py-2 rounded-full border border-white/10 text-emerald-400/80 group-hover:bg-white/10 transition">
+                  <i class="fa-solid fa-mouse-pointer text-xs"></i>
+                  <span>Ver modelos de ejemplo</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- ============================================
+                 SECCIÓN DE ENCUESTAS (debajo del promo box)
+                 Interactiva, con votos en tiempo real, requiere correo
+                 ============================================ -->
+            <div id="encuestas-section" class="mt-5 w-full max-w-[460px] glass rounded-3xl p-3 border border-emerald-400/30 relative overflow-hidden">
+              <div class="flex items-center gap-x-2 mb-2">
+                <i class="fa-solid fa-poll-h text-emerald-400"></i>
+                <span class="font-semibold tracking-tight text-sm">Encuesta de ejemplo</span>
+              </div>
+
+              <div class="text-xs text-white/75 mb-2 leading-snug">
+                ¿Qué modelo te gustaría probar?
+              </div>
+
+              <!-- Poll options (populated by JS) -->
+              <div id="poll-options" class="space-y-1 mb-2"></div>
+
+              <p id="poll-feedback" class="text-[9px] text-white/50" role="status">Elige un modelo. El voto se guarda en este navegador.</p>
+
+              <div class="mt-2 text-[9px] text-white/40 flex items-center justify-between">
+                <span>Resultados de demostración</span>
+                <span><span id="poll-total-votes">243</span> votos</span>
+              </div>
+            </div>
+
+
+        </div></details>
+      </details>
+    </div>
+
 
 
 
@@ -536,7 +526,6 @@
         <!-- Plan NSFW / Morado-Lila Neon (Popular) -->
         <div class="glass rounded-3xl p-8 border border-violet-400/40 flex flex-col relative overflow-hidden group scale-[1.02] shadow-[0_0_40px_rgba(167,139,250,0.15)]">
           <div class="absolute -inset-[1px] rounded-3xl bg-[conic-gradient(transparent,#a78bfa,transparent)] opacity-30 group-hover:opacity-60 transition-all duration-700"></div>
-          <div class="absolute -top-1 right-6 bg-violet-400 text-black text-[10px] font-black px-3 py-0.5 rounded-full tracking-[1px]">MÁS POPULAR</div>
           <div class="relative z-10">
             <div class="flex justify-between items-start mb-4">
               <div>
